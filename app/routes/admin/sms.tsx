@@ -1,15 +1,15 @@
 import { clsx } from "clsx";
-import { EyeOff, RefreshCw, RotateCcw } from "lucide-react";
+import { CheckCheck, EyeOff, RefreshCw, RotateCcw } from "lucide-react";
 import { data, Form, Link, useSearchParams } from "react-router";
 import type { Route } from "./+types/sms";
 import { AddButton, EmptyRow, FormError, PageHeader, Pager, Pill, SearchBox, Select, smallBtn, Table } from "~/components/admin/ui";
 import { ProviderBadge } from "~/components/wallet/ProviderBadge";
 import type { Prisma } from "~/generated/prisma/client";
 import { okToast, requireStaff } from "~/lib/admin.server";
-import { rereadSms } from "~/lib/sms.server";
+import { approveHeldSms, rereadSms } from "~/lib/sms.server";
 import { db } from "~/lib/db.server";
 import { formatDateTime, formatPrice } from "~/lib/format";
-import { getDictionary } from "~/lib/i18n";
+import { getDictionary, interpolate } from "~/lib/i18n";
 import { pageMeta } from "~/lib/meta";
 import { formatPhone } from "~/lib/phone";
 import { requireLocale } from "~/lib/route.server";
@@ -17,7 +17,7 @@ import { useLocale, useLocalePath, useT } from "~/lib/use-app";
 import { PROVIDER_NAMES, PROVIDERS } from "~/lib/wallets";
 
 const PAGE_SIZE = 50;
-const TABS = ["", "PARSED", "unmatched", "IGNORED"] as const;
+const TABS = ["", "PARSED", "unmatched", "held", "IGNORED"] as const;
 
 export async function loader({ request, params, url }: Route.LoaderArgs) {
   const locale = requireLocale(params);
@@ -28,7 +28,13 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
   const page = Math.max(1, Number(url.searchParams.get("page")) || 1);
   const digits = q.replace(/\D/g, "").replace(/^0?88/, "");
   const where: Prisma.WalletSmsWhereInput = {
-    ...(status === "unmatched" ? { status: "PARSED" as const, payment: null } : status === "PARSED" || status === "IGNORED" ? { status } : {}),
+    ...(status === "unmatched"
+      ? { status: "PARSED" as const, payment: null }
+      : status === "held"
+        ? { status: "PARSED" as const, needsReview: true }
+        : status === "PARSED" || status === "IGNORED"
+          ? { status }
+          : {}),
     ...((PROVIDERS as string[]).includes(provider) ? { provider: provider as (typeof PROVIDERS)[number] } : {}),
     ...(q
       ? {
@@ -65,6 +71,9 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
       amountMinor: s.amountMinor,
       trxId: s.trxId,
       payerNumber: s.payerNumber,
+      held: s.needsReview && s.status === "PARSED",
+      balanceMinor: s.balanceMinor,
+      expectedBalanceMinor: s.expectedBalanceMinor,
       source: s.device?.name ?? s.addedBy?.name ?? null,
       byStaff: Boolean(s.addedById),
       canRestore: s.status === "IGNORED" && Boolean(s.trxId && s.amountMinor),
@@ -86,6 +95,10 @@ export async function action({ request, params }: Route.ActionArgs) {
   if (form.get("intent") === "ignore" && sms.status === "PARSED") {
     await db.walletSms.update({ where: { id }, data: { status: "IGNORED" } });
     return okToast(request, t.admin.sms.ignored, { ok: true });
+  }
+  if (form.get("intent") === "approve") {
+    if (!(await approveHeldSms(id))) return { ok: false };
+    return okToast(request, t.admin.sms.approved, { ok: true });
   }
   if (form.get("intent") === "reread") {
     const result = await rereadSms(id);
@@ -118,7 +131,7 @@ export default function SmsInbox({ loaderData, actionData }: Route.ComponentProp
     const qs = next.toString();
     return lp(`/admin/sms${qs ? `?${qs}` : ""}`);
   };
-  const label: Record<(typeof TABS)[number], string> = { "": s.all, PARSED: s.incoming, unmatched: s.unmatched, IGNORED: s.ignoredTab };
+  const label: Record<(typeof TABS)[number], string> = { "": s.all, PARSED: s.incoming, unmatched: s.unmatched, held: s.heldTab, IGNORED: s.ignoredTab };
   return (
     <div>
       <PageHeader title={t.admin.nav.sms} description={s.hint} actions={<AddButton to="/admin/sms/new">{s.add}</AddButton>} />
@@ -189,11 +202,29 @@ export default function SmsInbox({ loaderData, actionData }: Route.ComponentProp
                   <Link to={lp(`/admin/payments/${x.paymentId}`)} className="inline-flex">
                     <Pill className="bg-primary text-on-primary hover:opacity-90">{s.matched}</Pill>
                   </Link>
+                ) : x.held ? (
+                  <>
+                    <Pill className="bg-accent-soft text-ink">{s.held}</Pill>
+                    <p className="mt-xxs max-w-[14rem] text-caption text-muted">
+                      {x.expectedBalanceMinor != null
+                        ? interpolate(s.heldMismatch, { expected: formatPrice(x.expectedBalanceMinor, locale), actual: x.balanceMinor != null ? formatPrice(x.balanceMinor, locale) : "—" })
+                        : s.heldUnknown}
+                    </p>
+                  </>
                 ) : (
                   <Pill className={x.status === "PARSED" ? "bg-primary-soft text-primary" : "bg-surface-card text-muted"}>{s.statuses[x.status]}</Pill>
                 )}
               </td>
               <td>
+                {x.held && !x.paymentId ? (
+                  <Form method="post" className="mb-xxs flex justify-end">
+                    <input type="hidden" name="id" value={x.id} />
+                    <input type="hidden" name="intent" value="approve" />
+                    <button type="submit" className={smallBtn} title={s.approveHint}>
+                      <CheckCheck className="size-3.5" /> <span className="hidden sm:inline">{s.approve}</span>
+                    </button>
+                  </Form>
+                ) : null}
                 {x.canReread ? (
                   <Form method="post" className="flex justify-end">
                     <input type="hidden" name="id" value={x.id} />

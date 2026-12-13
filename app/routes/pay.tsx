@@ -12,7 +12,7 @@ import { returnUrl } from "~/lib/apps.server";
 import { db } from "~/lib/db.server";
 import { formatDateTime, formatPrice, localizeDigits } from "~/lib/format";
 import { getDictionary, interpolate, localizePath, pick } from "~/lib/i18n";
-import { expireStalePayments, normalizeTrxId, submitTrxId, TRX_ID, walletsFor } from "~/lib/payments.server";
+import { expireStalePayments, normalizeTrxId, reserveExactAmount, submitTrxId, TRX_ID, walletsFor } from "~/lib/payments.server";
 import { formatPhone } from "~/lib/phone";
 import { clientIp, hit, isLimited } from "~/lib/rate-limit.server";
 import { requireLocale } from "~/lib/route.server";
@@ -29,7 +29,10 @@ export async function loader({ params, url }: Route.LoaderArgs) {
   const general = await getGeneralSettings();
   const open = payment.status === "PENDING";
   const wallets = open ? await walletsFor(payment.amountMinor) : [];
-  const chosen = url.searchParams.get("wallet") ?? (payment.submittedTrxId ? payment.walletId : null);
+  const requested = url.searchParams.get("wallet") ?? (payment.submittedTrxId || payment.payableMinor != null ? payment.walletId : null);
+  const chosenWallet = wallets.find((w) => w.id === requested) ?? null;
+  // Exact-amount wallets: hold a unique amount for this payer while they stay on that wallet.
+  const payableMinor = chosenWallet?.exactAmount && !payment.submittedTrxId ? await reserveExactAmount(payment, chosenWallet) : null;
   // Back to the app that asked for the payment: its success page once paid, otherwise its cancel page.
   const back = payment.status === "PAID" ? payment.successUrl : payment.cancelUrl;
   return {
@@ -57,7 +60,8 @@ export async function loader({ params, url }: Route.LoaderArgs) {
       logoUrl: w.logoUrl,
       instructions: pick(w, "instructions", locale),
     })),
-    chosen: wallets.some((w) => w.id === chosen) ? chosen : null,
+    chosen: chosenWallet?.id ?? null,
+    payableMinor,
   };
 }
 
@@ -110,21 +114,22 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
   const t = useT();
   const c = t.checkout;
   const locale = useLocale();
-  const { business, payment, wallets, chosen, backUrl } = loaderData;
+  const { business, payment, wallets, chosen, backUrl, payableMinor } = loaderData;
   const busy = useNavigation().state !== "idle";
   const revalidator = useRevalidator();
   const countdown = useCountdown(payment.expiresAt);
   const waiting = payment.status === "PENDING" && Boolean(payment.submittedTrxId);
+  const exact = payment.status === "PENDING" && payableMinor != null;
   const [retry, setRetry] = useState(false);
 
-  // While the payer waits, look for the SMS every few seconds.
+  // While the payer waits (after a TrxID, or after sending an exact amount), look for the SMS every few seconds.
   useEffect(() => {
-    if (!waiting) return;
+    if (!waiting && !exact) return;
     const timer = setInterval(() => {
       if (revalidator.state === "idle" && document.visibilityState === "visible") void revalidator.revalidate();
     }, 5000);
     return () => clearInterval(timer);
-  }, [waiting, revalidator]);
+  }, [waiting, exact, revalidator]);
 
   const wallet = wallets.find((w) => w.id === chosen) ?? null;
   const amount = (
@@ -228,16 +233,21 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
                   </span>
                   <CopyButton value={`0${wallet.number.slice(4)}`} />
                 </div>
-                <div className="mt-xs flex items-center justify-between gap-sm rounded-lg bg-surface-soft p-sm">
+                <div className={clsx("mt-xs flex items-center justify-between gap-sm rounded-lg p-sm", exact ? "border border-primary bg-primary-soft" : "bg-surface-soft")}>
                   <span>
-                    <span className="block text-caption text-muted">{c.sendAmount}</span>
-                    <span className="block text-title-md text-ink">{formatPrice(payment.amountMinor, locale)}</span>
+                    <span className="block text-caption text-muted">{exact ? c.sendExact : c.sendAmount}</span>
+                    <span className="block text-title-md text-ink">{formatPrice(payableMinor ?? payment.amountMinor, locale)}</span>
                   </span>
-                  <CopyButton value={String(payment.amountMinor / 100)} />
+                  <CopyButton value={payableMinor != null ? (payableMinor / 100).toFixed(2) : String(payment.amountMinor / 100)} />
                 </div>
+                {exact ? (
+                  <p className="mt-xs flex items-start gap-xs text-caption text-body">
+                    <Loader2 className="mt-[2px] size-3.5 shrink-0 animate-spin text-primary" aria-hidden /> {c.exactHint}
+                  </p>
+                ) : null}
                 {wallet.instructions ? <RichContent value={wallet.instructions} className="mt-sm text-body-sm" /> : <p className="mt-sm text-body-sm text-body">{c.defaultHelp[wallet.type]}</p>}
 
-                <h2 className="mt-lg text-title-sm text-ink">{c.step3}</h2>
+                <h2 className="mt-lg text-title-sm text-ink">{exact ? c.step3Optional : c.step3}</h2>
                 <Form method="post" className="mt-xs flex flex-col gap-sm" noValidate>
                   <input type="hidden" name="walletId" value={wallet.id} />
                   <label className="flex flex-col gap-xxs">

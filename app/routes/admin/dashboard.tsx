@@ -1,5 +1,5 @@
 import { clsx } from "clsx";
-import { ArrowRight, CircleAlert, MessageSquareWarning, Smartphone, TimerReset } from "lucide-react";
+import { ArrowRight, CircleAlert, MessageSquareWarning, ShieldAlert, Smartphone, TimerReset, Zap } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import type { Route } from "./+types/dashboard";
@@ -135,11 +135,21 @@ export default function Dashboard({ loaderData }: Route.ComponentProps) {
       <div className="grid gap-lg">
       {done < items.length ? setup : null}
 
-      {stats.unmatched.count || stats.waiting || offline.length ? (
+      {stats.unmatched.count || stats.waiting || stats.held || stats.smartOpen || offline.length ? (
         <div className="grid gap-sm">
           {offline.length ? (
             <Alert tone="error" icon={<Smartphone className="size-5" />} to="/admin/devices">
               {interpolate(d.offline, { names: offline.map((x) => x.name).join(", ") })}
+            </Alert>
+          ) : null}
+          {stats.held ? (
+            <Alert tone="error" icon={<ShieldAlert className="size-5" />} to="/admin/sms?status=held">
+              {interpolate(d.held, { count: formatNumber(stats.held, locale) })}
+            </Alert>
+          ) : null}
+          {stats.smartOpen ? (
+            <Alert tone="accent" icon={<Zap className="size-5" />} to="/admin/payments?status=smart">
+              {interpolate(d.smartOpen, { count: formatNumber(stats.smartOpen, locale) })}
             </Alert>
           ) : null}
           {stats.waiting ? (

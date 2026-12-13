@@ -85,5 +85,7 @@ export function serializePayment(p: Payment & { wallet?: Pick<Wallet, "provider"
     provider: p.status === "PAID" && p.wallet ? p.wallet.provider.toLowerCase() : null,
     trxId: p.trxId,
     payerNumber: p.payerNumber,
+    // false while a smart-verified payment still waits for its SMS (it may yet be cancelled).
+    smsConfirmed: p.status === "PAID" ? !p.awaitingSms : null,
   };
 }

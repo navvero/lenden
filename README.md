@@ -4,6 +4,7 @@ Self-hosted payment automation for one owner. Payers send money to your own bKas
 
 ## What's inside
 - **Checkout** (`/pay/<id>`): choose a wallet, send money, enter the TrxID; paid the moment the SMS matches (even if the SMS arrives later).
+- **Verification** (per wallet, optional): a balance check that holds fake SMS, smart verification that pays before a late SMS within limits, and exact amounts (e.g. ৳500.37) so payers needn't type a TrxID.
 - **Wallets & phones**: your wallet numbers with checkout instructions and limits; Android phones paired by QR code (app in the companion `lenden-app` repository).
 - **SMS inbox**: every wallet SMS, read into amount, TrxID and payer; match by hand when a payer typed the wrong TrxID.
 - **Payments**: request a payment by hand, see every payment's history, cancel, or mark paid without SMS.

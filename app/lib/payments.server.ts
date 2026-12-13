@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { Prisma, type Payment, type Wallet, type WalletSms } from "~/generated/prisma/client";
 import { db } from "./db.server";
 import { dhakaDayStart } from "./format";
-import { queueEmail, sendPaymentPaidEmails } from "./mail.server";
+import { queueEmail, sendPaymentPaidEmails, sendSmartPaymentEmail } from "./mail.server";
 import { paymentExpiryMinutes } from "./settings.server";
 import { notifyApp } from "./webhooks.server";
 
@@ -11,12 +11,24 @@ import { notifyApp } from "./webhooks.server";
  * wallets and entering the TrxID. A payment is paid when a money-received SMS with that TrxID
  * (same provider, enough money, received after the payment was made) is found — straight away
  * if the SMS is already in, or the moment it arrives. One SMS can pay only one payment.
+ *
+ * Wallets can verify more on top (each is opt-in, see the Wallet model):
+ * - Exact amount: the payer is asked for a unique amount (`payableMinor`), so the SMS alone finds
+ *   the payment and the TrxID is optional.
+ * - Smart verification: a TrxID whose SMS isn't in yet pays the payment at once (`awaitingSms`),
+ *   within the wallet's amount and count limits; the SMS confirms it when it arrives.
+ * - Balance check (in sms.server.ts): an SMS whose balance doesn't add up is held and pays nothing
+ *   until staff approve it.
  */
 
 /** SMS older than this before the payment was created can't pay it (stops reuse of old TrxIDs). */
 const SMS_GRACE_MS = 15 * 60 * 1000;
 /** After the payer enters a TrxID, the payment stays open at least this long for the SMS to arrive. */
 const WAIT_FOR_SMS_MS = 30 * 60 * 1000;
+/** A smart-paid payment whose SMS hasn't come after this long is reported to the owner. */
+const SMART_SMS_LATE_MS = 30 * 60 * 1000;
+/** Exact amounts add 1–99 poisha to the price. */
+const EXACT_MAX_EXTRA = 99;
 
 export const TRX_ID = /^[A-Z0-9]{6,20}$/;
 export const normalizeTrxId = (value: string) => value.replace(/[\s-]/g, "").toUpperCase();
@@ -99,12 +111,13 @@ export async function walletsFor(amountMinor: number) {
   );
 }
 
-type MatchProblem = "used" | "amount_low" | "too_old" | "ignored";
+type MatchProblem = "used" | "amount_low" | "too_old" | "ignored" | "held";
 
 /** Why this SMS can't pay this payment, or null when it can. */
 function problemWith(payment: Pick<Payment, "amountMinor" | "createdAt">, sms: WalletSms & { payment: { id: string } | null }): MatchProblem | null {
   if (sms.payment) return "used";
   if (sms.status !== "PARSED" || !sms.amountMinor) return "ignored";
+  if (sms.needsReview) return "held";
   if (sms.receivedAt.getTime() < payment.createdAt.getTime() - SMS_GRACE_MS) return "too_old";
   if (sms.amountMinor < payment.amountMinor) return "amount_low";
   return null;
@@ -129,6 +142,7 @@ async function settle(paymentId: string, sms: WalletSms, userId: string | null, 
           paidAmountMinor: sms.amountMinor,
           paidAt: new Date(),
           submittedTrxId: null,
+          awaitingSms: false,
         },
       });
       if (!updated.count) return false;
@@ -158,7 +172,10 @@ async function afterPaid(paymentId: string) {
   notifyApp(paymentId, "payment.paid");
 }
 
-type SubmitResult = { ok: true; state: "paid" | "waiting" } | { ok: false; problem: MatchProblem | "closed" | "wallet" };
+type SubmitResult = { ok: true; state: "paid" | "waiting" } | { ok: false; problem: Exclude<MatchProblem, "held"> | "closed" | "wallet" };
+
+/** Hold a per-wallet lock for the rest of the transaction (serialises exact amounts and smart payments). */
+const lockWallet = (tx: Prisma.TransactionClient, walletId: string) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${walletId}))`;
 
 /** The payer chose a wallet and entered a TrxID on the checkout page. */
 export async function submitTrxId(payment: Payment, wallet: Wallet, rawTrxId: string): Promise<SubmitResult> {
@@ -167,11 +184,22 @@ export async function submitTrxId(payment: Payment, wallet: Wallet, rawTrxId: st
   const sms = await db.walletSms.findUnique({ where: { provider_trxId: { provider: wallet.provider, trxId } }, include: { payment: { select: { id: true } } } });
   if (sms) {
     const problem = problemWith(payment, sms);
+    // A held SMS waits for staff to approve it, like one that hasn't arrived.
+    if (problem === "held") return waitForSms(payment, wallet, trxId);
     if (problem) return { ok: false, problem };
     if (await settle(payment.id, { ...sms, walletId: sms.walletId ?? wallet.id }, null, false)) return { ok: true, state: "paid" };
     return { ok: false, problem: "used" };
   }
-  // No SMS yet: remember the TrxID and keep the payment open long enough for it to arrive.
+  if (wallet.smartVerify) {
+    const smart = await smartPay(payment, wallet, trxId);
+    if (smart === "paid") return { ok: true, state: "paid" };
+    if (smart === "used") return { ok: false, problem: "used" };
+  }
+  return waitForSms(payment, wallet, trxId);
+}
+
+/** No usable SMS yet: remember the TrxID and keep the payment open long enough for it to arrive. */
+async function waitForSms(payment: Payment, wallet: Wallet, trxId: string): Promise<SubmitResult> {
   await db.payment.update({
     where: { id: payment.id },
     data: {
@@ -184,10 +212,73 @@ export async function submitTrxId(payment: Payment, wallet: Wallet, rawTrxId: st
   return { ok: true, state: "waiting" };
 }
 
-/** A new money-received SMS: pay the payment whose payer already entered its TrxID. */
+/**
+ * Smart verification: pay now and let the SMS confirm later, if the payment is within the
+ * wallet's amount limit, fewer than `smartMaxOpen` smart payments are still waiting for their SMS
+ * and no paid payment already used this TrxID. "skip" leaves the payment to wait normally.
+ */
+async function smartPay(payment: Payment, wallet: Wallet, trxId: string): Promise<"paid" | "used" | "skip"> {
+  if (wallet.smartMaxMinor != null && payment.amountMinor > wallet.smartMaxMinor) return "skip";
+  const outcome = await db.$transaction(async (tx) => {
+    await lockWallet(tx, wallet.id);
+    const reused = await tx.payment.count({ where: { trxId, status: "PAID", wallet: { provider: wallet.provider } } });
+    if (reused) return "used" as const;
+    if ((await tx.payment.count({ where: { walletId: wallet.id, awaitingSms: true, status: "PAID" } })) >= wallet.smartMaxOpen) return "skip" as const;
+    const updated = await tx.payment.updateMany({
+      where: { id: payment.id, status: "PENDING" },
+      data: { status: "PAID", awaitingSms: true, walletId: wallet.id, trxId, paidAmountMinor: payment.payableMinor ?? payment.amountMinor, paidAt: new Date(), submittedTrxId: null },
+    });
+    if (!updated.count) return "skip" as const;
+    await tx.paymentEvent.create({ data: { paymentId: payment.id, type: "PAID", trxId, note: "smart" } });
+    return "paid" as const;
+  });
+  if (outcome === "paid") await afterPaid(payment.id);
+  return outcome;
+}
+
+/**
+ * The unique amount this payment should send to an exact-amount wallet: the price plus 1–99
+ * poisha that no other open payment on that wallet is using. Kept while the payer stays on the
+ * same wallet; null when every amount is taken (the payer then enters the TrxID as usual).
+ */
+export async function reserveExactAmount(payment: Payment, wallet: Wallet) {
+  if (payment.status !== "PENDING") return null;
+  if (payment.walletId === wallet.id && payment.payableMinor != null) return payment.payableMinor;
+  return db.$transaction(async (tx) => {
+    await lockWallet(tx, wallet.id);
+    const taken = await tx.payment.findMany({
+      where: {
+        walletId: wallet.id,
+        id: { not: payment.id },
+        payableMinor: { gte: payment.amountMinor + 1, lte: payment.amountMinor + EXACT_MAX_EXTRA },
+        // Expired ones keep their amount for a while: their money may still be on its way.
+        OR: [{ status: "PENDING" }, { status: "EXPIRED", expiresAt: { gt: new Date(Date.now() - WAIT_FOR_SMS_MS) } }],
+      },
+      select: { payableMinor: true },
+    });
+    const used = new Set(taken.map((p) => p.payableMinor));
+    for (let extra = 1; extra <= EXACT_MAX_EXTRA; extra++) {
+      const amount = payment.amountMinor + extra;
+      if (used.has(amount)) continue;
+      await tx.payment.update({ where: { id: payment.id }, data: { walletId: wallet.id, payableMinor: amount } });
+      return amount;
+    }
+    return null;
+  });
+}
+
+/**
+ * A new money-received SMS: confirm the smart-paid payment with its TrxID, else pay the payment
+ * whose payer entered that TrxID, else (exact-amount wallets) the open payment asking for exactly
+ * this amount.
+ */
 export async function matchIncomingSms(smsId: string) {
-  const sms = await db.walletSms.findUnique({ where: { id: smsId }, include: { payment: { select: { id: true } } } });
-  if (!sms?.trxId || !sms.provider || sms.status !== "PARSED") return;
+  const sms = await db.walletSms.findUnique({ where: { id: smsId }, include: { payment: { select: { id: true } }, wallet: true } });
+  if (!sms?.trxId || !sms.provider || sms.status !== "PARSED" || sms.needsReview || sms.payment) return;
+
+  const smart = await db.payment.findFirst({ where: { awaitingSms: true, status: "PAID", trxId: sms.trxId, wallet: { provider: sms.provider } } });
+  if (smart) return confirmSmartPayment(smart, sms);
+
   const candidates = await db.payment.findMany({
     where: { submittedTrxId: sms.trxId, status: { in: ["PENDING", "EXPIRED"] }, wallet: { provider: sms.provider } },
     orderBy: { createdAt: "asc" },
@@ -196,6 +287,70 @@ export async function matchIncomingSms(smsId: string) {
     if (problemWith(payment, sms)) continue;
     if (await settle(payment.id, { ...sms, walletId: sms.walletId ?? payment.walletId }, null, true)) return;
   }
+
+  if (sms.wallet?.exactAmount && sms.amountMinor) {
+    const exact = await db.payment.findMany({
+      where: { walletId: sms.wallet.id, payableMinor: sms.amountMinor, status: { in: ["PENDING", "EXPIRED"] }, expiresAt: { gt: new Date(sms.receivedAt.getTime() - WAIT_FOR_SMS_MS) } },
+      orderBy: { createdAt: "asc" },
+    });
+    for (const payment of exact) {
+      if (problemWith(payment, sms)) continue;
+      if (await settle(payment.id, sms, null, true)) return;
+    }
+  }
+}
+
+/** The SMS for a smart-paid payment arrived: link it. Less money than asked is reported to the owner. */
+async function confirmSmartPayment(payment: Payment, sms: WalletSms) {
+  try {
+    const updated = await db.payment.updateMany({
+      where: { id: payment.id, awaitingSms: true },
+      data: { awaitingSms: false, smsId: sms.id, payerNumber: sms.payerNumber, paidAmountMinor: sms.amountMinor },
+    });
+    if (!updated.count) return;
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return;
+    throw error;
+  }
+  const short = (sms.amountMinor ?? 0) < payment.amountMinor;
+  await db.paymentEvent.create({ data: { paymentId: payment.id, type: "SMS_CONFIRMED", trxId: sms.trxId, note: short ? "amount_low" : null } });
+  if (short) queueEmail(() => sendSmartPaymentEmail(payment.id, "short"));
+}
+
+/** Staff confirm a smart-paid payment's money arrived although its SMS didn't (e.g. checked in the wallet app). */
+export async function confirmSmartManually(paymentId: string, userId: string, note: string) {
+  const updated = await db.payment.updateMany({ where: { id: paymentId, awaitingSms: true, status: "PAID" }, data: { awaitingSms: false } });
+  if (!updated.count) return false;
+  await db.paymentEvent.create({ data: { paymentId, type: "SMS_CONFIRMED", userId, note } });
+  return true;
+}
+
+/**
+ * Staff found that a smart-paid payment's money never came: cancel it, reopen its invoice and
+ * tell the app (`payment.cancelled`), so whatever was delivered can be taken back.
+ */
+export async function reverseSmartPayment(paymentId: string, userId: string, note: string) {
+  const payment = await db.payment.findUnique({ where: { id: paymentId }, select: { invoiceId: true } });
+  const updated = await db.payment.updateMany({ where: { id: paymentId, awaitingSms: true, status: "PAID" }, data: { status: "CANCELLED", awaitingSms: false } });
+  if (!updated.count) return false;
+  await db.paymentEvent.create({ data: { paymentId, type: "CANCELLED", userId, note } });
+  if (payment?.invoiceId) await db.invoice.updateMany({ where: { id: payment.invoiceId, status: "PAID" }, data: { status: "OPEN", paidAt: null } });
+  notifyApp(paymentId, "payment.cancelled");
+  return true;
+}
+
+/** Cron: email the owner once about each smart-paid payment whose SMS is late. */
+export async function alertLateSmartPayments() {
+  const late = await db.payment.findMany({
+    where: { awaitingSms: true, status: "PAID", smsLateAlertedAt: null, paidAt: { lt: new Date(Date.now() - SMART_SMS_LATE_MS) } },
+    select: { id: true },
+    take: 50,
+  });
+  for (const { id } of late) {
+    await db.payment.update({ where: { id }, data: { smsLateAlertedAt: new Date() } });
+    queueEmail(() => sendSmartPaymentEmail(id, "late"));
+  }
+  return late.length;
 }
 
 /** Staff settle a payment with an SMS the payer didn't (or couldn't) enter correctly. */
@@ -206,9 +361,10 @@ export async function matchManually(paymentId: string, smsId: string, userId: st
   ]);
   if (!payment || (payment.status !== "PENDING" && payment.status !== "EXPIRED")) return "closed";
   if (!sms) return "ignored";
-  // Staff may use an SMS from before the payment (e.g. paid early), but never a used or too-small one.
+  // Staff may use an SMS from before the payment (e.g. paid early), but never a used, held or too-small one.
   if (sms.payment) return "used";
   if (sms.status !== "PARSED" || !sms.amountMinor) return "ignored";
+  if (sms.needsReview) return "held";
   if (sms.amountMinor < payment.amountMinor) return "amount_low";
   return (await settle(payment.id, sms, userId, true)) ? null : "used";
 }
@@ -217,7 +373,7 @@ export async function matchManually(paymentId: string, smsId: string, userId: st
 export async function markPaidWithoutSms(paymentId: string, userId: string, note: string) {
   const updated = await db.payment.updateMany({
     where: { id: paymentId, status: { in: ["PENDING", "EXPIRED"] } },
-    data: { status: "PAID", paidAt: new Date(), submittedTrxId: null },
+    data: { status: "PAID", paidAt: new Date(), submittedTrxId: null, awaitingSms: false },
   });
   if (!updated.count) return false;
   await db.paymentEvent.create({ data: { paymentId, type: "PAID", userId, note } });

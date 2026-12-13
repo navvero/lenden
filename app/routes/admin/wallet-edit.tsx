@@ -8,7 +8,8 @@ import { PhoneField } from "~/components/ui/PhoneField";
 import { redirectToast, requireAdmin, takaToMinor } from "~/lib/admin.server";
 import { db } from "~/lib/db.server";
 import { sanitizeRichText } from "~/lib/html.server";
-import { getDictionary, localizePath } from "~/lib/i18n";
+import { balanceUpdated } from "~/lib/sms.server";
+import { getDictionary, interpolate, localizePath } from "~/lib/i18n";
 import { pageMeta } from "~/lib/meta";
 import { requireLocale } from "~/lib/route.server";
 import { useT } from "~/lib/use-app";
@@ -19,11 +20,15 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const locale = requireLocale(params);
   await requireAdmin(request);
   const devices = await db.device.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } });
-  if (params.id === "new") return { locale, wallet: null, devices, smsCount: 0, paymentCount: 0 };
+  if (params.id === "new") return { locale, wallet: null, devices, smsCount: 0, paymentCount: 0, heldCount: 0 };
   const wallet = await db.wallet.findUnique({ where: { id: params.id } });
   if (!wallet) throw data("Not Found", { status: 404 });
-  const [smsCount, paymentCount] = await Promise.all([db.walletSms.count({ where: { walletId: wallet.id } }), db.payment.count({ where: { walletId: wallet.id } })]);
-  return { locale, wallet, devices, smsCount, paymentCount };
+  const [smsCount, paymentCount, heldCount] = await Promise.all([
+    db.walletSms.count({ where: { walletId: wallet.id } }),
+    db.payment.count({ where: { walletId: wallet.id } }),
+    db.walletSms.count({ where: { walletId: wallet.id, needsReview: true, status: "PARSED" } }),
+  ]);
+  return { locale, wallet, devices, smsCount, paymentCount, heldCount };
 }
 
 const optionalMinor = z.number().int().min(0).nullable();
@@ -41,6 +46,12 @@ const schema = z.object({
   minAmountMinor: optionalMinor,
   maxAmountMinor: optionalMinor,
   dailyLimitMinor: optionalMinor,
+  balanceCheck: z.literal("on").optional(),
+  balanceMinor: optionalMinor,
+  smartVerify: z.literal("on").optional(),
+  smartMaxOpen: z.coerce.number().int().min(1).max(20),
+  smartMaxMinor: optionalMinor,
+  exactAmount: z.literal("on").optional(),
 });
 
 export async function action({ request, params }: Route.ActionArgs) {
@@ -63,21 +74,37 @@ export async function action({ request, params }: Route.ActionArgs) {
     minAmountMinor: takaToMinor(form.get("minAmount")),
     maxAmountMinor: takaToMinor(form.get("maxAmount")),
     dailyLimitMinor: takaToMinor(form.get("dailyLimit")),
+    balanceMinor: takaToMinor(form.get("balance")),
+    smartMaxMinor: takaToMinor(form.get("smartMax")),
   });
   if (!parsed.success) {
     const field = String(parsed.error.issues[0]?.path[0] ?? "");
     const error = field === "number" ? t.errors.phone : field.endsWith("Minor") ? t.admin.wallets.badAmount : t.errors.invalid;
     return data({ error }, { status: 400 });
   }
-  const { isActive, ...v } = parsed.data;
+  const { isActive, balanceCheck, smartVerify, exactAmount, ...v } = parsed.data;
   if (v.minAmountMinor && v.maxAmountMinor && v.minAmountMinor > v.maxAmountMinor) return data({ error: t.admin.wallets.minOverMax }, { status: 400 });
+  // The check needs a starting point: the balance the wallet app shows right now.
+  if (balanceCheck && v.balanceMinor == null) return data({ error: t.admin.wallets.balanceRequired }, { status: 400 });
   if (v.deviceId && !(await db.device.findUnique({ where: { id: v.deviceId } }))) return data({ error: t.errors.invalid }, { status: 400 });
   if (await db.wallet.findFirst({ where: { provider: v.provider, number: v.number, ...(id ? { id: { not: id } } : {}) } })) {
     return data({ error: t.admin.wallets.numberTaken }, { status: 400 });
   }
-  const values = { ...v, instructionsBn: sanitizeRichText(v.instructionsBn), instructionsEn: sanitizeRichText(v.instructionsEn), isActive: Boolean(isActive) };
-  if (id) await db.wallet.update({ where: { id }, data: values });
-  else await db.wallet.create({ data: values });
+  const values = {
+    ...v,
+    instructionsBn: sanitizeRichText(v.instructionsBn),
+    instructionsEn: sanitizeRichText(v.instructionsEn),
+    isActive: Boolean(isActive),
+    balanceCheck: Boolean(balanceCheck),
+    smartVerify: Boolean(smartVerify),
+    exactAmount: Boolean(exactAmount),
+  };
+  if (id) {
+    const before = await db.wallet.findUnique({ where: { id }, select: { balanceMinor: true } });
+    await db.wallet.update({ where: { id }, data: values });
+    // A new balance (e.g. after a cash-out) may let held SMS through.
+    if (values.balanceCheck && before?.balanceMinor !== values.balanceMinor) await balanceUpdated(id);
+  } else await db.wallet.create({ data: values });
   return redirectToast(request, list, id ? t.admin.saved : t.admin.crud.created);
 }
 
@@ -123,6 +150,21 @@ export default function WalletEdit({ loaderData, actionData }: Route.ComponentPr
             <Field label={w.minAmount} name="minAmount" type="number" min={0} step="0.01" defaultValue={taka(x?.minAmountMinor)} />
             <Field label={w.maxAmount} name="maxAmount" type="number" min={0} step="0.01" defaultValue={taka(x?.maxAmountMinor)} />
             <Field label={w.dailyLimit} name="dailyLimit" type="number" min={0} step="0.01" defaultValue={taka(x?.dailyLimitMinor)} />
+          </FormSection>
+          <FormSection title={w.verification} description={w.verificationHint}>
+            <div className="sm:col-span-2">
+              <Check label={w.balanceCheck} name="balanceCheck" defaultChecked={x?.balanceCheck ?? false} hint={w.balanceCheckHint} />
+            </div>
+            <Field label={w.balance} name="balance" type="number" min={0} step="0.01" defaultValue={taka(x?.balanceMinor)} hint={loaderData.heldCount ? interpolate(w.balanceHeld, { n: String(loaderData.heldCount) }) : w.balanceHint} />
+            <div className="hidden sm:block" />
+            <div className="sm:col-span-2">
+              <Check label={w.smartVerify} name="smartVerify" defaultChecked={x?.smartVerify ?? false} hint={w.smartVerifyHint} />
+            </div>
+            <Field label={w.smartMaxOpen} name="smartMaxOpen" type="number" min={1} max={20} defaultValue={x?.smartMaxOpen ?? 3} hint={w.smartMaxOpenHint} />
+            <Field label={w.smartMax} name="smartMax" type="number" min={0} step="0.01" defaultValue={taka(x?.smartMaxMinor)} hint={w.smartMaxHint} />
+            <div className="sm:col-span-2">
+              <Check label={w.exactAmount} name="exactAmount" defaultChecked={x?.exactAmount ?? false} hint={w.exactAmountHint} />
+            </div>
           </FormSection>
           <FormSection title={w.deviceSection} description={w.deviceHint}>
             <Select label={w.device} name="deviceId" defaultValue={x?.deviceId ?? ""}>

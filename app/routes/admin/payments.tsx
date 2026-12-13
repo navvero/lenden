@@ -14,7 +14,7 @@ import { requireLocale } from "~/lib/route.server";
 import { useLocale, useLocalePath, useT } from "~/lib/use-app";
 
 const PAGE_SIZE = 50;
-const TABS = ["", "waiting", "PENDING", "PAID", "EXPIRED", "CANCELLED"] as const;
+const TABS = ["", "waiting", "smart", "PENDING", "PAID", "EXPIRED", "CANCELLED"] as const;
 
 export async function loader({ request, params, url }: Route.LoaderArgs) {
   const locale = requireLocale(params);
@@ -25,7 +25,11 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
   const page = Math.max(1, Number(url.searchParams.get("page")) || 1);
   const digits = q.replace(/\D/g, "").replace(/^0?88/, "");
   const where: Prisma.PaymentWhereInput = {
-    ...(tab === "waiting" ? { status: "PENDING", submittedTrxId: { not: null } } : tab === "PENDING" || tab === "PAID" || tab === "EXPIRED" || tab === "CANCELLED" ? { status: tab } : {}),
+    ...(tab === "waiting"
+      ? { status: "PENDING", submittedTrxId: { not: null } }
+      : tab === "smart"
+        ? { status: "PAID", awaitingSms: true }
+        : tab === "PENDING" || tab === "PAID" || tab === "EXPIRED" || tab === "CANCELLED" ? { status: tab } : {}),
     ...(q
       ? {
           OR: [
@@ -57,6 +61,7 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
       amountMinor: p.amountMinor,
       status: p.status,
       waiting: p.status === "PENDING" && Boolean(p.submittedTrxId),
+      awaitingSms: p.status === "PAID" && p.awaitingSms,
       trxId: p.trxId ?? p.submittedTrxId,
       wallet: p.wallet,
     })),
@@ -72,7 +77,7 @@ export default function Payments({ loaderData }: Route.ComponentProps) {
   const p = t.admin.payments;
   const [params] = useSearchParams();
   const status = params.get("status") ?? "";
-  const label: Record<(typeof TABS)[number], string> = { "": p.all, waiting: p.waiting, PENDING: p.statuses.PENDING, PAID: p.statuses.PAID, EXPIRED: p.statuses.EXPIRED, CANCELLED: p.statuses.CANCELLED };
+  const label: Record<(typeof TABS)[number], string> = { "": p.all, waiting: p.waiting, smart: p.awaitingSms, PENDING: p.statuses.PENDING, PAID: p.statuses.PAID, EXPIRED: p.statuses.EXPIRED, CANCELLED: p.statuses.CANCELLED };
   return (
     <div>
       <PageHeader title={t.admin.nav.payments} description={p.hint} actions={<AddButton to="/admin/payments/new">{p.new}</AddButton>} />
@@ -127,7 +132,9 @@ export default function Payments({ loaderData }: Route.ComponentProps) {
               </td>
               <td className="text-code">{x.trxId ?? "—"}</td>
               <td>
-                <Pill className={x.waiting ? "bg-accent text-ink" : paymentTone[x.status]}>{x.waiting ? p.waiting : p.statuses[x.status]}</Pill>
+                <Pill className={x.waiting ? "bg-accent text-ink" : x.awaitingSms ? "bg-accent-soft text-ink" : paymentTone[x.status]}>
+                  {x.waiting ? p.waiting : x.awaitingSms ? p.awaitingSms : p.statuses[x.status]}
+                </Pill>
               </td>
             </tr>
           ))}

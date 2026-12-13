@@ -134,6 +134,18 @@ model Wallet {
   dailyLimitMinor Int?
   /// The phone that receives this wallet's SMS.
   deviceId        String?
+  /// Balance check: every money-received SMS must show balanceMinor + its amount, or it is held for review.
+  balanceCheck    Boolean        @default(false)
+  /// The wallet's balance as last confirmed (by a checked SMS or by the owner); null = not known yet.
+  balanceMinor    Int?
+  /// Smart verification: a TrxID with no SMS yet pays the payment at once, within these limits.
+  smartVerify     Boolean        @default(false)
+  /// How many smart-paid payments may wait for their SMS at the same time.
+  smartMaxOpen    Int            @default(3)
+  /// Largest payment smart verification may pay; null = any amount.
+  smartMaxMinor   Int?
+  /// Exact amount: each payment gets a unique amount (e.g. ৳500.37) so its SMS alone finds it, no TrxID needed.
+  exactAmount     Boolean        @default(false)
   isActive        Boolean        @default(true)
   sortOrder       Int            @default(0)
   createdAt       DateTime       @default(now())
@@ -197,6 +209,10 @@ model WalletSms {
   /// The payer's number (+8801XXXXXXXXX) when the SMS has one.
   payerNumber  String?
   balanceMinor Int?
+  /// Held by the balance check: can't pay anything until staff approve it.
+  needsReview  Boolean         @default(false)
+  /// The balance the check expected (null when the wallet's balance wasn't known).
+  expectedBalanceMinor Int?
   /// Staff who typed it in (null when a device sent it).
   addedById    String?
   createdAt    DateTime        @default(now())
@@ -207,6 +223,7 @@ model WalletSms {
   payment Payment?
 
   @@unique([provider, trxId])
+  @@index([walletId, needsReview])
   @@index([status, receivedAt])
   @@index([receivedAt])
 }
@@ -237,6 +254,12 @@ model Payment {
   expiresAt       DateTime
   /// TrxID the payer entered that has no SMS yet; matched as soon as the SMS arrives.
   submittedTrxId  String?
+  /// The unique amount to send to an exact-amount wallet (amountMinor plus a few poisha).
+  payableMinor    Int?
+  /// Paid by smart verification before its SMS arrived; cleared when the SMS confirms it.
+  awaitingSms     Boolean       @default(false)
+  /// When the owner was told this smart-paid payment's SMS is late.
+  smsLateAlertedAt DateTime?
   /// Wallet the payer chose (and, once paid, the wallet that received the money).
   walletId        String?
   /// The SMS that proved the payment (unique: one SMS pays one payment).
@@ -276,6 +299,8 @@ model Payment {
   @@index([invoiceId])
   @@index([status, createdAt])
   @@index([submittedTrxId])
+  @@index([walletId, status, payableMinor])
+  @@index([walletId, awaitingSms])
   @@index([createdAt])
 }
 
@@ -283,6 +308,8 @@ enum PaymentEventType {
   CREATED
   TRX_SUBMITTED
   PAID
+  /// The SMS for a smart-paid payment arrived (or staff confirmed the money without it).
+  SMS_CONFIRMED
   EXPIRED
   CANCELLED
 }

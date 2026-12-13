@@ -329,11 +329,14 @@ export function Select({ label, hint, className, children, ...props }: Component
   );
 }
 
-export function Check({ label, ...props }: ComponentProps<"input"> & { label: string }) {
+export function Check({ label, hint, ...props }: ComponentProps<"input"> & { label: string; hint?: string }) {
   return (
-    <label className="inline-flex items-center gap-xs text-body-sm text-ink">
-      <input type="checkbox" className="size-4 accent-primary" {...props} />
-      {label}
+    <label className="inline-flex items-start gap-xs text-body-sm text-ink">
+      <input type="checkbox" className="mt-[3px] size-4 shrink-0 accent-primary" {...props} />
+      <span>
+        {label}
+        {hint ? <span className="block text-caption text-muted">{hint}</span> : null}
+      </span>
     </label>
   );
 }

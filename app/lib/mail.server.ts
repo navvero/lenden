@@ -169,6 +169,41 @@ export async function sendDeviceOfflineEmail(deviceId: string) {
   await send(await ownerRecipient(), subject, await layout("bn", subject, body));
 }
 
+// ---------- verification emails ----------
+
+/** The balance check held an SMS: payments it would pay wait until the owner approves it. */
+export async function sendSmsHeldEmail(smsId: string) {
+  const sms = await db.walletSms.findUnique({ where: { id: smsId }, include: { wallet: true } });
+  if (!sms?.needsReview) return;
+  const m = getDictionary("bn").mail.held;
+  const subject = interpolate(m.subject, { amount: sms.amountMinor != null ? formatPrice(sms.amountMinor, "bn") : "—" });
+  const rows: [string, string][] = [
+    ...(sms.wallet ? [[m.wallet, walletName(sms.wallet)] as [string, string]] : []),
+    [m.amount, sms.amountMinor != null ? formatPrice(sms.amountMinor, "bn") : "—"],
+    [m.trxId, sms.trxId ?? "—"],
+    [m.smsBalance, sms.balanceMinor != null ? formatPrice(sms.balanceMinor, "bn") : "—"],
+    [m.expected, sms.expectedBalanceMinor != null ? formatPrice(sms.expectedBalanceMinor, "bn") : m.unknown],
+  ];
+  await send(await ownerRecipient(), subject, await layout("bn", subject, p(m.body) + rowsTable(rows) + p(m.fix) + button(`${siteUrl()}/admin/sms?status=held`, m.open)));
+}
+
+/** A smart-paid payment needs a look: its SMS is late, or it brought less money than asked. */
+export async function sendSmartPaymentEmail(paymentId: string, reason: "late" | "short") {
+  const payment = await db.payment.findUnique({ where: { id: paymentId }, include: { wallet: true } });
+  if (!payment) return;
+  const m = getDictionary("bn").mail.smart;
+  const subject = interpolate(reason === "late" ? m.lateSubject : m.shortSubject, { amount: formatPrice(payment.amountMinor, "bn") });
+  const rows: [string, string][] = [
+    [m.amount, formatPrice(payment.amountMinor, "bn")],
+    ...(payment.paidAmountMinor != null && reason === "short" ? [[m.received, formatPrice(payment.paidAmountMinor, "bn")] as [string, string]] : []),
+    ...(payment.wallet ? [[m.wallet, walletName(payment.wallet)] as [string, string]] : []),
+    [m.trxId, payment.trxId ?? "—"],
+    ...(payment.paidAt ? [[m.paidAt, formatDateTime(payment.paidAt, "bn")] as [string, string]] : []),
+  ];
+  const body = p(reason === "late" ? m.lateBody : m.shortBody) + rowsTable(rows) + button(`${siteUrl()}/admin/payments/${payment.id}`, m.open);
+  await send(await ownerRecipient(), subject, await layout("bn", subject, body));
+}
+
 // ---------- invoice emails ----------
 
 /** Send an open invoice to its customer, in the invoice's language. */

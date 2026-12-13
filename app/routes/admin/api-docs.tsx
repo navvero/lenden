@@ -58,7 +58,8 @@ export default function ApiDocs({ loaderData }: Route.ComponentProps) {
     "paidAmount": null,
     "provider": null,              // bkash | nagad | rocket | upay once paid
     "trxId": null,
-    "payerNumber": null
+    "payerNumber": null,
+    "smsConfirmed": null           // once paid: false while a smart-verified payment waits for its SMS
   },
   "existing": false
 }`;
@@ -80,6 +81,8 @@ HTTP 422 { "error": { "code": "invalid_request", "message": "amount: …" } }
 HTTP 429 { "error": { "code": "rate_limited", "message": "…" } }`;
   const webhook = `POST <your webhook URL>
 X-Lenden-Event: payment.paid          // payment.paid | payment.expired | payment.cancelled | ping
+                                      // payment.cancelled can follow payment.paid when the owner reverses
+                                      // a smart-verified payment whose money never came (smsConfirmed was false)
 X-Lenden-Delivery: cmx…               // same on every retry: ignore ones you've handled
 X-Lenden-Signature: t=1797140000,v1=5d41…
 

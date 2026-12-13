@@ -11,7 +11,7 @@ import { db } from "~/lib/db.server";
 import { formatDateTime, formatPrice } from "~/lib/format";
 import { getDictionary } from "~/lib/i18n";
 import { pageMeta } from "~/lib/meta";
-import { cancelPayment, expireStalePayments, markPaidWithoutSms, matchManually } from "~/lib/payments.server";
+import { cancelPayment, confirmSmartManually, expireStalePayments, markPaidWithoutSms, matchManually, reverseSmartPayment } from "~/lib/payments.server";
 import { checkoutUrl } from "~/lib/site.server";
 import { redeliver } from "~/lib/webhooks.server";
 import { formatPhone } from "~/lib/phone";
@@ -41,7 +41,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   // Unused money-received SMS of the last week big enough to pay this, for settling by hand.
   const candidates = open
     ? await db.walletSms.findMany({
-        where: { status: "PARSED", payment: null, amountMinor: { gte: payment.amountMinor }, receivedAt: { gte: new Date(payment.createdAt.getTime() - 7 * 86400000) } },
+        where: { status: "PARSED", needsReview: false, payment: null, amountMinor: { gte: payment.amountMinor }, receivedAt: { gte: new Date(payment.createdAt.getTime() - 7 * 86400000) } },
         orderBy: { receivedAt: "desc" },
         take: 20,
         include: { wallet: { select: { label: true, logoUrl: true } } },
@@ -56,6 +56,8 @@ export async function loader({ request, params }: Route.LoaderArgs) {
       status: payment.status,
       amountMinor: payment.amountMinor,
       paidAmountMinor: payment.paidAmountMinor,
+      payableMinor: payment.payableMinor,
+      awaitingSms: payment.status === "PAID" && payment.awaitingSms,
       description: payment.description,
       customerName: payment.customerName,
       customerPhone: payment.customerPhone,
@@ -110,6 +112,13 @@ export async function action({ request, params }: Route.ActionArgs) {
     if (!problem) return okToast(request, p.markedPaid, { error: null as string | null });
     return data({ error: problem === "closed" ? p.notOpen : t.checkout.errors[problem] }, { status: 400 });
   }
+  if (intent === "smart-confirm" || intent === "smart-reverse") {
+    if (intent === "smart-reverse" && user.role !== "ADMIN") return data({ error: t.admin.users.adminOnly }, { status: 403 });
+    const note = z.string().trim().min(3).max(300).safeParse(form.get("note"));
+    if (!note.success) return data({ error: p.noteRequired }, { status: 400 });
+    const done = intent === "smart-confirm" ? await confirmSmartManually(id, user.id, note.data) : await reverseSmartPayment(id, user.id, note.data);
+    return done ? okToast(request, intent === "smart-confirm" ? p.smartConfirmed : p.smartReversed, { error: null as string | null }) : data({ error: p.notOpen }, { status: 400 });
+  }
   if (intent === "paid-without-sms") {
     if (user.role !== "ADMIN") return data({ error: t.admin.users.adminOnly }, { status: 403 });
     const note = z.string().trim().min(3).max(300).safeParse(form.get("note"));
@@ -139,6 +148,7 @@ export default function PaymentDetail({ loaderData, actionData }: Route.Componen
     [x.status === "PENDING" ? p.expires : p.expired, x.status === "PAID" ? null : formatDateTime(x.expiresAt, locale)],
     [p.paidAt, x.paidAt ? formatDateTime(x.paidAt, locale) : null],
     [p.paidAmount, x.paidAmountMinor != null ? formatPrice(x.paidAmountMinor, locale) : null],
+    [p.payable, x.payableMinor != null && x.status !== "PAID" ? formatPrice(x.payableMinor, locale) : null],
     ["TrxID", x.trxId],
     [p.submittedTrx, x.submittedTrxId],
     [p.payer, x.payerNumber ? formatPhone(x.payerNumber) : null],
@@ -148,6 +158,7 @@ export default function PaymentDetail({ loaderData, actionData }: Route.Componen
       <PageHeader title={formatPrice(x.amountMinor, locale)} back={{ to: "/admin/payments", label: t.admin.nav.payments, history: true }}>
         <div className="mt-xs flex flex-wrap items-center gap-xs">
           <Pill className={waiting ? "bg-accent text-ink" : paymentTone[x.status]}>{waiting ? p.waiting : p.statuses[x.status]}</Pill>
+          {x.awaitingSms ? <Pill className="bg-accent-soft text-ink">{p.awaitingSms}</Pill> : null}
           {x.link ? (
             <Link to={lp(`/admin/links/${x.link.id}`)} className="text-caption text-primary underline underline-offset-4">
               {p.fromLink}: {x.link.title}
@@ -211,6 +222,25 @@ export default function PaymentDetail({ loaderData, actionData }: Route.Componen
             </div>
           ) : null}
         </Panel>
+
+        {x.awaitingSms ? (
+          <Panel title={p.smartTitle}>
+            <p className="mb-sm text-body-sm text-muted">{p.smartHint}</p>
+            <Form method="post" className="flex flex-col gap-sm">
+              <TextArea label={p.smartNote} name="note" rows={2} required minLength={3} maxLength={300} placeholder={p.smartNotePlaceholder} />
+              <div className="flex flex-wrap gap-xs">
+                <ConfirmButton name="intent" value="smart-confirm" className={smallPrimary} confirm={{ tone: "primary", body: p.smartConfirmBody, confirmLabel: p.smartConfirm }}>
+                  {p.smartConfirm}
+                </ConfirmButton>
+                {loaderData.isAdmin ? (
+                  <ConfirmButton name="intent" value="smart-reverse" className={smallBtn} confirm={{ tone: "danger", body: p.smartReverseBody, confirmLabel: p.smartReverse }}>
+                    {p.smartReverse}
+                  </ConfirmButton>
+                ) : null}
+              </div>
+            </Form>
+          </Panel>
+        ) : null}
 
         {open ? (
           <Panel title={p.settle}>
@@ -310,7 +340,11 @@ export default function PaymentDetail({ loaderData, actionData }: Route.Componen
                   {p.events[e.type]}
                   {e.trxId ? <span className="ml-xs text-code text-muted">{e.trxId}</span> : null}
                   {e.by ? <span className="text-muted"> · {e.by}</span> : null}
-                  {e.note ? <span className="block text-caption text-muted">“{e.note}”</span> : null}
+                  {e.note === "smart" || e.note === "amount_low" ? (
+                    <span className="block text-caption text-muted">{e.note === "smart" ? p.eventSmart : p.eventShort}</span>
+                  ) : e.note ? (
+                    <span className="block text-caption text-muted">“{e.note}”</span>
+                  ) : null}
                 </span>
               </li>
             ))}

@@ -1,6 +1,7 @@
 import { Prisma } from "~/generated/prisma/client";
 import type { WalletProvider } from "~/generated/prisma/enums";
 import { db } from "./db.server";
+import { queueEmail, sendSmsHeldEmail } from "./mail.server";
 import { matchIncomingSms } from "./payments.server";
 import { parseSms, providerFromSender } from "./sms-parser";
 
@@ -59,7 +60,7 @@ export async function recordSms(input: IncomingSms): Promise<{ result: "created"
         addedById: input.addedById ?? null,
       },
     });
-    if (parsed) await matchIncomingSms(sms.id);
+    if (parsed) await afterParsed(sms.id, Boolean(input.addedById));
     return { result: "created", id: sms.id, parsed: Boolean(parsed) };
   } catch (error) {
     // Two copies arriving at the same moment: the unique index keeps one.
@@ -94,9 +95,79 @@ export async function rereadSms(id: string): Promise<"parsed" | "unchanged" | "d
       walletId: sms.walletId ?? (await walletFor(parsed.provider, sms.deviceId, null)),
     },
   });
-  await matchIncomingSms(id);
+  await afterParsed(id, Boolean(sms.addedById));
   return "parsed";
 }
+
+/**
+ * A money-received SMS was stored: run the balance check, then let it pay. Staff-typed SMS are
+ * trusted (they still move the balance on when they fit it).
+ */
+async function afterParsed(smsId: string, byStaff: boolean) {
+  const outcome = await checkBalance(smsId, byStaff);
+  if (outcome.result === "held") {
+    queueEmail(() => sendSmsHeldEmail(smsId));
+    return;
+  }
+  await matchIncomingSms(smsId);
+  if (outcome.result === "moved") await releaseHeldSms(outcome.walletId);
+}
+
+/**
+ * Balance check for wallets that turned it on: the SMS's balance must equal the wallet's known
+ * balance plus the SMS amount. A fake "money received" SMS can copy the wording but not the real
+ * balance. "moved" = it fit and the wallet's balance moved on; "held" = it didn't and waits for
+ * staff; "skipped" = no check applies.
+ */
+async function checkBalance(smsId: string, trusted: boolean): Promise<{ result: "moved"; walletId: string } | { result: "held" | "skipped" }> {
+  const sms = await db.walletSms.findUnique({ where: { id: smsId }, include: { wallet: true } });
+  const wallet = sms?.wallet;
+  if (!sms || !wallet?.balanceCheck || sms.status !== "PARSED" || !sms.amountMinor) return { result: "skipped" };
+  const expected = wallet.balanceMinor == null ? null : wallet.balanceMinor + sms.amountMinor;
+  if (expected != null && sms.balanceMinor === expected) {
+    // Only from the balance we read: if another SMS moved it meanwhile, check against the new one.
+    const moved = await db.wallet.updateMany({ where: { id: wallet.id, balanceMinor: wallet.balanceMinor }, data: { balanceMinor: expected } });
+    return moved.count ? { result: "moved", walletId: wallet.id } : checkBalance(smsId, trusted);
+  }
+  if (trusted) return { result: "skipped" };
+  await db.walletSms.update({ where: { id: smsId }, data: { needsReview: true, expectedBalanceMinor: expected } });
+  return { result: "held" };
+}
+
+/**
+ * After the balance moved on, SMS that arrived out of order may fit now: release each one that
+ * does (and let it pay), until none fits.
+ */
+async function releaseHeldSms(walletId: string) {
+  for (;;) {
+    const wallet = await db.wallet.findUnique({ where: { id: walletId } });
+    if (!wallet?.balanceCheck || wallet.balanceMinor == null) return;
+    const held = await db.walletSms.findMany({ where: { walletId, needsReview: true, status: "PARSED", payment: null }, orderBy: { receivedAt: "asc" }, take: 50 });
+    const next = held.find((h) => h.amountMinor != null && h.balanceMinor === wallet.balanceMinor! + h.amountMinor);
+    if (!next) return;
+    const moved = await db.wallet.updateMany({ where: { id: walletId, balanceMinor: wallet.balanceMinor }, data: { balanceMinor: next.balanceMinor } });
+    if (!moved.count) continue;
+    await db.walletSms.update({ where: { id: next.id }, data: { needsReview: false, expectedBalanceMinor: null } });
+    await matchIncomingSms(next.id);
+  }
+}
+
+/**
+ * Staff checked a held SMS in the wallet app and it is real: release it. Its balance becomes the
+ * wallet's known balance (e.g. after a cash-out the owner didn't enter), then it can pay.
+ */
+export async function approveHeldSms(smsId: string) {
+  const sms = await db.walletSms.findUnique({ where: { id: smsId } });
+  if (!sms?.needsReview) return false;
+  await db.walletSms.update({ where: { id: smsId }, data: { needsReview: false, expectedBalanceMinor: null } });
+  if (sms.walletId && sms.balanceMinor != null) await db.wallet.update({ where: { id: sms.walletId }, data: { balanceMinor: sms.balanceMinor } });
+  await matchIncomingSms(smsId);
+  if (sms.walletId) await releaseHeldSms(sms.walletId);
+  return true;
+}
+
+/** The owner typed the wallet's real balance (e.g. after a cash-out): held SMS that fit it now are released. */
+export const balanceUpdated = releaseHeldSms;
 
 /** A phone's clock can be wrong: keep its time unless it is in the future or absurdly old. */
 export function sanitizeReceivedAt(value: Date | null) {

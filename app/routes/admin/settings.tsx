@@ -4,30 +4,35 @@ import { MediaUrlField } from "~/components/admin/MediaUrlField";
 import { Check, Field, FormError, FormFooter, FormSection, PageHeader, Panel } from "~/components/admin/ui";
 import { PhoneField } from "~/components/ui/PhoneField";
 import { okToast, requireAdmin } from "~/lib/admin.server";
-import { getDictionary } from "~/lib/i18n";
+import { getDictionary, interpolate } from "~/lib/i18n";
 import { pageMeta } from "~/lib/meta";
 import { requireLocale } from "~/lib/route.server";
 import { saveSettings } from "~/lib/setting-store.server";
-import { generalSettingsSchema, getGeneralSettings } from "~/lib/settings.server";
+import { generalSettingsSchema, getExtraSenders, getGeneralSettings, splitSenders } from "~/lib/settings.server";
+import { PROVIDER_SENDERS } from "~/lib/sms-parser";
+import { PROVIDER_NAMES, PROVIDERS } from "~/lib/wallets";
 import { useT } from "~/lib/use-app";
 
 export async function loader({ request, params }: Route.LoaderArgs) {
   const locale = requireLocale(params);
   await requireAdmin(request);
-  return { locale, general: await getGeneralSettings() };
+  return { locale, general: await getGeneralSettings(), senders: await getExtraSenders() };
 }
 
 export async function action({ request, params }: Route.ActionArgs) {
   const t = getDictionary(requireLocale(params));
   await requireAdmin(request);
-  const parsed = generalSettingsSchema.safeParse(Object.fromEntries(await request.formData()));
+  const form = await request.formData();
+  const parsed = generalSettingsSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) {
     const field = String(parsed.error.issues[0]?.path[0] ?? "");
     const error =
       field === "phone" ? t.errors.phone : field === "email" ? t.errors.email : field === "website" ? t.errors.url : field === "paymentExpiryMinutes" ? t.admin.payments.badExpiry : field === "invoicePrefix" ? t.admin.settings.badPrefix : t.errors.invalid;
     return data({ error }, { status: 400 });
   }
-  await saveSettings({ general: parsed.data });
+  // Extra SMS sender ids per provider, tidied to a comma-separated list.
+  const senders = Object.fromEntries(PROVIDERS.map((provider) => [provider, splitSenders(String(form.get(`sender_${provider}`) ?? "")).join(", ")]));
+  await saveSettings({ general: parsed.data, senders });
   return okToast(request, t.admin.saved, { error: null as string | null });
 }
 
@@ -61,6 +66,18 @@ export default function AdminSettings({ loaderData, actionData }: Route.Componen
               <p className="mt-xxs text-caption text-muted">{st.dailySummaryHint}</p>
             </div>
             <Field label={st.invoicePrefix} name="invoicePrefix" defaultValue={g.invoicePrefix} maxLength={12} pattern="[A-Za-z0-9\-/]{1,12}" hint={st.invoicePrefixHint} />
+          </FormSection>
+          <FormSection title={st.senders} description={st.sendersHint}>
+            {PROVIDERS.map((provider) => (
+              <Field
+                key={provider}
+                label={PROVIDER_NAMES[provider]}
+                name={`sender_${provider}`}
+                defaultValue={loaderData.senders[provider] ?? ""}
+                maxLength={300}
+                hint={interpolate(st.sendersBuiltIn, { senders: PROVIDER_SENDERS[provider].join(", ") })}
+              />
+            ))}
           </FormSection>
         </Panel>
         <FormFooter cancelTo="/admin" />

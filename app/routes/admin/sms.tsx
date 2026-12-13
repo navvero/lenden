@@ -35,7 +35,7 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
         : status === "PARSED" || status === "IGNORED"
           ? { status }
           : {}),
-    ...((PROVIDERS as string[]).includes(provider) ? { provider: provider as (typeof PROVIDERS)[number] } : {}),
+    ...((PROVIDERS as readonly string[]).includes(provider) ? { provider: provider as (typeof PROVIDERS)[number] } : {}),
     ...(q
       ? {
           OR: [

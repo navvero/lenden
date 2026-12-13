@@ -1,6 +1,6 @@
 # Lenden
 
-Self-hosted payment automation (লেনদেন) for one owner: payers send money to the owner's personal/agent bKash, Nagad, Rocket or Upay wallets, an Android SMS forwarder reports incoming-money SMS, and Lenden matches TrxID + amount and notifies the owner's sites. Not a SaaS: there are no merchants, plans or subscriptions.
+Self-hosted payment automation (লেনদেন) for one owner: payers send money to the owner's personal/agent bKash, Nagad, Rocket, Upay, CellFin, Tap, OK Wallet, iPay or Pathao Pay wallets, an Android SMS forwarder reports incoming-money SMS, and Lenden matches TrxID + amount and notifies the owner's sites. Not a SaaS: there are no merchants, plans or subscriptions.
 
 1. DESIGN SYSTEM GROUNDING:
    * Always read `./DESIGN.md` before creating or modifying any UI component.
@@ -29,13 +29,13 @@ Self-hosted payment automation (লেনদেন) for one owner: payers send m
 - All repository content (code, comments, docs, commit messages) is English. Product copy is bilingual. Never mention other projects anywhere in the repo.
 
 ## Wallets, devices & SMS
-- `Wallet`: a bKash/Nagad/Rocket/Upay number (personal, agent or merchant) payers send money to, with checkout instructions (rich text, bn/en), optional min/max/daily limits and the `Device` whose phone holds its SIM. Provider names come from `PROVIDER_NAMES` (`app/lib/wallets.ts`); show providers with `ProviderBadge` (provider colour + initial, or the wallet's own logo), never third-party logos.
+- `Wallet`: a wallet number of one of the `WalletProvider`s (`PROVIDERS` in `app/lib/wallets.ts`; the API names them by `providerSlug`) (personal, agent or merchant) payers send money to, with checkout instructions (rich text, bn/en), optional min/max/daily limits and the `Device` whose phone holds its SIM. Provider names come from `PROVIDER_NAMES` (`app/lib/wallets.ts`); show providers with `ProviderBadge` (provider colour + initial, or the wallet's own logo), never third-party logos.
 - `Device`: an Android phone running the SMS forwarder. Admin creates it, then shows a one-time QR (`createPairCode`, 10 minutes) holding `lenden://pair?server=…&code=…`; the app trades the code for a long-lived key (`ldk_…`). Only SHA-256 hashes of codes and keys are stored (`app/lib/devices.server.ts`). Online = seen within `DEVICE_ONLINE_MS`.
 - Device API (JSON, outside `:lang`, errors as `{ error: { code, message } }` via `app/lib/api.server.ts`):
   - `POST /api/device/pair` `{ code, appVersion? }` → `{ key, device }` (rate-limited per IP).
   - `POST /api/device/sms` (Bearer key) `{ messages: [{ sender, body, receivedAt }] }` (1–50) → `{ results: [{ result: "created" | "duplicate", parsed }] }`.
   - `POST /api/device/heartbeat` (Bearer key) `{ battery?, appVersion? }` → `{ ok, serverTime, senders }` (the sender ids to forward).
-- Every SMS goes through `recordSms()` (`app/lib/sms.server.ts`): `parseSms()` (`app/lib/sms-parser.ts`, pure, shared) reads incoming money (received, payment received, cash in, cash out to an agent) into amount, upper-case TrxID, payer number and balance; anything else is stored as `IGNORED`. Provider + TrxID is unique, so repeats are reported as duplicates. The wallet is the device's wallet of that provider, else the only active wallet of that provider. When a provider changes its SMS wording, extend the patterns in `sms-parser.ts` and re-check them against real samples.
+- Every SMS goes through `recordSms()` (`app/lib/sms.server.ts`): `parseSms()` (`app/lib/sms-parser.ts`, pure, shared) reads incoming money (received, payment received, cash in, cash out to an agent) into amount, upper-case TrxID, payer number and balance; anything else is stored as `IGNORED`. Provider + TrxID is unique, so repeats are reported as duplicates. The wallet is the device's wallet of that provider, else the only active wallet of that provider. When a provider changes its SMS wording, extend the patterns in `sms-parser.ts` and re-check them against real samples. Sender ids: built-in `PROVIDER_SENDERS` plus the owner's extras from Settings (`getSenderMap()`); heartbeats send that list to the phones, so a new sender needs no app update. Adding a provider: enum + migration, `PROVIDERS`/`PROVIDER_NAMES`, `PROVIDER_SENDERS`, a `provider-*` colour in DESIGN.md/tokens.css and `ProviderBadge`.
 - Staff can paste a missed SMS (`/admin/sms/new`, recorded with `addedById`) and ignore/restore SMS in the inbox. Wallets and devices are admin-only.
 - After adding a new SMS wording to `sms-parser.ts`, ignored SMS can be re-read from the inbox ("Read again", `rereadSms()`); if they now parse they join the inbox and can pay a waiting payment.
 

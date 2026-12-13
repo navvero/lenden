@@ -3,6 +3,7 @@ import type { WalletProvider } from "~/generated/prisma/enums";
 import { db } from "./db.server";
 import { queueEmail, sendSmsHeldEmail } from "./mail.server";
 import { matchIncomingSms } from "./payments.server";
+import { getSenderMap } from "./settings.server";
 import { parseSms, providerFromSender } from "./sms-parser";
 
 type IncomingSms = {
@@ -36,7 +37,7 @@ async function walletFor(provider: WalletProvider, deviceId: string | null | und
  * the app, or by two phones) is a duplicate and is not stored again.
  */
 export async function recordSms(input: IncomingSms): Promise<{ result: "created" | "duplicate"; id: string; parsed: boolean }> {
-  const provider = input.provider ?? providerFromSender(input.sender);
+  const provider = input.provider ?? providerFromSender(input.sender, await getSenderMap());
   const parsed = provider ? parseSms(provider, input.body) : null;
   if (parsed) {
     const existing = await db.walletSms.findUnique({ where: { provider_trxId: { provider: parsed.provider, trxId: parsed.trxId } }, select: { id: true } });
@@ -79,7 +80,7 @@ export async function recordSms(input: IncomingSms): Promise<{ result: "created"
 export async function rereadSms(id: string): Promise<"parsed" | "unchanged" | "duplicate"> {
   const sms = await db.walletSms.findUnique({ where: { id } });
   if (!sms || sms.status !== "IGNORED" || sms.trxId) return "unchanged";
-  const provider = sms.provider ?? providerFromSender(sms.sender);
+  const provider = sms.provider ?? providerFromSender(sms.sender, await getSenderMap());
   const parsed = provider ? parseSms(provider, sms.body) : null;
   if (!parsed) return "unchanged";
   if (await db.walletSms.findUnique({ where: { provider_trxId: { provider: parsed.provider, trxId: parsed.trxId } }, select: { id: true } })) return "duplicate";

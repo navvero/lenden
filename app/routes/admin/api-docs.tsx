@@ -56,7 +56,7 @@ export default function ApiDocs({ loaderData }: Route.ComponentProps) {
     "createdAt": "2026-12-13T06:30:00.000Z",
     "paidAt": null,
     "paidAmount": null,
-    "provider": null,              // bkash | nagad | rocket | upay once paid
+    "provider": null,              // once paid: bkash | nagad | rocket | upay | cellfin | tap | okwallet | ipay | pathaopay
     "trxId": null,
     "payerNumber": null,
     "smsConfirmed": null           // once paid: false while a smart-verified payment waits for its SMS

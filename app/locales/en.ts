@@ -4,7 +4,7 @@ export const en: typeof bn = {
   brand: {
     name: "Lenden",
     tagline: "Your payments, in your hands",
-    description: "A private panel that confirms bKash, Nagad, Rocket and Upay payments on its own.",
+    description: "A private panel that confirms bKash, Nagad, Rocket, Upay and other wallet payments on its own.",
   },
   nav: {
     menu: "Menu",
@@ -84,7 +84,7 @@ export const en: typeof bn = {
       setupProgress: "{done} of {total} done",
       checks: {
         wallet: "Add a wallet",
-        walletHint: "The bKash, Nagad, Rocket or Upay number you take money on.",
+        walletHint: "The bKash, Nagad, Rocket or other wallet number you take money on.",
         device: "Pair a phone",
         deviceHint: "Run the Lenden app on the phone with the wallet's SIM and scan the QR code.",
         business: "Business name",
@@ -259,7 +259,7 @@ export const en: typeof bn = {
       flowTitle: "How it works",
       flow: [
         "When an order comes in, your server calls POST /api/v1/payments and gets a checkoutUrl.",
-        "Send the payer to the checkoutUrl. They send money with bKash/Nagad/Rocket/Upay and enter the TrxID.",
+        "Send the payer to the checkoutUrl. They send money with bKash, Nagad, Rocket or another wallet and enter the TrxID.",
         "As soon as the money-received SMS matches, the payment is paid and your webhook gets payment.paid.",
         "The payer comes back to your successUrl (?payment_id=…&status=paid). Always confirm with the webhook or a GET before marking the order paid, never from the return URL alone.",
       ],
@@ -438,6 +438,9 @@ export const en: typeof bn = {
       invoicePrefix: "Invoice number prefix",
       invoicePrefixHint: "Goes in front of new invoice numbers, e.g. INV- → INV-0001.",
       badPrefix: "Use up to 12 English letters, digits, - or / for the invoice prefix.",
+      senders: "SMS senders",
+      sendersHint: "Phones forward only SMS from these sender names, and the sender tells which wallet an SMS is for. Add a name here (comma separated) if a wallet's SMS show up on your phone under a different sender.",
+      sendersBuiltIn: "Built in: {senders}",
     },
   },
   mail: {
@@ -459,7 +462,7 @@ export const en: typeof bn = {
     },
     invoice: {
       subject: "Invoice {number} from {business}",
-      body: "Hello {name}, your invoice is ready. Tap the button below to view it and pay with bKash, Nagad, Rocket or Upay.",
+      body: "Hello {name}, your invoice is ready. Tap the button below to view it and pay with bKash, Nagad, Rocket or another wallet.",
       number: "Invoice", total: "Total", due: "Due", cta: "View and pay invoice",
     },
     held: {

@@ -33,7 +33,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 
 const optionalMinor = z.number().int().min(0).nullable();
 const schema = z.object({
-  provider: z.enum(["BKASH", "NAGAD", "ROCKET", "UPAY"]),
+  provider: z.enum(PROVIDERS),
   type: z.enum(["PERSONAL", "AGENT", "MERCHANT"]),
   number: bdPhone,
   label: z.string().trim().min(2).max(60),

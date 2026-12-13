@@ -5,6 +5,7 @@ import { apiError, apiOk, methodNotAllowed, readJson } from "~/lib/api.server";
 import { serializePayment } from "~/lib/apps.server";
 import { db } from "~/lib/db.server";
 import { normalizeTrxId, submitTrxId, TRX_ID, walletsFor } from "~/lib/payments.server";
+import { PROVIDER_SLUGS } from "~/lib/wallets";
 
 const PROBLEMS = {
   closed: "The payment is no longer pending.",
@@ -15,7 +16,7 @@ const PROBLEMS = {
   wallet: "No wallet can take this payment.",
 } as const;
 
-const schema = z.object({ trxId: z.string().trim().max(30), provider: z.enum(["bkash", "nagad", "rocket", "upay"]) });
+const schema = z.object({ trxId: z.string().trim().max(30), provider: z.enum(PROVIDER_SLUGS) });
 
 /**
  * POST /api/v1/payments/:id/verify { trxId, provider } — for sites that collect the TrxID on
@@ -27,7 +28,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   const app = await requireApp(request);
   if (app instanceof Response) return app;
   const body = await readJson(request, schema);
-  if (!body) return apiError(422, "invalid_request", "Send JSON: { trxId, provider: bkash | nagad | rocket | upay }.");
+  if (!body) return apiError(422, "invalid_request", `Send JSON: { trxId, provider: ${PROVIDER_SLUGS.join(" | ")} }.`);
   const trxId = normalizeTrxId(body.trxId);
   if (!TRX_ID.test(trxId)) return apiError(422, "invalid_trx_id", "trxId must be 6-20 letters and digits.");
   const payment = await db.payment.findFirst({ where: { publicId: params.id, appId: app.id } });

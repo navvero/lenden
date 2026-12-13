@@ -1,5 +1,7 @@
 import { z } from "zod";
+import type { WalletProvider } from "~/generated/prisma/enums";
 import { readSetting } from "./setting-store.server";
+import { PROVIDER_SENDERS } from "./sms-parser";
 import { bdPhone } from "./validation";
 
 /** Admin → Settings → General: who payers see on public pages and where notifications go. */
@@ -44,4 +46,28 @@ export async function paymentExpiryMinutes() {
 /** The business as payers see it on public pages. */
 export function checkoutBusiness(general: GeneralSettings) {
   return { name: general.businessName, logoUrl: general.logoUrl || null, phone: general.phone, email: general.email };
+}
+
+/**
+ * Admin → Settings → SMS senders: extra sender ids per provider (comma separated), added to the
+ * built-in ones. Stored in the "senders" setting row as { BKASH: "bKash Ltd, 01…" }.
+ */
+export async function getExtraSenders(): Promise<Partial<Record<WalletProvider, string>>> {
+  const stored = await readSetting("senders");
+  return Object.fromEntries(Object.entries(stored).filter(([k, v]) => k in PROVIDER_SENDERS && typeof v === "string")) as Partial<Record<WalletProvider, string>>;
+}
+
+export const splitSenders = (value: string) =>
+  value
+    .split(",")
+    .map((x) => x.trim())
+    .filter((x) => x.length >= 2 && x.length <= 40)
+    .slice(0, 10);
+
+/** Built-in plus extra sender ids for every provider: what the phones forward and what SMS are read as. */
+export async function getSenderMap(): Promise<Record<WalletProvider, string[]>> {
+  const extra = await getExtraSenders();
+  return Object.fromEntries(
+    (Object.entries(PROVIDER_SENDERS) as [WalletProvider, string[]][]).map(([provider, own]) => [provider, [...new Set([...own, ...splitSenders(extra[provider] ?? "")])]]),
+  ) as Record<WalletProvider, string[]>;
 }

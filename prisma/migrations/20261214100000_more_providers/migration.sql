@@ -1,0 +1,6 @@
+-- AlterEnum
+ALTER TYPE "WalletProvider" ADD VALUE 'CELLFIN';
+ALTER TYPE "WalletProvider" ADD VALUE 'TAP';
+ALTER TYPE "WalletProvider" ADD VALUE 'OKWALLET';
+ALTER TYPE "WalletProvider" ADD VALUE 'IPAY';
+ALTER TYPE "WalletProvider" ADD VALUE 'PATHAOPAY';

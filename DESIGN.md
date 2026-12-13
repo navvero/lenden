@@ -33,6 +33,11 @@ colors:
   provider-nagad: "#EC1C24"
   provider-rocket: "#8C3494"
   provider-upay: "#FFC20E"
+  provider-cellfin: "#0B7A3E"
+  provider-tap: "#5B2D90"
+  provider-okwallet: "#0077C8"
+  provider-ipay: "#0E8C87"
+  provider-pathaopay: "#C8102E"
 
 typography:
   display-lg: { fontFamily: "Manrope, 'Hind Siliguri', sans-serif", fontSize: 40px, fontWeight: 700, lineHeight: 1.2, letterSpacing: -0.02em }
@@ -82,7 +87,7 @@ layout:
 | Paid / healthy | `success` |
 | Failed / delete | `error`, soft background `error-soft` |
 | Links inside text | `primary` |
-| Wallet provider badge | `provider-bkash`, `provider-nagad`, `provider-rocket` (white text), `provider-upay` (ink text) |
+| Wallet provider badge | `provider-bkash`, `provider-nagad`, `provider-rocket`, `provider-cellfin`, `provider-tap`, `provider-okwallet`, `provider-ipay`, `provider-pathaopay` (white text), `provider-upay` (ink text) |
 
 ## Components
 - **Buttons:** 44px (forms) or 40px/36px (admin), `rounded-md`, `text-button`.

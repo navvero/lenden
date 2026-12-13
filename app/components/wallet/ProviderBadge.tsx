@@ -7,6 +7,11 @@ const tone: Record<WalletProvider, string> = {
   NAGAD: "bg-provider-nagad text-on-primary",
   ROCKET: "bg-provider-rocket text-on-primary",
   UPAY: "bg-provider-upay text-ink",
+  CELLFIN: "bg-provider-cellfin text-on-primary",
+  TAP: "bg-provider-tap text-on-primary",
+  OKWALLET: "bg-provider-okwallet text-on-primary",
+  IPAY: "bg-provider-ipay text-on-primary",
+  PATHAOPAY: "bg-provider-pathaopay text-on-primary",
 };
 
 /** Provider colour square with its initial, or the wallet's own logo when it has one. */

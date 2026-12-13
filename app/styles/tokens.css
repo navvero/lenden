@@ -30,6 +30,11 @@
   --color-provider-nagad: #EC1C24;
   --color-provider-rocket: #8C3494;
   --color-provider-upay: #FFC20E;
+  --color-provider-cellfin: #0B7A3E;
+  --color-provider-tap: #5B2D90;
+  --color-provider-okwallet: #0077C8;
+  --color-provider-ipay: #0E8C87;
+  --color-provider-pathaopay: #C8102E;
   --color-transparent: transparent;
 
   --font-*: initial;

@@ -1,21 +1,25 @@
 import { clsx } from "clsx";
-import { CircleAlert, CircleCheck, Clock, FileClock, Loader2 } from "lucide-react";
+import { Check, CircleAlert, FileClock, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
-import { data, Form, Link, redirect, useNavigation, useRevalidator } from "react-router";
+import { data, Form, redirect, useNavigation, useRevalidator } from "react-router";
 import type { Route } from "./+types/pay";
 import { RichContent } from "~/components/ui/RichContent";
 import { Button } from "~/components/ui/Button";
 import { CopyButton } from "~/components/ui/CopyButton";
 import { MethodBadge } from "~/components/methods/MethodBadge";
-import { ProviderBadge } from "~/components/wallet/ProviderBadge";
+import { PROVIDER_BG, ProviderBadge } from "~/components/wallet/ProviderBadge";
+import { ChosenHeader, CopyRow, LiveStatus, MethodTile, NumberedSteps, OrderSummary, StepIndicator, TextAction } from "~/components/checkout/CheckoutParts";
 import { CheckoutContact, CheckoutShell } from "~/components/layout/CheckoutShell";
 import { returnUrl } from "~/lib/apps.server";
 import { db } from "~/lib/db.server";
 import { formatDateTime, formatPrice, localizeDigits } from "~/lib/format";
 import { getDictionary, interpolate, localizePath, pick } from "~/lib/i18n";
 import { methodFields, methodsFor, PROOF_ACCEPT, submitProof } from "~/lib/methods.server";
-import { expireStalePayments, normalizeTrxId, reserveExactAmount, submitTrxId, TRX_ID, walletsFor } from "~/lib/payments.server";
+import { isWaiting } from "~/lib/payment-state";
+import { expireStalePayments, normalizeTrxId, reserveExactAmount, submitPayer, submitTrxId, TRX_ID, walletsFor } from "~/lib/payments.server";
 import { formatPhone } from "~/lib/phone";
+import { bdPhone } from "~/lib/validation";
+import { PhoneField } from "~/components/ui/PhoneField";
 import { clientIp, hit, isLimited } from "~/lib/rate-limit.server";
 import { requireLocale } from "~/lib/route.server";
 import { checkoutBusiness, getGeneralSettings } from "~/lib/settings.server";
@@ -34,7 +38,9 @@ export async function loader({ params, url }: Route.LoaderArgs) {
   const open = payment.status === "PENDING";
   const [wallets, methods] = open ? await Promise.all([walletsFor(payment.amountMinor), methodsFor(payment.amountMinor)]) : [[], []];
   const chosenMethod = methods.find((m) => m.id === url.searchParams.get("method")) ?? null;
-  const requested = url.searchParams.get("wallet") ?? (payment.submittedTrxId || payment.payableMinor != null ? payment.walletId : null);
+  // "?pick=1" reopens the picker even when the payer already chose a wallet.
+  const picking = url.searchParams.has("pick");
+  const requested = url.searchParams.get("wallet") ?? (!picking && (payment.submittedTrxId || payment.submittedPayer || payment.payableMinor != null) ? payment.walletId : null);
   const chosenWallet = wallets.find((w) => w.id === requested) ?? null;
   // Exact-amount wallets: hold a unique amount for this payer while they stay on that wallet.
   const payableMinor = chosenWallet?.exactAmount && !payment.submittedTrxId ? await reserveExactAmount(payment, chosenWallet) : null;
@@ -52,6 +58,8 @@ export async function loader({ params, url }: Route.LoaderArgs) {
       description: payment.description,
       expiresAt: payment.expiresAt.toISOString(),
       submittedTrxId: payment.submittedTrxId,
+      submittedPayer: payment.submittedPayer,
+      walletId: payment.walletId,
       trxId: payment.trxId,
       paidAt: payment.paidAt?.toISOString() ?? null,
       wallet: payment.wallet ? { provider: payment.wallet.provider, label: payment.wallet.label } : null,
@@ -68,6 +76,7 @@ export async function loader({ params, url }: Route.LoaderArgs) {
       number: w.number,
       logoUrl: w.logoUrl,
       feeMinor: feeFor(w, payment.amountMinor),
+      matchByPayer: w.matchByPayer,
       instructions: pick(w, "instructions", locale),
     })),
     chosen: chosenMethod ? null : (chosenWallet?.id ?? null),
@@ -119,6 +128,20 @@ export async function action({ request, params }: Route.ActionArgs) {
     throw redirect(localizePath(`/pay/${payment.publicId}`, locale));
   }
 
+  // Payer-number wallets: the payer says which number they send from.
+  if (form.has("payerNumber")) {
+    const phone = bdPhone.safeParse(String(form.get("payerNumber") ?? ""));
+    if (!phone.success) return data({ error: t.errors.payerNumber }, { status: 400 });
+    const wallet = (await walletsFor(payment.amountMinor)).find((w) => w.id === String(form.get("walletId") ?? "") && w.matchByPayer);
+    if (!wallet) return data({ error: t.errors.wallet }, { status: 400 });
+    const result = await submitPayer(payment, wallet, phone.data);
+    if (!result.ok) {
+      hit(limitKey, 15 * 60 * 1000);
+      return data({ error: t.errors[result.problem] }, { status: 400 });
+    }
+    throw redirect(localizePath(`/pay/${payment.publicId}`, locale));
+  }
+
   const trxId = normalizeTrxId(String(form.get("trxId") ?? ""));
   if (!TRX_ID.test(trxId)) return data({ error: t.errors.format }, { status: 400 });
   const wallet = (await walletsFor(payment.amountMinor)).find((w) => w.id === String(form.get("walletId") ?? ""));
@@ -162,11 +185,15 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
   const busy = useNavigation().state !== "idle";
   const revalidator = useRevalidator();
   const countdown = useCountdown(payment.expiresAt);
-  const waiting = payment.status === "PENDING" && Boolean(payment.submittedTrxId);
+  const waiting = isWaiting(payment);
   const exact = payment.status === "PENDING" && payableMinor != null;
-  const [retry, setRetry] = useState(false);
+  // Payer-number wallets ask for the sending number; the payer can switch to the TrxID instead.
+  const [useTrx, setUseTrx] = useState(false);
+  // "Wrong number?" / "Wrong TrxID?" reopen the form while the payment waits.
+  const [editing, setEditing] = useState(false);
+  const [tab, setTab] = useState<"wallets" | "methods">(wallets.length ? "wallets" : "methods");
 
-  // While the payer waits (after a TrxID, or after sending an exact amount), look for the SMS every few seconds.
+  // While the payer waits (a number or TrxID given, or an exact amount shown), look for the SMS every few seconds.
   useEffect(() => {
     if (!waiting && !exact) return;
     const timer = setInterval(() => {
@@ -175,30 +202,31 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
     return () => clearInterval(timer);
   }, [waiting, exact, revalidator]);
 
-  const wallet = wallets.find((w) => w.id === chosen) ?? null;
-  const amount = (
-    <div className="text-center">
-      <p className="text-caption-uppercase text-muted">{c.amount}</p>
-      <p className="mt-xxs text-amount text-ink">{formatPrice(payment.amountMinor, locale)}</p>
-      {payment.description ? <p className="mt-xxs text-body-sm text-muted">{payment.description}</p> : null}
-    </div>
-  );
-
   if (payment.status === "PAID") {
     return (
       <CheckoutShell business={business}>
-        <section className="rounded-xl border border-hairline bg-canvas p-lg text-center shadow-subtle sm:p-xl">
-          <CircleCheck className="mx-auto size-12 text-success" aria-hidden />
-          <h1 className="mt-sm text-display-sm">{c.paidTitle}</h1>
-          <p className="mt-xxs text-body-sm text-muted">{c.paidBody}</p>
-          <dl className="mt-lg grid gap-sm text-left text-body-sm">
-            <Row label={c.amount} value={formatPrice(payment.paidAmountMinor ?? payment.amountMinor, locale)} />
+        <section className="overflow-hidden rounded-xl border border-hairline bg-canvas shadow-subtle">
+          <div className="bg-primary-soft px-lg pb-lg pt-xl text-center">
+            <span className="mx-auto inline-flex size-14 items-center justify-center rounded-full bg-success text-on-primary">
+              <Check className="size-7" aria-hidden />
+            </span>
+            <h1 className="mt-sm text-display-sm text-ink">{c.paidTitle}</h1>
+            <p className="mt-xxs text-body-sm text-body">{c.paidBody}</p>
+            <p className="mt-sm text-amount text-ink">{formatPrice(payment.paidAmountMinor ?? payment.amountMinor + payment.feeMinor, locale)}</p>
+          </div>
+          <dl className="grid gap-sm p-lg text-body-sm">
             {payment.description ? <Row label={c.for} value={payment.description} /> : null}
             {payment.wallet ? <Row label={c.paidTo} value={walletName(payment.wallet)} /> : null}
+            {payment.method ? <Row label={c.paidTo} value={payment.method.label} /> : null}
             {payment.trxId ? <Row label="TrxID" value={payment.trxId} code /> : null}
             {payment.paidAt ? <Row label={c.paidAt} value={formatDateTime(payment.paidAt, locale)} /> : null}
+            <Row label={c.paymentId} value={payment.publicId} code />
           </dl>
-          {backUrl ? <BackLink href={backUrl} label={c.backToSite} auto /> : null}
+          {backUrl ? (
+            <div className="px-lg pb-lg">
+              <BackLink href={backUrl} label={c.backToSite} auto />
+            </div>
+          ) : null}
         </section>
       </CheckoutShell>
     );
@@ -208,7 +236,9 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
     return (
       <CheckoutShell business={business}>
         <section className="rounded-xl border border-hairline bg-canvas p-lg text-center shadow-subtle sm:p-xl">
-          <FileClock className="mx-auto size-12 text-accent" aria-hidden />
+          <span className="mx-auto inline-flex size-14 items-center justify-center rounded-full bg-accent-soft text-ink">
+            <FileClock className="size-7" aria-hidden />
+          </span>
           <h1 className="mt-sm text-display-sm">{c.reviewTitle}</h1>
           <p className="mt-xxs text-body-sm text-muted">{c.reviewBody}</p>
           <dl className="mt-lg grid gap-sm text-left text-body-sm">
@@ -228,7 +258,9 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
     return (
       <CheckoutShell business={business}>
         <section className="rounded-xl border border-hairline bg-canvas p-lg text-center shadow-subtle sm:p-xl">
-          <CircleAlert className="mx-auto size-12 text-accent" aria-hidden />
+          <span className="mx-auto inline-flex size-14 items-center justify-center rounded-full bg-accent-soft text-ink">
+            <CircleAlert className="size-7" aria-hidden />
+          </span>
           <h1 className="mt-sm text-display-sm">{cancelled ? c.cancelledTitle : c.expiredTitle}</h1>
           <p className="mt-xxs text-body-sm text-muted">{cancelled ? c.cancelledBody : c.expiredBody}</p>
           <CheckoutContact business={business} />
@@ -238,120 +270,216 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
     );
   }
 
+  const wallet = method ? null : (wallets.find((w) => w.id === chosen) ?? null);
+  // The number the payer gave applies to this wallet only.
+  const payerGiven = Boolean(wallet && payment.submittedPayer && payment.walletId === wallet.id);
+  const trxGiven = Boolean(wallet && payment.submittedTrxId && payment.walletId === wallet.id);
+  const askNumber = Boolean(wallet?.matchByPayer && !exact && !useTrx && (!payerGiven || editing));
+  const step: 0 | 1 | 2 = method ? 2 : !wallet ? 0 : askNumber ? 1 : 2;
+  const feeMinor = method ? method.feeMinor : wallet ? wallet.feeMinor : null;
+  const dueMinor = payment.amountMinor + (feeMinor ?? 0);
+  const sendDisplay = (minor: number) => formatPrice(minor, locale);
+  const local = (number: string) => formatPhone(number).replace("+880 ", "0");
+  const error = actionData?.error ? (
+    <p role="alert" className="rounded-md bg-error-soft p-sm text-body-sm text-error">
+      {actionData.error}
+    </p>
+  ) : null;
+
   return (
     <CheckoutShell business={business}>
-      <section className="rounded-xl border border-hairline bg-canvas p-lg shadow-subtle sm:p-xl">
-        {amount}
-        <p className="mt-sm flex items-center justify-center gap-xxs text-caption text-muted">
-          <Clock className="size-3.5" aria-hidden /> {interpolate(c.timeLeft, { time: countdown ? localizeDigits(countdown, locale) : "…" })}
-        </p>
+      <div className="grid gap-md">
+        <OrderSummary description={payment.description} amountMinor={payment.amountMinor} feeMinor={feeMinor} countdown={countdown || null} publicId={payment.publicId} />
 
         {payment.reviewNote && !waiting ? (
-          <p role="alert" className="mt-md rounded-md bg-error-soft p-sm text-body-sm text-error">
+          <p role="alert" className="rounded-md bg-error-soft p-sm text-body-sm text-error">
             {interpolate(c.proofRejected, { note: payment.reviewNote })}
           </p>
         ) : null}
 
-        {waiting && !retry ? (
-          <div className="mt-lg rounded-lg bg-accent-soft p-md text-center">
-            <Loader2 className="mx-auto size-6 animate-spin text-ink" aria-hidden />
-            <p className="mt-xs text-title-sm text-ink">{c.waitingTitle}</p>
-            <p className="mt-xxs text-body-sm text-body">{interpolate(c.waitingBody, { trx: payment.submittedTrxId ?? "" })}</p>
-            <button type="button" onClick={() => setRetry(true)} className="mt-sm text-caption text-primary underline underline-offset-4">
-              {c.wrongTrx}
-            </button>
-          </div>
-        ) : !wallets.length && !methods.length ? (
-          <div className="mt-lg text-center">
+        {!wallets.length && !methods.length ? (
+          <section className="rounded-xl border border-hairline bg-canvas p-lg text-center shadow-subtle">
             <p className="text-body-sm text-body">{c.noWallets}</p>
             <CheckoutContact business={business} />
-          </div>
+          </section>
         ) : (
-          <>
-            <h2 className="mt-lg text-title-sm text-ink">{c.step1}</h2>
-            <ul className="mt-xs grid gap-xs">
-              {wallets.map((w) => (
-                <li key={w.id}>
-                  <Link
-                    to={`?wallet=${w.id}`}
-                    replace
-                    preventScrollReset
-                    aria-current={w.id === chosen ? "true" : undefined}
-                    className={clsx(
-                      "flex items-center gap-sm rounded-lg border p-sm transition-colors",
-                      w.id === chosen ? "border-primary bg-primary-soft" : "border-hairline hover:bg-surface-soft",
-                    )}
-                  >
-                    <ProviderBadge provider={w.provider} logoUrl={w.logoUrl} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-title-sm text-ink">{w.label}</span>
-                      <span className="block text-caption text-muted">
-                        {c.howTo[w.type]}
-                        {w.feeMinor ? ` · ${interpolate(c.feeShort, { fee: formatPrice(w.feeMinor, locale) })}` : ""}
-                      </span>
-                    </span>
-                  </Link>
-                </li>
-              ))}
-              {methods.map((m) => (
-                <li key={m.id}>
-                  <Link
-                    to={`?method=${m.id}`}
-                    replace
-                    preventScrollReset
-                    aria-current={m.id === method?.id ? "true" : undefined}
-                    className={clsx(
-                      "flex items-center gap-sm rounded-lg border p-sm transition-colors",
-                      m.id === method?.id ? "border-primary bg-primary-soft" : "border-hairline hover:bg-surface-soft",
-                    )}
-                  >
-                    <MethodBadge kind={m.kind} logoUrl={m.logoUrl} label={m.label} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-title-sm text-ink">{m.label}</span>
-                      <span className="block text-caption text-muted">
-                        {c.methodKinds[m.kind]}
-                        {m.feeMinor ? ` · ${interpolate(c.feeShort, { fee: formatPrice(m.feeMinor, locale) })}` : ""}
-                      </span>
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
+          <section className="rounded-xl border border-hairline bg-canvas shadow-subtle">
+            <div className="border-b border-hairline-soft px-md py-sm sm:px-lg">
+              <StepIndicator current={step} />
+            </div>
+
+            {step === 0 ? (
+              <div className="p-md sm:p-lg">
+                <h1 className="text-title-md text-ink">{c.payWith}</h1>
+                {wallets.length && methods.length ? (
+                  <div className="mt-sm grid grid-cols-2 gap-xxs rounded-lg bg-surface-soft p-xxs" role="tablist">
+                    {(["wallets", "methods"] as const).map((key) => (
+                      <button
+                        key={key}
+                        type="button"
+                        role="tab"
+                        aria-selected={tab === key}
+                        onClick={() => setTab(key)}
+                        className={clsx("h-9 rounded-md text-caption font-semibold", tab === key ? "bg-canvas text-ink shadow-subtle" : "text-muted hover:text-ink")}
+                      >
+                        {c.tabs[key]}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+                <ul className="mt-sm grid grid-cols-2 gap-xs sm:grid-cols-3">
+                  {tab === "wallets"
+                    ? wallets.map((w) => (
+                        <li key={w.id}>
+                          <MethodTile
+                            to={`?wallet=${w.id}`}
+                            badge={<ProviderBadge provider={w.provider} logoUrl={w.logoUrl} size="lg" />}
+                            name={PROVIDER_NAMES[w.provider]}
+                            caption={`${w.label} · ${c.howTo[w.type]}`}
+                            feeMinor={w.feeMinor}
+                          />
+                        </li>
+                      ))
+                    : methods.map((m) => (
+                        <li key={m.id}>
+                          <MethodTile to={`?method=${m.id}`} badge={<MethodBadge kind={m.kind} logoUrl={m.logoUrl} label={m.label} size="lg" />} name={m.label} caption={c.methodKinds[m.kind]} feeMinor={m.feeMinor} />
+                        </li>
+                      ))}
+                </ul>
+                <p className="mt-md flex items-start gap-xs text-caption text-muted">
+                  <ShieldCheck className="mt-[1px] size-4 shrink-0 text-primary" aria-hidden />
+                  {interpolate(c.directNote, { business: business.name || t.brand.name })}
+                </p>
+              </div>
+            ) : null}
+
+            {wallet ? (
+              <ChosenHeader
+                badge={<ProviderBadge provider={wallet.provider} logoUrl={wallet.logoUrl} />}
+                name={PROVIDER_NAMES[wallet.provider]}
+                caption={`${wallet.label} · ${c.howTo[wallet.type]}`}
+                stripClass={PROVIDER_BG[wallet.provider]}
+                changeTo="?pick=1"
+              />
+            ) : null}
+            {method ? (
+              <ChosenHeader badge={<MethodBadge kind={method.kind} label={method.label} />} name={method.label} caption={c.methodKinds[method.kind]} stripClass="bg-ink" changeTo="?pick=1" />
+            ) : null}
+
+            {wallet && askNumber ? (
+              <div className="p-md sm:p-lg">
+                <h1 className="text-title-md text-ink">{interpolate(c.numberTitle, { provider: PROVIDER_NAMES[wallet.provider] })}</h1>
+                <p className="mt-xxs text-body-sm text-muted">{c.numberBody}</p>
+                <Form method="post" className="mt-md flex flex-col gap-sm" noValidate>
+                  <input type="hidden" name="walletId" value={wallet.id} />
+                  <PhoneField label={interpolate(c.payerLabel, { provider: PROVIDER_NAMES[wallet.provider] })} name="payerNumber" defaultValue={payment.submittedPayer ?? undefined} required />
+                  {error}
+                  <Button type="submit" disabled={busy} className="w-full">
+                    {busy ? t.common.loading : c.continue}
+                  </Button>
+                </Form>
+                <div className="mt-sm text-center">
+                  <TextAction onClick={() => setUseTrx(true)}>{c.useTrxInstead}</TextAction>
+                </div>
+              </div>
+            ) : null}
+
+            {wallet && !askNumber ? (
+              <div className="grid gap-md p-md sm:p-lg">
+                <h1 className="text-title-md text-ink">{interpolate(c.sendTitle, { amount: sendDisplay(payableMinor ?? dueMinor), provider: PROVIDER_NAMES[wallet.provider] })}</h1>
+                <div className="grid gap-xs">
+                  <CopyRow label={c.sendTo} value={`0${wallet.number.slice(4)}`} display={local(wallet.number)} />
+                  <CopyRow
+                    label={exact ? c.sendExact : c.sendAmount}
+                    value={payableMinor != null ? (payableMinor / 100).toFixed(2) : String(dueMinor / 100)}
+                    display={sendDisplay(payableMinor ?? dueMinor)}
+                    emphasis={exact}
+                  />
+                </div>
+                {wallet.instructions ? (
+                  <RichContent value={wallet.instructions} className="text-body-sm" />
+                ) : (
+                  <NumberedSteps
+                    steps={c.steps[wallet.type].map((s) => interpolate(s, { provider: PROVIDER_NAMES[wallet.provider], number: local(wallet.number), amount: sendDisplay(payableMinor ?? dueMinor) }))}
+                  />
+                )}
+
+                {exact ? (
+                  <LiveStatus title={c.waitingTitle} body={c.exactHint} />
+                ) : wallet.matchByPayer && !useTrx && payerGiven ? (
+                  <LiveStatus title={c.waitingTitle} body={interpolate(c.waitingPayerBody, { number: local(payment.submittedPayer ?? "") })}>
+                    <TextAction onClick={() => setEditing(true)}>{c.wrongPayer}</TextAction>
+                    <TextAction onClick={() => setUseTrx(true)}>{c.useTrxInstead}</TextAction>
+                  </LiveStatus>
+                ) : trxGiven && !editing ? (
+                  <LiveStatus title={c.waitingTitle} body={interpolate(c.waitingBody, { trx: payment.submittedTrxId ?? "" })}>
+                    <TextAction onClick={() => setEditing(true)}>{c.wrongTrx}</TextAction>
+                  </LiveStatus>
+                ) : (
+                  <Form method="post" className="flex flex-col gap-sm rounded-lg border border-hairline p-md" noValidate>
+                    <input type="hidden" name="walletId" value={wallet.id} />
+                    <label className="flex flex-col gap-xxs">
+                      <span className="text-caption text-body-strong">{c.trxLabel}</span>
+                      <input
+                        name="trxId"
+                        required
+                        autoComplete="off"
+                        autoCapitalize="characters"
+                        spellCheck={false}
+                        maxLength={24}
+                        placeholder="8N7A6D5EE7"
+                        className="h-12 rounded-md border border-hairline bg-canvas px-3.5 text-code text-[16px] uppercase tracking-wider text-ink outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/25"
+                      />
+                      <span className="text-caption text-muted">{c.trxHint}</span>
+                    </label>
+                    {error}
+                    <Button type="submit" disabled={busy} className="w-full">
+                      {busy ? t.common.loading : c.verify}
+                    </Button>
+                    {wallet.matchByPayer ? (
+                      <div className="text-center">
+                        <TextAction
+                          onClick={() => {
+                            setUseTrx(false);
+                            setEditing(false);
+                          }}
+                        >
+                          {c.usePayerInstead}
+                        </TextAction>
+                      </div>
+                    ) : null}
+                  </Form>
+                )}
+              </div>
+            ) : null}
 
             {method ? (
-              <div className="mt-lg border-t border-hairline-soft pt-lg">
-                <h2 className="text-title-sm text-ink">{method.kind === "QR" ? c.step2Qr : c.step2Bank}</h2>
+              <div className="grid gap-md p-md sm:p-lg">
+                <h1 className="text-title-md text-ink">{method.kind === "QR" ? c.step2Qr : c.step2Bank}</h1>
                 {method.kind === "QR" && method.qrUrl ? (
-                  <div className="mt-xs rounded-lg bg-surface-soft p-sm text-center">
+                  <div className="rounded-lg bg-surface-soft p-md text-center">
                     <img src={method.qrUrl} alt={method.label} className="mx-auto size-56 rounded-md bg-canvas object-contain" />
                     <p className="mt-xs text-caption text-muted">{c.qrHint}</p>
                   </div>
                 ) : null}
                 {method.bank.length ? (
-                  <dl className="mt-xs grid gap-xs rounded-lg bg-surface-soft p-sm text-body-sm">
+                  <dl className="grid gap-xs rounded-lg bg-surface-soft p-sm text-body-sm">
                     {method.bank.map(([key, value]) => (
                       <div key={key} className="flex items-center justify-between gap-sm">
-                        <span>
+                        <span className="min-w-0">
                           <dt className="block text-caption text-muted">{c.bank[key]}</dt>
-                          <dd className={clsx("block text-ink", key === "accountNumber" || key === "routingNumber" || key === "swift" ? "text-code text-[15px]" : "")}>{value}</dd>
+                          <dd className={clsx("block break-words text-ink", key === "accountNumber" || key === "routingNumber" || key === "swift" ? "text-code text-[15px]" : "")}>{value}</dd>
                         </span>
                         {key === "accountNumber" ? <CopyButton value={value} /> : null}
                       </div>
                     ))}
                   </dl>
                 ) : null}
-                {method.feeMinor ? <FeeLine amountMinor={payment.amountMinor} feeMinor={method.feeMinor} /> : null}
-                <div className="mt-xs flex items-center justify-between gap-sm rounded-lg bg-surface-soft p-sm">
-                  <span>
-                    <span className="block text-caption text-muted">{c.sendAmount}</span>
-                    <span className="block text-title-md text-ink">{formatPrice(payment.amountMinor + method.feeMinor, locale)}</span>
-                  </span>
-                  <CopyButton value={String((payment.amountMinor + method.feeMinor) / 100)} />
-                </div>
-                {method.instructions ? <RichContent value={method.instructions} className="mt-sm text-body-sm" /> : null}
+                <CopyRow label={c.sendAmount} value={String(dueMinor / 100)} display={sendDisplay(dueMinor)} />
+                {method.instructions ? <RichContent value={method.instructions} className="text-body-sm" /> : null}
 
-                <h2 className="mt-lg text-title-sm text-ink">{c.step3Proof}</h2>
-                <Form method="post" encType="multipart/form-data" className="mt-xs flex flex-col gap-sm" noValidate>
+                <Form method="post" encType="multipart/form-data" className="flex flex-col gap-sm rounded-lg border border-hairline p-md" noValidate>
+                  <h2 className="text-title-sm text-ink">{c.step3Proof}</h2>
                   <input type="hidden" name="methodId" value={method.id} />
                   {method.fields.map((f) => (
                     <label key={f.id} className="flex flex-col gap-xxs">
@@ -386,81 +514,24 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
                       {f.type === "file" ? <span className="text-caption text-muted">{c.proofHint}</span> : null}
                     </label>
                   ))}
-                  {actionData?.error ? (
-                    <p role="alert" className="rounded-md bg-error-soft p-sm text-body-sm text-error">
-                      {actionData.error}
-                    </p>
-                  ) : null}
+                  {error}
                   <Button type="submit" disabled={busy} className="w-full">
                     {busy ? t.common.loading : c.sendForReview}
                   </Button>
                 </Form>
               </div>
             ) : null}
-
-            {!method && wallet ? (
-              <div className="mt-lg border-t border-hairline-soft pt-lg">
-                <h2 className="text-title-sm text-ink">{interpolate(c.step2, { provider: PROVIDER_NAMES[wallet.provider] })}</h2>
-                <div className="mt-xs flex items-center justify-between gap-sm rounded-lg bg-surface-soft p-sm">
-                  <span>
-                    <span className="block text-caption text-muted">{c.sendTo}</span>
-                    <span className="block text-code text-[17px] text-ink">{formatPhone(wallet.number).replace("+880 ", "0")}</span>
-                  </span>
-                  <CopyButton value={`0${wallet.number.slice(4)}`} />
-                </div>
-                {wallet.feeMinor ? <FeeLine amountMinor={payment.amountMinor} feeMinor={wallet.feeMinor} /> : null}
-                <div className={clsx("mt-xs flex items-center justify-between gap-sm rounded-lg p-sm", exact ? "border border-primary bg-primary-soft" : "bg-surface-soft")}>
-                  <span>
-                    <span className="block text-caption text-muted">{exact ? c.sendExact : c.sendAmount}</span>
-                    <span className="block text-title-md text-ink">{formatPrice(payableMinor ?? payment.amountMinor + wallet.feeMinor, locale)}</span>
-                  </span>
-                  <CopyButton value={payableMinor != null ? (payableMinor / 100).toFixed(2) : String((payment.amountMinor + wallet.feeMinor) / 100)} />
-                </div>
-                {exact ? (
-                  <p className="mt-xs flex items-start gap-xs text-caption text-body">
-                    <Loader2 className="mt-[2px] size-3.5 shrink-0 animate-spin text-primary" aria-hidden /> {c.exactHint}
-                  </p>
-                ) : null}
-                {wallet.instructions ? <RichContent value={wallet.instructions} className="mt-sm text-body-sm" /> : <p className="mt-sm text-body-sm text-body">{c.defaultHelp[wallet.type]}</p>}
-
-                <h2 className="mt-lg text-title-sm text-ink">{exact ? c.step3Optional : c.step3}</h2>
-                <Form method="post" className="mt-xs flex flex-col gap-sm" noValidate>
-                  <input type="hidden" name="walletId" value={wallet.id} />
-                  <label className="flex flex-col gap-xxs">
-                    <span className="text-caption text-body-strong">{c.trxLabel}</span>
-                    <input
-                      name="trxId"
-                      required
-                      autoComplete="off"
-                      autoCapitalize="characters"
-                      spellCheck={false}
-                      maxLength={24}
-                      placeholder="8N7A6D5EE7"
-                      className="h-12 rounded-md border border-hairline bg-canvas px-3.5 text-code text-[16px] uppercase tracking-wider text-ink outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/25"
-                    />
-                    <span className="text-caption text-muted">{c.trxHint}</span>
-                  </label>
-                  {actionData?.error ? (
-                    <p role="alert" className="rounded-md bg-error-soft p-sm text-body-sm text-error">
-                      {actionData.error}
-                    </p>
-                  ) : null}
-                  <Button type="submit" disabled={busy} className="w-full">
-                    {busy ? t.common.loading : c.verify}
-                  </Button>
-                </Form>
-              </div>
-            ) : null}
-          </>
+          </section>
         )}
-      </section>
-      {backUrl && !waiting ? (
-        <p className="mt-md text-center">
-          <a href={backUrl} className="text-caption text-muted underline underline-offset-4 hover:text-ink">
-            {c.leave}
-          </a>
-        </p>
-      ) : null}
+
+        {backUrl && !waiting ? (
+          <p className="text-center">
+            <a href={backUrl} className="text-caption text-muted underline underline-offset-4 hover:text-ink">
+              {c.leave}
+            </a>
+          </p>
+        ) : null}
+      </div>
     </CheckoutShell>
   );
 }
@@ -486,13 +557,6 @@ function BackLink({ href, label, auto }: { href: string; label: string; auto?: b
       {auto && left > 0 ? <p className="mt-xs text-caption text-muted">{interpolate(t.checkout.redirecting, { n: localizeDigits(String(left), locale) })}</p> : null}
     </div>
   );
-}
-
-/** "৳1,000 + ৳18.50 fee" above the total to send. */
-function FeeLine({ amountMinor, feeMinor }: { amountMinor: number; feeMinor: number }) {
-  const t = useT();
-  const locale = useLocale();
-  return <p className="mt-xs text-caption text-muted">{interpolate(t.checkout.feeLine, { amount: formatPrice(amountMinor, locale), fee: formatPrice(feeMinor, locale) })}</p>;
 }
 
 function Row({ label, value, code }: { label: string; value: string; code?: boolean }) {

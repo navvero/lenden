@@ -1,0 +1,35 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: lenden
+      POSTGRES_PASSWORD: lenden
+      POSTGRES_DB: lenden
+    ports:
+      - "127.0.0.1:5437:5432"
+    volumes:
+      - lenden-db:/var/lib/postgresql/data
+
+  # Development S3 (SeaweedFS, S3-compatible) on :9437. Files in the "lenden" bucket are public.
+  s3:
+    image: chrislusf/seaweedfs:3.97
+    restart: unless-stopped
+    command: server -dir=/data -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json
+    ports:
+      - "127.0.0.1:9437:8333"
+    volumes:
+      - lenden-s3:/data
+      - ./docker/seaweedfs-s3.json:/etc/seaweedfs/s3.json:ro
+
+  # Development SMTP inbox (Mailpit). SMTP on :1037, web inbox on http://localhost:8037.
+  mail:
+    image: axllent/mailpit:v1.24
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:1037:1025"
+      - "127.0.0.1:8037:8025"
+
+volumes:
+  lenden-db:
+  lenden-s3:

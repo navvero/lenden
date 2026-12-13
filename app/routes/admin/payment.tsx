@@ -1,0 +1,322 @@
+import { ExternalLink } from "lucide-react";
+import { data, Form, Link } from "react-router";
+import { z } from "zod";
+import type { Route } from "./+types/payment";
+import { EmptyRow, FormError, PageHeader, Panel, paymentTone, Pill, smallBtn, smallPrimary, Table, TextArea, webhookTone } from "~/components/admin/ui";
+import { ConfirmButton } from "~/components/ui/Confirm";
+import { CopyButton } from "~/components/ui/CopyButton";
+import { ProviderBadge } from "~/components/wallet/ProviderBadge";
+import { okToast, requireStaff } from "~/lib/admin.server";
+import { db } from "~/lib/db.server";
+import { formatDateTime, formatPrice } from "~/lib/format";
+import { getDictionary } from "~/lib/i18n";
+import { pageMeta } from "~/lib/meta";
+import { cancelPayment, expireStalePayments, markPaidWithoutSms, matchManually } from "~/lib/payments.server";
+import { checkoutUrl } from "~/lib/site.server";
+import { redeliver } from "~/lib/webhooks.server";
+import { formatPhone } from "~/lib/phone";
+import { requireLocale } from "~/lib/route.server";
+import { useLocale, useLocalePath, useT } from "~/lib/use-app";
+import { PROVIDER_NAMES } from "~/lib/wallets";
+
+export async function loader({ request, params }: Route.LoaderArgs) {
+  const locale = requireLocale(params);
+  const user = await requireStaff(request);
+  await expireStalePayments();
+  const payment = await db.payment.findUnique({
+    where: { id: params.id },
+    include: {
+      wallet: true,
+      sms: true,
+      createdBy: { select: { name: true } },
+      app: { select: { id: true, name: true } },
+      link: { select: { id: true, title: true } },
+      invoice: { select: { id: true, number: true } },
+      deliveries: { orderBy: { createdAt: "desc" }, take: 20 },
+      events: { orderBy: { createdAt: "asc" }, include: { user: { select: { name: true } } } },
+    },
+  });
+  if (!payment) throw data("Not Found", { status: 404 });
+  const open = payment.status === "PENDING" || payment.status === "EXPIRED";
+  // Unused money-received SMS of the last week big enough to pay this, for settling by hand.
+  const candidates = open
+    ? await db.walletSms.findMany({
+        where: { status: "PARSED", payment: null, amountMinor: { gte: payment.amountMinor }, receivedAt: { gte: new Date(payment.createdAt.getTime() - 7 * 86400000) } },
+        orderBy: { receivedAt: "desc" },
+        take: 20,
+        include: { wallet: { select: { label: true, logoUrl: true } } },
+      })
+    : [];
+  return {
+    locale,
+    isAdmin: user.role === "ADMIN",
+    link: checkoutUrl(payment.publicId, request),
+    payment: {
+      id: payment.id,
+      status: payment.status,
+      amountMinor: payment.amountMinor,
+      paidAmountMinor: payment.paidAmountMinor,
+      description: payment.description,
+      customerName: payment.customerName,
+      customerPhone: payment.customerPhone,
+      customerEmail: payment.customerEmail,
+      createdAt: payment.createdAt.toISOString(),
+      createdBy: payment.createdBy?.name ?? null,
+      expiresAt: payment.expiresAt.toISOString(),
+      paidAt: payment.paidAt?.toISOString() ?? null,
+      submittedTrxId: payment.submittedTrxId,
+      trxId: payment.trxId,
+      payerNumber: payment.payerNumber,
+      wallet: payment.wallet ? { provider: payment.wallet.provider, label: payment.wallet.label, logoUrl: payment.wallet.logoUrl, number: payment.wallet.number } : null,
+      sms: payment.sms ? { body: payment.sms.body, receivedAt: payment.sms.receivedAt.toISOString() } : null,
+      app: payment.app,
+      link: payment.link,
+      invoice: payment.invoice,
+      externalId: payment.externalId,
+      metadata: payment.metadata == null ? null : JSON.stringify(payment.metadata, null, 2),
+    },
+    deliveries: payment.deliveries.map((d) => ({ id: d.id, event: d.event, status: d.status, attempts: d.attempts, code: d.lastStatusCode, error: d.lastError, at: d.createdAt.toISOString() })),
+    events: payment.events.map((e) => ({ id: e.id, type: e.type, trxId: e.trxId, note: e.note, by: e.user?.name ?? null, at: e.createdAt.toISOString() })),
+    candidates: candidates.map((s) => ({
+      id: s.id,
+      provider: s.provider!,
+      wallet: s.wallet,
+      amountMinor: s.amountMinor!,
+      trxId: s.trxId!,
+      payerNumber: s.payerNumber,
+      receivedAt: s.receivedAt.toISOString(),
+    })),
+  };
+}
+
+export async function action({ request, params }: Route.ActionArgs) {
+  const t = getDictionary(requireLocale(params));
+  const p = t.admin.payments;
+  const user = await requireStaff(request);
+  const form = await request.formData();
+  const intent = form.get("intent");
+  const id = params.id;
+
+  if (intent === "redeliver") {
+    const deliveryId = String(form.get("deliveryId") ?? "");
+    if (!(await db.webhookDelivery.findFirst({ where: { id: deliveryId, paymentId: id } }))) return data({ error: t.errors.invalid }, { status: 400 });
+    return (await redeliver(deliveryId)) ? okToast(request, t.admin.apps.redelivered, { error: null as string | null }) : data({ error: t.admin.apps.redeliverFailed }, { status: 502 });
+  }
+  if (intent === "cancel") {
+    return (await cancelPayment(id, user.id)) ? okToast(request, p.cancelled, { error: null as string | null }) : data({ error: p.notOpen }, { status: 400 });
+  }
+  if (intent === "match") {
+    const problem = await matchManually(id, String(form.get("smsId") ?? ""), user.id);
+    if (!problem) return okToast(request, p.markedPaid, { error: null as string | null });
+    return data({ error: problem === "closed" ? p.notOpen : t.checkout.errors[problem] }, { status: 400 });
+  }
+  if (intent === "paid-without-sms") {
+    if (user.role !== "ADMIN") return data({ error: t.admin.users.adminOnly }, { status: 403 });
+    const note = z.string().trim().min(3).max(300).safeParse(form.get("note"));
+    if (!note.success) return data({ error: p.noteRequired }, { status: 400 });
+    return (await markPaidWithoutSms(id, user.id, note.data)) ? okToast(request, p.markedPaid, { error: null as string | null }) : data({ error: p.notOpen }, { status: 400 });
+  }
+  return data({ error: t.errors.invalid }, { status: 400 });
+}
+
+export const meta: Route.MetaFunction = ({ loaderData }) => pageMeta(loaderData?.locale, getDictionary(loaderData?.locale ?? "bn").admin.payments.title);
+
+export default function PaymentDetail({ loaderData, actionData }: Route.ComponentProps) {
+  const t = useT();
+  const locale = useLocale();
+  const p = t.admin.payments;
+  const lp = useLocalePath();
+  const { payment: x, events, candidates, link, deliveries } = loaderData;
+  const waiting = x.status === "PENDING" && Boolean(x.submittedTrxId);
+  const open = x.status === "PENDING" || x.status === "EXPIRED";
+  const rows: [string, string | null][] = [
+    [p.for, x.description || null],
+    [t.auth.name, x.customerName],
+    [t.auth.phone, x.customerPhone ? formatPhone(x.customerPhone) : null],
+    [t.auth.email, x.customerEmail],
+    [p.created, `${formatDateTime(x.createdAt, locale)}${x.createdBy ? ` · ${x.createdBy}` : x.app ? ` · ${x.app.name}` : ""}`],
+    [p.externalId, x.externalId],
+    [x.status === "PENDING" ? p.expires : p.expired, x.status === "PAID" ? null : formatDateTime(x.expiresAt, locale)],
+    [p.paidAt, x.paidAt ? formatDateTime(x.paidAt, locale) : null],
+    [p.paidAmount, x.paidAmountMinor != null ? formatPrice(x.paidAmountMinor, locale) : null],
+    ["TrxID", x.trxId],
+    [p.submittedTrx, x.submittedTrxId],
+    [p.payer, x.payerNumber ? formatPhone(x.payerNumber) : null],
+  ];
+  return (
+    <div>
+      <PageHeader title={formatPrice(x.amountMinor, locale)} back={{ to: "/admin/payments", label: t.admin.nav.payments, history: true }}>
+        <div className="mt-xs flex flex-wrap items-center gap-xs">
+          <Pill className={waiting ? "bg-accent text-ink" : paymentTone[x.status]}>{waiting ? p.waiting : p.statuses[x.status]}</Pill>
+          {x.link ? (
+            <Link to={lp(`/admin/links/${x.link.id}`)} className="text-caption text-primary underline underline-offset-4">
+              {p.fromLink}: {x.link.title}
+            </Link>
+          ) : null}
+          {x.invoice ? (
+            <Link to={lp(`/admin/invoices/${x.invoice.id}`)} className="text-caption text-primary underline underline-offset-4">
+              {p.fromInvoice}: {x.invoice.number}
+            </Link>
+          ) : null}
+        </div>
+      </PageHeader>
+      <FormError message={actionData?.error} />
+
+      <div className="grid gap-lg">
+        <Panel title={p.link}>
+          <p className="mb-sm text-body-sm text-muted">{p.linkHint}</p>
+          <div className="flex flex-col gap-xs sm:flex-row sm:items-center">
+            <code className="min-w-0 flex-1 break-all rounded-md bg-surface-soft px-sm py-xs text-code text-ink">{link}</code>
+            <div className="flex gap-xs">
+              <CopyButton value={link} />
+              <a href={link} target="_blank" rel="noreferrer" className={smallBtn}>
+                <ExternalLink className="size-3.5" /> {p.open}
+              </a>
+            </div>
+          </div>
+        </Panel>
+
+        <Panel title={p.details}>
+          <dl className="grid gap-sm sm:grid-cols-2">
+            {rows
+              .filter(([, v]) => v)
+              .map(([k, v]) => (
+                <div key={k}>
+                  <dt className="text-caption text-muted">{k}</dt>
+                  <dd className={k === "TrxID" || k === p.submittedTrx ? "text-code text-ink" : "text-body-sm text-ink"}>{v}</dd>
+                </div>
+              ))}
+            {x.wallet ? (
+              <div>
+                <dt className="text-caption text-muted">{p.wallet}</dt>
+                <dd className="mt-xxs flex items-center gap-xs text-body-sm text-ink">
+                  <ProviderBadge provider={x.wallet.provider} logoUrl={x.wallet.logoUrl} size="sm" /> {x.wallet.label}
+                  <span className="text-code text-muted">{formatPhone(x.wallet.number)}</span>
+                </dd>
+              </div>
+            ) : null}
+          </dl>
+          {x.metadata ? (
+            <div className="mt-md">
+              <p className="text-caption text-muted">{p.metadata}</p>
+              <pre className="mt-xxs overflow-x-auto rounded-md bg-surface-soft p-sm text-code text-ink">{x.metadata}</pre>
+            </div>
+          ) : null}
+          {x.sms ? (
+            <div className="mt-md rounded-md bg-surface-soft p-sm">
+              <p className="text-caption text-muted">
+                {p.proof} · {formatDateTime(x.sms.receivedAt, locale)}
+              </p>
+              <p className="mt-xxs whitespace-pre-line break-words text-caption text-body">{x.sms.body}</p>
+            </div>
+          ) : null}
+        </Panel>
+
+        {open ? (
+          <Panel title={p.settle}>
+            <p className="mb-sm text-body-sm text-muted">{p.settleHint}</p>
+            <Table>
+              <thead>
+                <tr>
+                  <th>{t.admin.sms.received}</th>
+                  <th>{t.admin.sms.wallet}</th>
+                  <th>{p.amount}</th>
+                  <th>TrxID</th>
+                  <th>{p.payer}</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {candidates.map((s) => (
+                  <tr key={s.id}>
+                    <td className="whitespace-nowrap">{formatDateTime(s.receivedAt, locale)}</td>
+                    <td>
+                      <span className="flex items-center gap-xs">
+                        <ProviderBadge provider={s.provider} logoUrl={s.wallet?.logoUrl} size="sm" />
+                        <span className="text-body-sm">{s.wallet?.label ?? PROVIDER_NAMES[s.provider]}</span>
+                      </span>
+                    </td>
+                    <td className="whitespace-nowrap font-semibold">{formatPrice(s.amountMinor, locale)}</td>
+                    <td className="text-code">{s.trxId}</td>
+                    <td className="whitespace-nowrap text-code">{s.payerNumber ? formatPhone(s.payerNumber) : "—"}</td>
+                    <td>
+                      <Form method="post" className="flex justify-end">
+                        <input type="hidden" name="intent" value="match" />
+                        <input type="hidden" name="smsId" value={s.id} />
+                        <ConfirmButton className={smallPrimary} confirm={{ tone: "primary", body: p.useSmsConfirm, confirmLabel: p.useSms }}>
+                          {p.useSms}
+                        </ConfirmButton>
+                      </Form>
+                    </td>
+                  </tr>
+                ))}
+                {!candidates.length ? <EmptyRow colSpan={6}>{p.noCandidates}</EmptyRow> : null}
+              </tbody>
+            </Table>
+            {loaderData.isAdmin ? (
+              <Form method="post" className="mt-md flex flex-col gap-sm border-t border-hairline-soft pt-md">
+                <input type="hidden" name="intent" value="paid-without-sms" />
+                <TextArea label={p.withoutSms} name="note" rows={2} required minLength={3} maxLength={300} placeholder={p.notePlaceholder} />
+                <ConfirmButton className={`${smallBtn} self-start`} confirm={{ tone: "primary", body: p.withoutSmsConfirm, confirmLabel: p.markPaid }}>
+                  {p.markPaid}
+                </ConfirmButton>
+              </Form>
+            ) : null}
+            {x.status === "PENDING" ? (
+              <Form method="post" className="mt-md border-t border-hairline-soft pt-md">
+                <input type="hidden" name="intent" value="cancel" />
+                <ConfirmButton className={smallBtn} confirm={{ tone: "danger", body: p.cancelConfirm, confirmLabel: p.cancel }}>
+                  {p.cancel}
+                </ConfirmButton>
+              </Form>
+            ) : null}
+          </Panel>
+        ) : null}
+
+        {deliveries.length ? (
+          <Panel title={t.admin.apps.deliveries}>
+            <Table>
+              <tbody>
+                {deliveries.map((d) => (
+                  <tr key={d.id}>
+                    <td className="whitespace-nowrap">{formatDateTime(d.at, locale)}</td>
+                    <td className="text-code">{d.event}</td>
+                    <td>
+                      <Pill className={webhookTone[d.status]}>{t.admin.apps.statuses[d.status]}</Pill>
+                    </td>
+                    <td className="text-caption">{d.code ?? d.error ?? "—"}</td>
+                    <td>
+                      <Form method="post" className="flex justify-end">
+                        <input type="hidden" name="intent" value="redeliver" />
+                        <input type="hidden" name="deliveryId" value={d.id} />
+                        <button type="submit" className={smallBtn}>
+                          {t.admin.apps.resend}
+                        </button>
+                      </Form>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          </Panel>
+        ) : null}
+
+        <Panel title={p.history}>
+          <ol className="flex flex-col gap-sm">
+            {events.map((e) => (
+              <li key={e.id} className="flex flex-col gap-xxs border-l-2 border-hairline pl-sm sm:flex-row sm:items-baseline sm:gap-sm">
+                <span className="whitespace-nowrap text-caption text-muted">{formatDateTime(e.at, locale)}</span>
+                <span className="text-body-sm text-ink">
+                  {p.events[e.type]}
+                  {e.trxId ? <span className="ml-xs text-code text-muted">{e.trxId}</span> : null}
+                  {e.by ? <span className="text-muted"> · {e.by}</span> : null}
+                  {e.note ? <span className="block text-caption text-muted">“{e.note}”</span> : null}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </Panel>
+      </div>
+    </div>
+  );
+}

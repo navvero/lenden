@@ -1,0 +1,57 @@
+import { type RouteConfig, index, route } from "@react-router/dev/routes";
+
+// Bangla lives at "/", English under "/en". `:lang?` is validated in routes/lang.tsx.
+export default [
+  route("robots.txt", "routes/robots.tsx"),
+  // Device API for the Android SMS forwarder (JSON, Bearer device key).
+  route("api/device/pair", "routes/api/device/pair.tsx"),
+  route("api/device/sms", "routes/api/device/sms.tsx"),
+  route("api/device/heartbeat", "routes/api/device/heartbeat.tsx"),
+  // REST API for apps (JSON, Bearer app key).
+  route("api/v1/payments", "routes/api/v1/payments.tsx"),
+  route("api/v1/payments/:id", "routes/api/v1/payment.tsx"),
+  route("api/v1/payments/:id/verify", "routes/api/v1/payment-verify.tsx"),
+  route("api/v1/payments/:id/cancel", "routes/api/v1/payment-cancel.tsx"),
+  // Scheduled jobs (Vercel Cron, Bearer CRON_SECRET).
+  route("api/cron/run", "routes/api/cron.tsx"),
+  route("api/health", "routes/api/health.tsx"),
+  route(":lang?", "routes/lang.tsx", [
+    index("routes/home.tsx"),
+    route("login", "routes/auth/login.tsx"),
+    route("forgot-password", "routes/auth/forgot-password.tsx"),
+    route("reset-password", "routes/auth/reset-password.tsx"),
+    route("logout", "routes/auth/logout.tsx"),
+    route("phone-upload/:token", "routes/phone-upload.tsx"),
+    route("pay/:publicId", "routes/pay.tsx"),
+    route("l/:slug", "routes/link.tsx"),
+    route("invoice/:publicId", "routes/invoice.tsx"),
+    route("admin", "routes/admin/layout.tsx", [
+      index("routes/admin/dashboard.tsx"),
+      route("users", "routes/admin/users.tsx"),
+      route("users/:id", "routes/admin/user-edit.tsx"),
+      route("media", "routes/admin/media.tsx"),
+      route("media/phone", "routes/admin/media-phone.tsx"),
+      route("media/upload", "routes/admin/media-upload.tsx"),
+      route("wallets", "routes/admin/wallets.tsx"),
+      route("wallets/:id", "routes/admin/wallet-edit.tsx"),
+      route("apps", "routes/admin/apps.tsx"),
+      route("apps/:id", "routes/admin/app-edit.tsx"),
+      route("api-docs", "routes/admin/api-docs.tsx"),
+      route("devices", "routes/admin/devices.tsx"),
+      route("devices/:id", "routes/admin/device-edit.tsx"),
+      route("payments", "routes/admin/payments.tsx"),
+      route("payments/new", "routes/admin/payment-new.tsx"),
+      route("payments/:id", "routes/admin/payment.tsx"),
+      route("links", "routes/admin/links.tsx"),
+      route("links/:id", "routes/admin/link-edit.tsx"),
+      route("invoices", "routes/admin/invoices.tsx"),
+      route("invoices/:id", "routes/admin/invoice-edit.tsx"),
+      route("reports", "routes/admin/reports.tsx"),
+      route("reports/export", "routes/admin/reports-export.tsx"),
+      route("sms", "routes/admin/sms.tsx"),
+      route("sms/new", "routes/admin/sms-new.tsx"),
+      route("settings", "routes/admin/settings.tsx"),
+    ]),
+    route("*", "routes/not-found.tsx"),
+  ]),
+] satisfies RouteConfig;

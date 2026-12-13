@@ -1,0 +1,76 @@
+import { createHash, randomBytes } from "node:crypto";
+import { db } from "./db.server";
+import { queueEmail, sendDeviceOfflineEmail } from "./mail.server";
+
+/**
+ * Android phones that forward wallet SMS. A device is created in the admin, then paired by
+ * scanning a one-time QR code: the app sends the code to /api/device/pair and gets a long-lived
+ * API key back. Only hashes are stored; the key is shown to nobody but the app.
+ */
+const PAIR_TTL_MS = 10 * 60 * 1000;
+const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
+
+/** A fresh pairing code for the device (older codes stop working). */
+export async function createPairCode(deviceId: string) {
+  const code = randomBytes(18).toString("base64url");
+  const expiresAt = new Date(Date.now() + PAIR_TTL_MS);
+  await db.device.update({ where: { id: deviceId }, data: { pairTokenHash: sha256(code), pairExpiresAt: expiresAt } });
+  return { code, expiresAt };
+}
+
+/** What the QR code holds: the server address and the one-time code. */
+export function pairingUri(origin: string, code: string) {
+  return `lenden://pair?server=${encodeURIComponent(origin)}&code=${encodeURIComponent(code)}`;
+}
+
+/** Trade a pairing code for an API key. Replaces any key the device had. */
+export async function pairDevice(code: string, info: { appVersion?: string | null }) {
+  if (!code || code.length > 64) return null;
+  const device = await db.device.findUnique({ where: { pairTokenHash: sha256(code) } });
+  if (!device || !device.isActive || !device.pairExpiresAt || device.pairExpiresAt < new Date()) return null;
+  const key = `ldk_${randomBytes(32).toString("base64url")}`;
+  const updated = await db.device.update({
+    where: { id: device.id },
+    data: {
+      keyHash: sha256(key),
+      keyPrefix: key.slice(0, 10),
+      pairTokenHash: null,
+      pairExpiresAt: null,
+      pairedAt: new Date(),
+      lastSeenAt: new Date(),
+      appVersion: info.appVersion ?? device.appVersion,
+    },
+  });
+  return { key, device: { id: updated.id, name: updated.name } };
+}
+
+/** The paired, active device behind `Authorization: Bearer <key>`, or null. Marks it as seen. */
+export async function authenticateDevice(request: Request) {
+  const key = request.headers.get("authorization")?.match(/^Bearer\s+(ldk_[A-Za-z0-9_-]{20,80})$/)?.[1];
+  if (!key) return null;
+  const device = await db.device.findUnique({ where: { keyHash: sha256(key) } });
+  if (!device?.isActive) return null;
+  // Checking in again ends an offline spell, so the next one is reported too.
+  await db.device.update({ where: { id: device.id }, data: { lastSeenAt: new Date(), offlineAlertedAt: null } });
+  return device;
+}
+
+/** Forget the key and any open pairing code: the phone has to be paired again. */
+export function revokeDevice(deviceId: string) {
+  return db.device.update({ where: { id: deviceId }, data: { keyHash: null, keyPrefix: null, pairTokenHash: null, pairExpiresAt: null, pairedAt: null } });
+}
+
+/** A paired phone that hasn't checked in for this long is reported to the owner, once per spell. */
+const OFFLINE_ALERT_MS = 30 * 60 * 1000;
+
+/** Email the owner about paired, active phones that went quiet. Called by the cron route. */
+export async function alertOfflineDevices() {
+  const quiet = await db.device.findMany({
+    where: { isActive: true, keyHash: { not: null }, offlineAlertedAt: null, lastSeenAt: { lt: new Date(Date.now() - OFFLINE_ALERT_MS) } },
+    select: { id: true },
+  });
+  if (!quiet.length) return 0;
+  await db.device.updateMany({ where: { id: { in: quiet.map((d) => d.id) } }, data: { offlineAlertedAt: new Date() } });
+  for (const { id } of quiet) queueEmail(() => sendDeviceOfflineEmail(id));
+  return quiet.length;
+}

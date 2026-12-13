@@ -1,0 +1,233 @@
+import { waitUntil } from "@vercel/functions";
+import nodemailer, { type Transporter } from "nodemailer";
+import type { Role } from "~/generated/prisma/enums";
+import { db } from "./db.server";
+import { formatDate, formatDateTime, formatNumber, formatPrice } from "./format";
+import { getDictionary, interpolate, localizePath, type Locale } from "./i18n";
+import { formatPhone } from "./phone";
+import { getGeneralSettings } from "./settings.server";
+import { publicOrigin } from "./site.server";
+import { walletName } from "./wallets";
+
+/**
+ * Transactional email over SMTP, configured from env:
+ *
+ * SMTP_HOST, SMTP_PORT        server (leave SMTP_HOST empty to turn email off)
+ * SMTP_SECURE                 "true" for implicit TLS (465); otherwise STARTTLS when offered (587)
+ * SMTP_USER, SMTP_PASS        credentials (optional for local relays such as Mailpit)
+ * MAIL_FROM_NAME, MAIL_FROM_EMAIL   sender
+ * ADMIN_NOTIFY_EMAIL          owner notifications; falls back to the email in Admin → Settings
+ *
+ * Sending never throws: a failed email must not break a payment or an admin action.
+ */
+let transporter: Transporter | null | undefined;
+
+function getTransporter(): Transporter | null {
+  if (transporter !== undefined) return transporter;
+  const host = process.env.SMTP_HOST?.trim();
+  if (!host) return (transporter = null);
+  const port = Number(process.env.SMTP_PORT || 587);
+  transporter = nodemailer.createTransport({
+    host,
+    port,
+    secure: process.env.SMTP_SECURE ? process.env.SMTP_SECURE === "true" : port === 465,
+    auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } : undefined,
+  });
+  return transporter;
+}
+
+/** `"Name" <address>` from MAIL_FROM_*; null when no sender address is set (email stays off). */
+function sender() {
+  const email = process.env.MAIL_FROM_EMAIL?.trim();
+  if (!email) return null;
+  const name = process.env.MAIL_FROM_NAME?.trim() || "Lenden";
+  return `"${name.replace(/"/g, "")}" <${email}>`;
+}
+
+export async function send(to: string | null | undefined, subject: string, html: string) {
+  const tx = getTransporter();
+  const from = sender();
+  if (!tx || !from || !to) return;
+  try {
+    await tx.sendMail({ from, to, subject, html });
+  } catch (error) {
+    console.error("Email failed:", subject, error);
+  }
+}
+
+/**
+ * Run an email job without holding up the response. On Vercel, `waitUntil` keeps the function
+ * alive until the job finishes; elsewhere the promise simply runs on.
+ */
+export function queueEmail(job: () => Promise<unknown>) {
+  waitUntil(job().catch((error) => console.error("Email job failed:", error)));
+}
+
+/** Where owner notifications go. */
+async function ownerRecipient() {
+  return process.env.ADMIN_NOTIFY_EMAIL?.trim() || (await getGeneralSettings()).email || null;
+}
+
+const siteUrl = () => publicOrigin();
+
+// ---------- layout helpers (inline styles: email clients ignore stylesheets) ----------
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+
+export async function layout(locale: Locale, title: string, bodyHtml: string) {
+  const t = getDictionary(locale);
+  const name = (await getGeneralSettings()).businessName || t.brand.name;
+  return `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head>
+<body style="margin:0;background:#F4F7F5;font-family:Manrope,'Hind Siliguri',Arial,sans-serif;color:#33413C">
+<div style="max-width:560px;margin:0 auto;padding:24px">
+<div style="background:#0E1A16;color:#F2F6F4;border-radius:12px 12px 0 0;padding:18px 24px;font-size:18px;font-weight:700">${esc(name)}</div>
+<div style="background:#ffffff;border-radius:0 0 12px 12px;padding:24px;font-size:15px;line-height:1.6">
+<h1 style="font-size:20px;color:#0E1A16;margin:0 0 12px">${esc(title)}</h1>
+${bodyHtml}
+</div>
+<p style="font-size:12px;color:#85918C;text-align:center;margin-top:16px">${esc(t.mail.footer)}</p>
+</div></body></html>`;
+}
+
+export const p = (text: string) => `<p style="margin:0 0 12px">${esc(text)}</p>`;
+export const button = (href: string, label: string) =>
+  `<p style="margin:20px 0 4px"><a href="${esc(href)}" style="background:#12805C;color:#ffffff;padding:12px 18px;border-radius:8px;text-decoration:none;font-weight:bold;display:inline-block">${esc(label)}</a></p>`;
+const rowsTable = (rows: [string, string][]) =>
+  `<table style="width:100%;border-collapse:collapse;font-size:14px;margin:8px 0">${rows
+    .map(([a, b]) => `<tr><td style="padding:6px 0;border-bottom:1px solid #E9EEEB">${esc(a)}</td><td style="padding:6px 0;border-bottom:1px solid #E9EEEB;text-align:right">${esc(b)}</td></tr>`)
+    .join("")}</table>`;
+
+
+// ---------- account emails ----------
+
+export async function sendPasswordChangedEmail(userId: string) {
+  const user = await db.user.findUnique({ where: { id: userId } });
+  if (!user?.email) return;
+  const locale = user.locale as Locale;
+  const t = getDictionary(locale);
+  await send(user.email, t.mail.passwordChanged.subject, await layout(locale, t.mail.passwordChanged.subject, p(t.mail.passwordChanged.body)));
+}
+
+export async function sendPasswordResetEmail(userId: string, link: string) {
+  const user = await db.user.findUnique({ where: { id: userId } });
+  if (!user?.email) return;
+  const locale = user.locale as Locale;
+  const t = getDictionary(locale);
+  await send(user.email, t.mail.reset.subject, await layout(locale, t.mail.reset.subject, p(t.mail.reset.body) + button(link, t.mail.reset.cta)));
+}
+
+/** A team account was created for someone, or their role changed. */
+export async function sendAccessEmail(userId: string, role: Role, created: boolean) {
+  const user = await db.user.findUnique({ where: { id: userId } });
+  if (!user?.email) return;
+  const locale = user.locale as Locale;
+  const t = getDictionary(locale);
+  const body =
+    p(interpolate(created ? t.mail.access.created : t.mail.access.changed, { name: user.name.split(" ")[0], role: t.admin.roles[role] })) +
+    button(`${siteUrl()}${localizePath("/login", locale)}`, t.mail.access.cta);
+  await send(user.email, t.mail.access.subject, await layout(locale, t.mail.access.subject, body));
+}
+
+// ---------- payment emails ----------
+
+/** A payment was paid: tell the owner, and the payer when they gave an email. */
+export async function sendPaymentPaidEmails(paymentId: string) {
+  const payment = await db.payment.findUnique({ where: { id: paymentId }, include: { wallet: true } });
+  if (!payment || payment.status !== "PAID") return;
+  const amount = payment.paidAmountMinor ?? payment.amountMinor;
+  const rows = (l: Locale): [string, string][] => {
+    const m = getDictionary(l).mail.paid;
+    return [
+      [m.amount, formatPrice(amount, l)],
+      ...(payment.description ? [[m.for, payment.description] as [string, string]] : []),
+      ...(payment.wallet ? [[m.wallet, walletName(payment.wallet)] as [string, string]] : []),
+      ...(payment.trxId ? [[m.trxId, payment.trxId] as [string, string]] : []),
+      ...(payment.payerNumber ? [[m.from, formatPhone(payment.payerNumber)] as [string, string]] : []),
+    ];
+  };
+  const a = getDictionary("bn").mail.paid;
+  const ownerSubject = interpolate(a.ownerSubject, { amount: formatPrice(amount, "bn") });
+  await send(await ownerRecipient(), ownerSubject, await layout("bn", ownerSubject, rowsTable(rows("bn")) + button(`${siteUrl()}/admin/payments/${payment.id}`, a.open)));
+  if (payment.customerEmail) {
+    const locale = payment.locale as Locale;
+    const c = getDictionary(locale).mail.paid;
+    const subject = interpolate(c.payerSubject, { amount: formatPrice(amount, locale) });
+    const receipt = `${siteUrl()}${localizePath(`/pay/${payment.publicId}`, locale)}`;
+    await send(payment.customerEmail, subject, await layout(locale, subject, p(c.payerBody) + rowsTable(rows(locale)) + button(receipt, c.receipt)));
+  }
+}
+
+// ---------- device emails ----------
+
+/** A paired phone stopped checking in: payments to its wallets won't be confirmed until it's back. */
+export async function sendDeviceOfflineEmail(deviceId: string) {
+  const device = await db.device.findUnique({ where: { id: deviceId }, include: { wallets: { select: { provider: true, label: true } } } });
+  if (!device) return;
+  const m = getDictionary("bn").mail.offline;
+  const subject = interpolate(m.subject, { name: device.name });
+  const body =
+    p(interpolate(m.body, { name: device.name, time: device.lastSeenAt ? formatDateTime(device.lastSeenAt, "bn") : "—" })) +
+    (device.wallets.length ? rowsTable(device.wallets.map((w) => [m.wallet, walletName(w)])) : "") +
+    p(m.fix) +
+    button(`${siteUrl()}/admin/devices/${device.id}`, m.open);
+  await send(await ownerRecipient(), subject, await layout("bn", subject, body));
+}
+
+// ---------- invoice emails ----------
+
+/** Send an open invoice to its customer, in the invoice's language. */
+export async function sendInvoiceEmail(invoiceId: string, link: string) {
+  const invoice = await db.invoice.findUnique({ where: { id: invoiceId } });
+  if (!invoice?.customerEmail) return false;
+  const locale = invoice.locale as Locale;
+  const m = getDictionary(locale).mail.invoice;
+  const business = (await getGeneralSettings()).businessName || getDictionary(locale).brand.name;
+  const subject = interpolate(m.subject, { number: invoice.number, business });
+  const rows: [string, string][] = [
+    [m.number, invoice.number],
+    [m.total, formatPrice(invoice.totalMinor, locale)],
+    ...(invoice.dueDate ? [[m.due, formatDate(invoice.dueDate, locale)] as [string, string]] : []),
+  ];
+  await send(invoice.customerEmail, subject, await layout(locale, subject, p(interpolate(m.body, { name: invoice.customerName.split(" ")[0] })) + rowsTable(rows) + button(link, m.cta)));
+  return true;
+}
+
+// ---------- daily summary ----------
+
+/** Yesterday at a glance for the owner: money in, per wallet, what still needs a look. */
+export async function sendDailySummaryEmail(from: Date, to: Date) {
+  const [paid, sms, unmatched, waiting, phones] = await Promise.all([
+    db.payment.findMany({ where: { status: "PAID", paidAt: { gte: from, lt: to } }, include: { wallet: true } }),
+    db.walletSms.count({ where: { status: "PARSED", receivedAt: { gte: from, lt: to } } }),
+    db.walletSms.aggregate({ where: { status: "PARSED", payment: null, receivedAt: { gte: from, lt: to } }, _count: true, _sum: { amountMinor: true } }),
+    db.payment.count({ where: { status: "PENDING", submittedTrxId: { not: null } } }),
+    db.device.findMany({ where: { isActive: true, keyHash: { not: null } }, select: { name: true, lastSeenAt: true } }),
+  ]);
+  const offline = phones.filter((d) => !d.lastSeenAt || Date.now() - d.lastSeenAt.getTime() > 15 * 60 * 1000);
+  // A quiet day with nothing to look at isn't worth an email.
+  if (!paid.length && !sms && !waiting && !offline.length) return;
+  const m = getDictionary("bn").mail.summary;
+  const amount = (p: { paidAmountMinor: number | null; amountMinor: number }) => p.paidAmountMinor ?? p.amountMinor;
+  const total = paid.reduce((s, p) => s + amount(p), 0);
+  const wallets = new Map<string, [string, number]>();
+  for (const p of paid) {
+    const key = p.wallet ? walletName(p.wallet) : m.noWallet;
+    wallets.set(key, [key, (wallets.get(key)?.[1] ?? 0) + amount(p)]);
+  }
+  const day = formatDate(from, "bn");
+  const subject = interpolate(m.subject, { day, amount: formatPrice(total, "bn") });
+  const notes = [
+    unmatched._count ? interpolate(m.unmatched, { count: formatNumber(unmatched._count, "bn"), amount: formatPrice(unmatched._sum.amountMinor ?? 0, "bn") }) : "",
+    waiting ? interpolate(m.waiting, { count: formatNumber(waiting, "bn") }) : "",
+    offline.length ? interpolate(m.offline, { names: offline.map((d) => d.name).join(", ") }) : "",
+  ].filter(Boolean);
+  const body =
+    rowsTable([
+      [m.paid, `${formatPrice(total, "bn")} · ${interpolate(m.count, { count: formatNumber(paid.length, "bn") })}`],
+      [m.sms, formatNumber(sms, "bn")],
+      ...[...wallets.values()].map(([name, minor]) => [name, formatPrice(minor, "bn")] as [string, string]),
+    ]) +
+    notes.map(p).join("") +
+    button(`${siteUrl()}/admin`, m.open);
+  await send(await ownerRecipient(), subject, await layout("bn", subject, body));
+}

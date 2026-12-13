@@ -1,0 +1,147 @@
+import { data, Form } from "react-router";
+import { z } from "zod";
+import type { Route } from "./+types/wallet-edit";
+import { MediaUrlField } from "~/components/admin/MediaUrlField";
+import { Check, DangerZone, Field, FormError, FormFooter, FormSection, PageHeader, Panel, Select } from "~/components/admin/ui";
+import { RichTextField } from "~/components/form/RichTextEditor";
+import { PhoneField } from "~/components/ui/PhoneField";
+import { redirectToast, requireAdmin, takaToMinor } from "~/lib/admin.server";
+import { db } from "~/lib/db.server";
+import { sanitizeRichText } from "~/lib/html.server";
+import { getDictionary, localizePath } from "~/lib/i18n";
+import { pageMeta } from "~/lib/meta";
+import { requireLocale } from "~/lib/route.server";
+import { useT } from "~/lib/use-app";
+import { bdPhone } from "~/lib/validation";
+import { PROVIDER_NAMES, PROVIDERS, WALLET_TYPES } from "~/lib/wallets";
+
+export async function loader({ request, params }: Route.LoaderArgs) {
+  const locale = requireLocale(params);
+  await requireAdmin(request);
+  const devices = await db.device.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } });
+  if (params.id === "new") return { locale, wallet: null, devices, smsCount: 0, paymentCount: 0 };
+  const wallet = await db.wallet.findUnique({ where: { id: params.id } });
+  if (!wallet) throw data("Not Found", { status: 404 });
+  const [smsCount, paymentCount] = await Promise.all([db.walletSms.count({ where: { walletId: wallet.id } }), db.payment.count({ where: { walletId: wallet.id } })]);
+  return { locale, wallet, devices, smsCount, paymentCount };
+}
+
+const optionalMinor = z.number().int().min(0).nullable();
+const schema = z.object({
+  provider: z.enum(["BKASH", "NAGAD", "ROCKET", "UPAY"]),
+  type: z.enum(["PERSONAL", "AGENT", "MERCHANT"]),
+  number: bdPhone,
+  label: z.string().trim().min(2).max(60),
+  logoUrl: z.union([z.literal(""), z.url()]).transform((v) => v || null),
+  instructionsBn: z.string().max(20000),
+  instructionsEn: z.string().max(20000),
+  deviceId: z.string().transform((v) => v || null),
+  isActive: z.literal("on").optional(),
+  sortOrder: z.coerce.number().int().min(0).max(999),
+  minAmountMinor: optionalMinor,
+  maxAmountMinor: optionalMinor,
+  dailyLimitMinor: optionalMinor,
+});
+
+export async function action({ request, params }: Route.ActionArgs) {
+  const locale = requireLocale(params);
+  const t = getDictionary(locale);
+  await requireAdmin(request);
+  const id = params.id === "new" ? null : params.id;
+  const list = localizePath("/admin/wallets", locale);
+  const form = await request.formData();
+
+  if (form.get("intent") === "delete" && id) {
+    // Payments keep pointing at the wallet that took the money: turn it off instead.
+    if (await db.payment.count({ where: { walletId: id } })) return data({ error: t.admin.wallets.inUse }, { status: 400 });
+    await db.wallet.delete({ where: { id } });
+    return redirectToast(request, list, t.admin.deleted);
+  }
+
+  const parsed = schema.safeParse({
+    ...Object.fromEntries(form),
+    minAmountMinor: takaToMinor(form.get("minAmount")),
+    maxAmountMinor: takaToMinor(form.get("maxAmount")),
+    dailyLimitMinor: takaToMinor(form.get("dailyLimit")),
+  });
+  if (!parsed.success) {
+    const field = String(parsed.error.issues[0]?.path[0] ?? "");
+    const error = field === "number" ? t.errors.phone : field.endsWith("Minor") ? t.admin.wallets.badAmount : t.errors.invalid;
+    return data({ error }, { status: 400 });
+  }
+  const { isActive, ...v } = parsed.data;
+  if (v.minAmountMinor && v.maxAmountMinor && v.minAmountMinor > v.maxAmountMinor) return data({ error: t.admin.wallets.minOverMax }, { status: 400 });
+  if (v.deviceId && !(await db.device.findUnique({ where: { id: v.deviceId } }))) return data({ error: t.errors.invalid }, { status: 400 });
+  if (await db.wallet.findFirst({ where: { provider: v.provider, number: v.number, ...(id ? { id: { not: id } } : {}) } })) {
+    return data({ error: t.admin.wallets.numberTaken }, { status: 400 });
+  }
+  const values = { ...v, instructionsBn: sanitizeRichText(v.instructionsBn), instructionsEn: sanitizeRichText(v.instructionsEn), isActive: Boolean(isActive) };
+  if (id) await db.wallet.update({ where: { id }, data: values });
+  else await db.wallet.create({ data: values });
+  return redirectToast(request, list, id ? t.admin.saved : t.admin.crud.created);
+}
+
+export const meta: Route.MetaFunction = ({ loaderData }) =>
+  pageMeta(loaderData?.locale, loaderData?.wallet?.label ?? getDictionary(loaderData?.locale ?? "bn").admin.wallets.new);
+
+const taka = (minor: number | null | undefined) => (minor == null ? "" : String(minor / 100));
+
+export default function WalletEdit({ loaderData, actionData }: Route.ComponentProps) {
+  const t = useT();
+  const w = t.admin.wallets;
+  const x = loaderData.wallet;
+  return (
+    <div>
+      <PageHeader title={x ? x.label : w.new} description={w.editHint} back={{ to: "/admin/wallets", label: t.admin.nav.wallets }} />
+      <FormError message={actionData?.error} />
+      <Form method="post">
+        <Panel>
+          <FormSection title={t.admin.crud.sections.basic} description={w.basicHint}>
+            <Select label={w.provider} name="provider" defaultValue={x?.provider ?? "BKASH"}>
+              {PROVIDERS.map((p) => (
+                <option key={p} value={p}>
+                  {PROVIDER_NAMES[p]}
+                </option>
+              ))}
+            </Select>
+            <Select label={w.type} name="type" defaultValue={x?.type ?? "PERSONAL"} hint={w.typeHint}>
+              {WALLET_TYPES.map((type) => (
+                <option key={type} value={type}>
+                  {w.types[type]}
+                </option>
+              ))}
+            </Select>
+            <PhoneField label={w.number} name="number" defaultValue={x?.number} required size="sm" />
+            <Field label={w.label} name="label" defaultValue={x?.label} placeholder={w.labelPlaceholder} required maxLength={60} />
+            <MediaUrlField label={w.logo} name="logoUrl" defaultValue={x?.logoUrl} hint={w.logoHint} className="sm:col-span-2" />
+          </FormSection>
+          <FormSection title={w.instructions} description={w.instructionsHint} className="sm:grid-cols-1">
+            <RichTextField label={w.instructionsBn} name="instructionsBn" defaultValue={x?.instructionsBn} compact />
+            <RichTextField label={w.instructionsEn} name="instructionsEn" defaultValue={x?.instructionsEn} compact />
+          </FormSection>
+          <FormSection title={w.limits} description={w.limitsHint}>
+            <Field label={w.minAmount} name="minAmount" type="number" min={0} step="0.01" defaultValue={taka(x?.minAmountMinor)} />
+            <Field label={w.maxAmount} name="maxAmount" type="number" min={0} step="0.01" defaultValue={taka(x?.maxAmountMinor)} />
+            <Field label={w.dailyLimit} name="dailyLimit" type="number" min={0} step="0.01" defaultValue={taka(x?.dailyLimitMinor)} />
+          </FormSection>
+          <FormSection title={w.deviceSection} description={w.deviceHint}>
+            <Select label={w.device} name="deviceId" defaultValue={x?.deviceId ?? ""}>
+              <option value="">{w.noDevice}</option>
+              {loaderData.devices.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </Select>
+            <Field label={w.sort} name="sortOrder" type="number" min={0} max={999} defaultValue={x?.sortOrder ?? 0} />
+            <div className="sm:col-span-2">
+              <Check label={w.active} name="isActive" defaultChecked={x?.isActive ?? true} />
+            </div>
+          </FormSection>
+        </Panel>
+        <FormFooter cancelTo="/admin/wallets" />
+      </Form>
+      {x ? <DangerZone body={loaderData.smsCount ? w.deleteKeepsSms : undefined} disabledReason={loaderData.paymentCount ? w.inUse : undefined} /> : null}
+    </div>
+  );
+}

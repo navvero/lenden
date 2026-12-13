@@ -1,0 +1,109 @@
+name: CI-VERCEL-PRODUCTION
+
+on:
+  push:
+    branches:
+      - master
+
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: Run the seed (first admin; never overwrites existing rows)
+        type: boolean
+        default: false
+
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+env:
+  GITHUB_ACTOR: ${{ github.actor }}
+
+  VERCEL_USER_EMAIL: ${{ secrets.VERCEL_USER_EMAIL }}
+  VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+  VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+  VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+
+  # Pooled connection used by the app (and by `prisma generate` during install).
+  DATABASE_URL: ${{ secrets.DATABASE_URL }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Bypass Vercel Git Blocking
+        run: |
+          git config --global user.name "$GITHUB_ACTOR"
+          git config --global user.email "$VERCEL_USER_EMAIL"
+          git commit --amend --reset-author --no-edit
+
+      - run: corepack enable
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: yarn
+
+      - run: yarn install --immutable
+
+      - name: Apply database migrations
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_DIRECT_URL }}
+        run: yarn db:deploy
+
+      - name: Seed first admin
+        if: ${{ inputs.seed }}
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_DIRECT_URL }}
+          SEED_ADMIN_NAME: ${{ vars.SEED_ADMIN_NAME }}
+          SEED_ADMIN_PHONE: ${{ secrets.SEED_ADMIN_PHONE }}
+          SEED_ADMIN_EMAIL: ${{ vars.SEED_ADMIN_EMAIL }}
+          SEED_ADMIN_PASSWORD: ${{ secrets.SEED_ADMIN_PASSWORD }}
+        run: yarn db:seed
+
+      - name: Install Vercel CLI
+        run: npm install --global vercel@latest
+
+      - name: Pull Vercel Environment Information
+        run: vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+
+      - name: Inject runtime env from GitHub Secrets
+        run: |
+          cat > .env.production << EOF
+          DATABASE_URL=${{ secrets.DATABASE_URL }}
+          SESSION_SECRET=${{ secrets.SESSION_SECRET }}
+          SITE_URL=${{ vars.SITE_URL }}
+          S3_PROVIDER=${{ vars.S3_PROVIDER }}
+          S3_ENDPOINT=${{ vars.S3_ENDPOINT }}
+          S3_REGION=${{ vars.S3_REGION }}
+          S3_BUCKET=${{ vars.S3_BUCKET }}
+          S3_ACCESS_KEY_ID=${{ secrets.S3_ACCESS_KEY_ID }}
+          S3_SECRET_ACCESS_KEY=${{ secrets.S3_SECRET_ACCESS_KEY }}
+          S3_PUBLIC_URL=${{ vars.S3_PUBLIC_URL }}
+          S3_FOLDER=${{ vars.S3_FOLDER }}
+          S3_PUBLIC_ACL=${{ vars.S3_PUBLIC_ACL }}
+          SMTP_HOST=${{ vars.SMTP_HOST }}
+          SMTP_PORT=${{ vars.SMTP_PORT }}
+          SMTP_SECURE=${{ vars.SMTP_SECURE }}
+          SMTP_USER=${{ secrets.SMTP_USER }}
+          SMTP_PASS=${{ secrets.SMTP_PASS }}
+          MAIL_FROM_NAME=${{ vars.MAIL_FROM_NAME }}
+          MAIL_FROM_EMAIL=${{ vars.MAIL_FROM_EMAIL }}
+          ADMIN_NOTIFY_EMAIL=${{ vars.ADMIN_NOTIFY_EMAIL }}
+          CRON_SECRET=${{ secrets.CRON_SECRET }}
+          EOF
+          sed -i 's/^[[:space:]]*//' .env.production
+
+      - name: Build Project Artifacts
+        run: vercel build --prod --token="$VERCEL_TOKEN"
+
+      - name: Add runtime env to the functions
+        run: node scripts/vercel-env.mjs
+
+      - name: Deploy Project Artifacts to Vercel
+        run: vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+
+      - run: echo "Deploy Done! 😊"

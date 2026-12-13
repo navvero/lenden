@@ -1,0 +1,134 @@
+import { CircleAlert } from "lucide-react";
+import { data, Form, redirect, useNavigation } from "react-router";
+import { z } from "zod";
+import type { Route } from "./+types/link";
+import { CheckoutContact, CheckoutShell } from "~/components/layout/CheckoutShell";
+import { Button } from "~/components/ui/Button";
+import { Input } from "~/components/ui/Input";
+import { PhoneField } from "~/components/ui/PhoneField";
+import { takaToMinor } from "~/lib/admin.server";
+import { db } from "~/lib/db.server";
+import { formatPrice } from "~/lib/format";
+import { getDictionary, interpolate, localizePath } from "~/lib/i18n";
+import { linkState, startLinkPayment } from "~/lib/links.server";
+import { clientIp, hit, isLimited } from "~/lib/rate-limit.server";
+import { requireLocale } from "~/lib/route.server";
+import { checkoutBusiness, getGeneralSettings } from "~/lib/settings.server";
+import { useLocale, useT } from "~/lib/use-app";
+import { bdPhone } from "~/lib/validation";
+
+/** Public payment link page: the payer enters the amount (if open) and their details, then pays at /pay. */
+export async function loader({ params }: Route.LoaderArgs) {
+  const locale = requireLocale(params);
+  const link = await db.paymentLink.findUnique({ where: { slug: params.slug } });
+  if (!link) throw data("Not Found", { status: 404 });
+  return {
+    locale,
+    business: checkoutBusiness(await getGeneralSettings()),
+    state: await linkState(link),
+    link: {
+      title: link.title,
+      description: link.description,
+      amountMinor: link.amountMinor,
+      minAmountMinor: link.minAmountMinor,
+      maxAmountMinor: link.maxAmountMinor,
+      askName: link.askName,
+      askPhone: link.askPhone,
+      askEmail: link.askEmail,
+    },
+  };
+}
+
+export async function action({ request, params }: Route.ActionArgs) {
+  const locale = requireLocale(params);
+  const t = getDictionary(locale).paymentLink;
+  const link = await db.paymentLink.findUnique({ where: { slug: params.slug } });
+  if (!link) throw data("Not Found", { status: 404 });
+  if ((await linkState(link)) !== "open") return data({ errors: { form: t.closed } as Record<string, string> }, { status: 400 });
+  // Every submit makes a payment: 20 per network per 15 minutes is plenty for real payers.
+  const key = `link:${clientIp(request)}`;
+  if (isLimited(key, 20)) return data({ errors: { form: getDictionary(locale).checkout.errors.tooMany } }, { status: 429 });
+  hit(key, 15 * 60 * 1000);
+
+  const form = await request.formData();
+  const errors: Record<string, string> = {};
+  const err = getDictionary(locale).errors;
+  let amountMinor = link.amountMinor;
+  if (amountMinor == null) {
+    const typed = takaToMinor(form.get("amount"));
+    const min = link.minAmountMinor ?? 100;
+    if (typed == null || Number.isNaN(typed) || typed < min || (link.maxAmountMinor != null && typed > link.maxAmountMinor)) errors.amount = t.badAmount;
+    else amountMinor = typed;
+  }
+  const name = String(form.get("name") ?? "").trim().slice(0, 80);
+  if (link.askName && name.length < 2) errors.name = err.required;
+  const phone = link.askPhone ? bdPhone.safeParse(String(form.get("phone") ?? "")) : null;
+  if (phone && !phone.success) errors.phone = err.phone;
+  const email = link.askEmail ? z.email().max(120).safeParse(String(form.get("email") ?? "").trim().toLowerCase()) : null;
+  if (email && !email.success) errors.email = err.email;
+  if (Object.keys(errors).length || amountMinor == null) return data({ errors }, { status: 400 });
+
+  const payment = await startLinkPayment(
+    link,
+    { amountMinor, name: link.askName ? name : null, phone: phone?.success ? phone.data : null, email: email?.success ? email.data : null, locale },
+    request,
+  );
+  throw redirect(localizePath(`/pay/${payment.publicId}`, locale));
+}
+
+export const meta: Route.MetaFunction = ({ loaderData }) => {
+  const t = getDictionary(loaderData?.locale ?? "bn");
+  return [{ title: `${loaderData?.link.title ?? t.checkout.title} · ${loaderData?.business.name || t.brand.name}` }, { name: "robots", content: "noindex, nofollow" }];
+};
+
+export default function LinkPage({ loaderData, actionData }: Route.ComponentProps) {
+  const t = useT();
+  const l = t.paymentLink;
+  const locale = useLocale();
+  const { business, state, link } = loaderData;
+  const busy = useNavigation().state !== "idle";
+  const errors: Record<string, string> = actionData?.errors ?? {};
+  const range =
+    link.amountMinor == null
+      ? link.maxAmountMinor != null
+        ? interpolate(l.range, { min: formatPrice(link.minAmountMinor ?? 100, locale), max: formatPrice(link.maxAmountMinor, locale) })
+        : interpolate(l.min, { min: formatPrice(link.minAmountMinor ?? 100, locale) })
+      : null;
+  return (
+    <CheckoutShell business={business}>
+      <section className="rounded-xl border border-hairline bg-canvas p-lg shadow-subtle sm:p-xl">
+        <h1 className="text-display-sm">{link.title}</h1>
+        {link.description ? <p className="mt-xs whitespace-pre-line text-body-sm text-muted">{link.description}</p> : null}
+        {state !== "open" ? (
+          <div className="mt-lg text-center">
+            <CircleAlert className="mx-auto size-10 text-accent" aria-hidden />
+            <p className="mt-sm text-body-md text-ink">{l.states[state]}</p>
+            <CheckoutContact business={business} />
+          </div>
+        ) : (
+          <Form method="post" className="mt-lg flex flex-col gap-md" noValidate>
+            {link.amountMinor != null ? (
+              <div className="rounded-lg bg-surface-soft p-md text-center">
+                <p className="text-caption-uppercase text-muted">{t.checkout.amount}</p>
+                <p className="mt-xxs text-amount text-ink">{formatPrice(link.amountMinor, locale)}</p>
+              </div>
+            ) : (
+              <Input label={l.amount} name="amount" type="number" inputMode="decimal" min={1} step="0.01" required hint={range ?? undefined} error={errors.amount} />
+            )}
+            {link.askName ? <Input label={t.auth.name} name="name" autoComplete="name" required maxLength={80} error={errors.name} /> : null}
+            {link.askPhone ? <PhoneField label={t.auth.phone} name="phone" required error={errors.phone} /> : null}
+            {link.askEmail ? <Input label={t.auth.email} name="email" type="email" autoComplete="email" required error={errors.email} hint={l.emailHint} /> : null}
+            {errors.form ? (
+              <p role="alert" className="rounded-md bg-error-soft p-sm text-body-sm text-error">
+                {errors.form}
+              </p>
+            ) : null}
+            <Button type="submit" disabled={busy} className="w-full">
+              {busy ? t.common.loading : l.continue}
+            </Button>
+          </Form>
+        )}
+      </section>
+    </CheckoutShell>
+  );
+}

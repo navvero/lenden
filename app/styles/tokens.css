@@ -1,0 +1,159 @@
+/* Design tokens — mirrors ./DESIGN.md 1:1. Do not add values that are not in DESIGN.md. */
+@theme {
+  --color-*: initial;
+  --color-primary: #12805C;
+  --color-primary-active: #0B6347;
+  --color-primary-disabled: #CFE3DA;
+  --color-primary-soft: #E3F2EC;
+  --color-ink: #0E1A16;
+  --color-body: #33413C;
+  --color-body-strong: #1D2A25;
+  --color-muted: #5E6B66;
+  --color-muted-soft: #85918C;
+  --color-hairline: #DDE4E0;
+  --color-hairline-soft: #E9EEEB;
+  --color-canvas: #FFFFFF;
+  --color-surface-soft: #F4F7F5;
+  --color-surface-card: #EAF0ED;
+  --color-surface-dark: #0E1A16;
+  --color-surface-dark-elevated: #1C2C26;
+  --color-surface-dark-soft: #15231E;
+  --color-on-primary: #FFFFFF;
+  --color-on-dark: #F2F6F4;
+  --color-on-dark-soft: #9FB0A9;
+  --color-accent: #E0A526;
+  --color-accent-soft: #FBF1DA;
+  --color-success: #1F8A4C;
+  --color-error: #C2362B;
+  --color-error-soft: #FBE9E7;
+  --color-provider-bkash: #E2136E;
+  --color-provider-nagad: #EC1C24;
+  --color-provider-rocket: #8C3494;
+  --color-provider-upay: #FFC20E;
+  --color-transparent: transparent;
+
+  --font-*: initial;
+  --font-sans: Manrope, "Hind Siliguri", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --radius-*: initial;
+  --radius-xs: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-pill: 9999px;
+  --radius-full: 9999px;
+
+  --spacing-xxs: 4px;
+  --spacing-xs: 8px;
+  --spacing-sm: 12px;
+  --spacing-md: 16px;
+  --spacing-lg: 24px;
+  --spacing-xl: 32px;
+  --spacing-xxl: 48px;
+
+  --shadow-*: initial;
+  --shadow-subtle: 0 1px 2px rgba(14, 26, 22, 0.06), 0 1px 3px rgba(14, 26, 22, 0.04);
+  --shadow-raised: 0 8px 24px rgba(14, 26, 22, 0.08);
+
+  --container-content: 1200px;
+}
+
+/* Typography scale from DESIGN.md */
+@utility text-display-lg {
+  font-family: var(--font-sans);
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  @media (width < 768px) {
+    font-size: 30px;
+  }
+}
+@utility text-display-md {
+  font-family: var(--font-sans);
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  @media (width < 768px) {
+    font-size: 26px;
+  }
+}
+@utility text-display-sm {
+  font-family: var(--font-sans);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+@utility text-title-lg {
+  font-family: var(--font-sans);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+@utility text-title-md {
+  font-family: var(--font-sans);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+@utility text-title-sm {
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+@utility text-body-md {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.65;
+}
+@utility text-body-sm {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.6;
+}
+@utility text-caption {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+@utility text-caption-uppercase {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+@utility text-amount {
+  font-family: var(--font-sans);
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+@utility text-code {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+@utility text-button {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+}
+@utility text-nav-link {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+}

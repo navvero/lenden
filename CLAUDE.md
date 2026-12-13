@@ -1,0 +1,77 @@
+# Lenden
+
+Self-hosted payment automation (লেনদেন) for one owner: payers send money to the owner's personal/agent bKash, Nagad, Rocket or Upay wallets, an Android SMS forwarder reports incoming-money SMS, and Lenden matches TrxID + amount and notifies the owner's sites. Not a SaaS: there are no merchants, plans or subscriptions.
+
+1. DESIGN SYSTEM GROUNDING:
+   * Always read `./DESIGN.md` before creating or modifying any UI component.
+   * Strictly enforce the exact hex colors, typography scale, spacing tokens, border radius, and shadow tokens defined in `./DESIGN.md`.
+
+## Stack
+- React Router v8 framework mode (SSR, loaders/actions), TypeScript strict, Vite.
+- PostgreSQL + Prisma 7 (`prisma-client` generator, `@prisma/adapter-pg`). Local DB via `docker compose` (port 5437).
+- Tailwind v4. Theme tokens live in `app/styles/tokens.css` and mirror `DESIGN.md` 1:1.
+- Zod validates every action and form. Cookie sessions + argon2 password hashing.
+
+## Conventions
+- Bangla (`bn`) is the default locale at `/`; English lives under `/en`. Every user-facing string comes from `app/locales/{bn,en}.ts`; never hard-code copy in components.
+- Money is BDT only, stored as integer poisha (`...Minor`). Format with `formatPrice()`; parse form input with `takaToMinor()`.
+- Server-only code lives in `*.server.ts` files. Never import Prisma into components.
+- Only the team signs in (roles `STAFF`, `ADMIN`); payers never have accounts. Guard routes with `requireStaff` / `requireAdmin` (`app/lib/admin.server.ts`). Admins manage the team and settings; staff edit only themselves. Nobody changes their own role or active flag.
+- Admin pages follow one pattern: a list page (`PageHeader` + `AddButton`, `SearchBox`, `Table` with `RowActions`) and a separate create/edit page at `<list>/:id` where `id` is `new` for create (`FormSection` blocks, sticky `FormFooter`, `DangerZone`). Saves redirect back with `redirectToast()`. Shared pieces live in `app/components/admin/ui.tsx`.
+- Phone numbers are stored with the country code (`+8801XXXXXXXXX`): parse with `bdPhone` (`app/lib/validation.ts`), show with `formatPhone()`.
+- Site-wide settings rows are read through `readSetting()` and written with `saveSettings()` (`app/lib/setting-store.server.ts`, cached for a minute). The `general` row (business name, logo, contact) is read with `getGeneralSettings()`.
+- Media: every upload goes through `createMedia()` into S3 and the `Media` table. When something new starts using media, add it to `mediaUsageMap()` so deleting warns first. Put `PhoneUploadButton` next to upload controls.
+- Long text uses `RichTextField`; sanitize on save with `sanitizeRichText()`, render with `RichContent`.
+- Email: `app/lib/mail.server.ts`; send with `queueEmail(() => sendX(...))` so email never slows down or breaks a request. Owner notifications go to `ownerRecipient()`.
+- Confirm important actions with `ConfirmButton` / `useConfirm()`, never `window.confirm`.
+- Illustrations come from the Liniqo MCP, saved under `public/illustrations/`, accented with `#12805C`.
+- Every page is private: `robots.txt` disallows everything and every page is `noindex`.
+- All repository content (code, comments, docs, commit messages) is English. Product copy is bilingual. Never mention other projects anywhere in the repo.
+
+## Wallets, devices & SMS
+- `Wallet`: a bKash/Nagad/Rocket/Upay number (personal, agent or merchant) payers send money to, with checkout instructions (rich text, bn/en), optional min/max/daily limits and the `Device` whose phone holds its SIM. Provider names come from `PROVIDER_NAMES` (`app/lib/wallets.ts`); show providers with `ProviderBadge` (provider colour + initial, or the wallet's own logo), never third-party logos.
+- `Device`: an Android phone running the SMS forwarder. Admin creates it, then shows a one-time QR (`createPairCode`, 10 minutes) holding `lenden://pair?server=…&code=…`; the app trades the code for a long-lived key (`ldk_…`). Only SHA-256 hashes of codes and keys are stored (`app/lib/devices.server.ts`). Online = seen within `DEVICE_ONLINE_MS`.
+- Device API (JSON, outside `:lang`, errors as `{ error: { code, message } }` via `app/lib/api.server.ts`):
+  - `POST /api/device/pair` `{ code, appVersion? }` → `{ key, device }` (rate-limited per IP).
+  - `POST /api/device/sms` (Bearer key) `{ messages: [{ sender, body, receivedAt }] }` (1–50) → `{ results: [{ result: "created" | "duplicate", parsed }] }`.
+  - `POST /api/device/heartbeat` (Bearer key) `{ battery?, appVersion? }` → `{ ok, serverTime, senders }` (the sender ids to forward).
+- Every SMS goes through `recordSms()` (`app/lib/sms.server.ts`): `parseSms()` (`app/lib/sms-parser.ts`, pure, shared) reads incoming money (received, payment received, cash in, cash out to an agent) into amount, upper-case TrxID, payer number and balance; anything else is stored as `IGNORED`. Provider + TrxID is unique, so repeats are reported as duplicates. The wallet is the device's wallet of that provider, else the only active wallet of that provider. When a provider changes its SMS wording, extend the patterns in `sms-parser.ts` and re-check them against real samples.
+- Staff can paste a missed SMS (`/admin/sms/new`, recorded with `addedById`) and ignore/restore SMS in the inbox. Wallets and devices are admin-only.
+- After adding a new SMS wording to `sms-parser.ts`, ignored SMS can be re-read from the inbox ("Read again", `rereadSms()`); if they now parse they join the inbox and can pay a waiting payment.
+
+## Payments
+- `Payment`: an amount the payer settles at `/pay/<publicId>` (public, payer's language, business name/logo from settings). States: `PENDING` → `PAID` / `EXPIRED` / `CANCELLED`; every step is a `PaymentEvent` (`userId` null = payer or automatic). Lifetime comes from Settings (`paymentExpiryMinutes()`); `expireStalePayments()` runs from the pages that show payments.
+- All money logic lives in `app/lib/payments.server.ts`:
+  - `walletsFor(amount)`: active wallets whose min/max fit and whose daily limit (money-received SMS today, Dhaka time) has room.
+  - `submitTrxId()`: the payer picks a wallet and enters a TrxID. If that provider's SMS is in and passes the checks, the payment is paid; otherwise the TrxID is kept (`submittedTrxId`), the payment stays open at least 30 more minutes and `matchIncomingSms()` (called from `recordSms()`) pays it the moment the SMS arrives — even just after expiry.
+  - Checks before an SMS pays: parsed and not ignored, not used by another payment (`Payment.smsId` is unique), amount ≥ the payment, received no earlier than 15 minutes before the payment was made. Overpayment is recorded in `paidAmountMinor`.
+  - `settle()` is the only way to pay with an SMS; it is race-safe (conditional update + unique `smsId`). Staff can `matchManually()` with any unused SMS big enough; admins can `markPaidWithoutSms()` with a note; `cancelPayment()` for pending ones.
+- Paid payments email the owner and, with an email, the payer (`sendPaymentPaidEmails`, payer's `locale`). A wallet that received payments can't be deleted, only turned off; an SMS that paid a payment can't be ignored.
+
+## Apps, REST API & webhooks
+- `App`: one of the owner's sites. API key `lak_…` (SHA-256 stored, shown once, `rotateApiKey`), webhook secret `whsec_…` (stored, used to sign), default success/cancel URLs and an allowed-domains list that return URLs must match (`returnUrlAllowed`). Admin-only, at `/admin/apps`; the in-app reference is `/admin/api-docs` — keep it in step with the API.
+- REST (`app/routes/api/v1/*`, JSON, Bearer app key via `requireApp()`, 120 req/min): `POST /api/v1/payments` (amount in Taka; `externalId` returns the open or paid payment instead of a new one), `GET /api/v1/payments/:id`, `GET /api/v1/payments?externalId=`, `POST …/:id/verify { trxId, provider }`, `POST …/:id/cancel`. Payments are exposed only through `serializePayment()` (public id, Taka strings, lower-case status); an app only sees its own payments.
+- Webhooks (`app/lib/webhooks.server.ts`): every paid/expired/cancelled change calls `notifyApp()`, which stores a `WebhookDelivery` and tries it at once. Signature header `X-Lenden-Signature: t=<unix>,v1=<HMAC-SHA256("<t>.<body>", secret)>`, plus `X-Lenden-Event` and `X-Lenden-Delivery`. Retries back off over 1 min → 24 h (9 tries), then `FAILED`; staff can resend from the app or payment page.
+- Cron: `GET /api/cron/run` with `Authorization: Bearer $CRON_SECRET` (Vercel Cron, `vercel.json`, every 5 minutes) expires payments, retries due webhooks and emails the owner once per spell when a paired phone has been silent for 30 minutes.
+- Checkout: paid → button (and 5-second auto-redirect) to the success URL with `?payment_id=&status=`; expired/cancelled → back to the cancel URL; pending → "go back without paying".
+
+## Payment links & invoices
+- `PaymentLink` (`/admin/links`, public `/l/<slug>`): fixed amount or payer-typed amount within min/max, optional name/phone/email (ticked = required), single use, end date, success URL. Each submit makes a normal `Payment` with `linkId` (`startLinkPayment`) and sends the payer to `/pay`. `linkState()` says whether it still takes payments. Links with payments can't be deleted, only turned off.
+- `Invoice` (`/admin/invoices`, public `/invoice/<publicId>`): `DRAFT` → `OPEN` (issued) → `PAID` / `VOID`. Numbers come from the `seq` column with the Settings prefix (`invoicePrefix`, INV-0001). Lines are edited with `LineItems` (repeated `itemDescription` / `itemQuantity` / `itemPrice` inputs read by `readLines()`); totals are stored. Drafts aren't public. "Pay now" reuses the invoice's open payment for the same total or makes one (`paymentForInvoice`); editing the total cancels open tries.
+- `afterPaid()` in `payments.server.ts` runs after any payment is paid: marks its invoice `PAID` (cancelling the invoice's other open tries), sends emails and notifies the app. Add new "on paid" behaviour there.
+- Public payer pages share `CheckoutShell` / `CheckoutContact` and `checkoutBusiness()`.
+
+## Dashboard, reports & jobs
+- Dashboard (`/admin`): totals today / 7 / 30 days, a 14-day chart (`DailyChart`, one series, no legend), alerts (offline phones, payments waiting for SMS, money-received SMS that paid nothing in 7 days), wallets with today vs daily limit, phones, recent payments; the setup checklist shows only until everything is done. Numbers come from `dashboardStats()` (`app/lib/stats.server.ts`); money for a paid payment is `paidAmountMinor ?? amountMinor`, by `paidAt`, in Bangladesh days.
+- Reports (`/admin/reports`): from/to (Bangladesh dates, at most a year), wallet and source filters (`readFilters`, `paidWhere`, `sourceOf` in `app/lib/reports.server.ts`); CSV exports at `/admin/reports/export?type=payments|sms` (`toCsv`: BOM for Excel, formula-looking cells escaped).
+- Jobs (`app/lib/jobs.server.ts`, run by `/api/cron/run`): `dailySummary()` emails yesterday's summary after 9 am once (tracked in the `jobs` setting, can be turned off in Settings); `housekeeping()` drops delivered webhooks after 30 days, ignored SMS after 180 days and expired tokens. Payments, money-received SMS and invoices are never deleted.
+- `GET /api/health` for uptime monitors.
+
+## Operations
+- Production: Vercel (`@vercel/react-router` preset), deployed by `.github/workflows/vercel.yml` on every push to `master`. Code runs in short-lived serverless functions: work that must finish after the response goes through `waitUntil` (as `queueEmail` does), and nothing may write to the local file system. See `DEPLOYMENT.md`.
+
+## Commands
+- `docker compose up -d` — Postgres (5437), S3 (9437), Mailpit (SMTP 1037, inbox http://localhost:8037).
+- `yarn db:migrate` / `yarn db:deploy` / `yarn db:seed` / `yarn db:studio`. The seed only creates the first admin from `SEED_ADMIN_*`.
+- In a non-interactive shell `prisma migrate dev` refuses to run; generate the SQL with `prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script > prisma/migrations/<timestamp>_<name>/migration.sql`, then `prisma migrate deploy`.
+- `yarn dev`, `yarn typecheck`, `yarn build`.

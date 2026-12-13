@@ -1,0 +1,224 @@
+import { clsx } from "clsx";
+import { EyeOff, RefreshCw, RotateCcw } from "lucide-react";
+import { data, Form, Link, useSearchParams } from "react-router";
+import type { Route } from "./+types/sms";
+import { AddButton, EmptyRow, FormError, PageHeader, Pager, Pill, SearchBox, Select, smallBtn, Table } from "~/components/admin/ui";
+import { ProviderBadge } from "~/components/wallet/ProviderBadge";
+import type { Prisma } from "~/generated/prisma/client";
+import { okToast, requireStaff } from "~/lib/admin.server";
+import { rereadSms } from "~/lib/sms.server";
+import { db } from "~/lib/db.server";
+import { formatDateTime, formatPrice } from "~/lib/format";
+import { getDictionary } from "~/lib/i18n";
+import { pageMeta } from "~/lib/meta";
+import { formatPhone } from "~/lib/phone";
+import { requireLocale } from "~/lib/route.server";
+import { useLocale, useLocalePath, useT } from "~/lib/use-app";
+import { PROVIDER_NAMES, PROVIDERS } from "~/lib/wallets";
+
+const PAGE_SIZE = 50;
+const TABS = ["", "PARSED", "unmatched", "IGNORED"] as const;
+
+export async function loader({ request, params, url }: Route.LoaderArgs) {
+  const locale = requireLocale(params);
+  await requireStaff(request);
+  const q = url.searchParams.get("q")?.trim() ?? "";
+  const status = url.searchParams.get("status") ?? "";
+  const provider = url.searchParams.get("provider") ?? "";
+  const page = Math.max(1, Number(url.searchParams.get("page")) || 1);
+  const digits = q.replace(/\D/g, "").replace(/^0?88/, "");
+  const where: Prisma.WalletSmsWhereInput = {
+    ...(status === "unmatched" ? { status: "PARSED" as const, payment: null } : status === "PARSED" || status === "IGNORED" ? { status } : {}),
+    ...((PROVIDERS as string[]).includes(provider) ? { provider: provider as (typeof PROVIDERS)[number] } : {}),
+    ...(q
+      ? {
+          OR: [
+            { trxId: { contains: q.toUpperCase() } },
+            { body: { contains: q, mode: "insensitive" } },
+            ...(digits.length >= 4 ? [{ payerNumber: { contains: digits } }] : []),
+          ],
+        }
+      : {}),
+  };
+  const [rows, total] = await Promise.all([
+    db.walletSms.findMany({
+      where,
+      orderBy: { receivedAt: "desc" },
+      skip: (page - 1) * PAGE_SIZE,
+      take: PAGE_SIZE,
+      include: { wallet: { select: { label: true, logoUrl: true } }, device: { select: { name: true } }, addedBy: { select: { name: true } }, payment: { select: { id: true } } },
+    }),
+    db.walletSms.count({ where }),
+  ]);
+  return {
+    locale,
+    page,
+    pages: Math.max(1, Math.ceil(total / PAGE_SIZE)),
+    sms: rows.map((s) => ({
+      id: s.id,
+      provider: s.provider,
+      wallet: s.wallet,
+      sender: s.sender,
+      body: s.body,
+      receivedAt: s.receivedAt.toISOString(),
+      status: s.status,
+      amountMinor: s.amountMinor,
+      trxId: s.trxId,
+      payerNumber: s.payerNumber,
+      source: s.device?.name ?? s.addedBy?.name ?? null,
+      byStaff: Boolean(s.addedById),
+      canRestore: s.status === "IGNORED" && Boolean(s.trxId && s.amountMinor),
+      canReread: s.status === "IGNORED" && !s.trxId,
+      paymentId: s.payment?.id ?? null,
+    })),
+  };
+}
+
+export async function action({ request, params }: Route.ActionArgs) {
+  const t = getDictionary(requireLocale(params));
+  await requireStaff(request);
+  const form = await request.formData();
+  const id = String(form.get("id") ?? "");
+  const sms = await db.walletSms.findUnique({ where: { id } });
+  if (!sms) return { ok: false };
+  // An SMS that paid a payment stays as it is: it is that payment's proof.
+  if (await db.payment.findUnique({ where: { smsId: id }, select: { id: true } })) return { ok: false };
+  if (form.get("intent") === "ignore" && sms.status === "PARSED") {
+    await db.walletSms.update({ where: { id }, data: { status: "IGNORED" } });
+    return okToast(request, t.admin.sms.ignored, { ok: true });
+  }
+  if (form.get("intent") === "reread") {
+    const result = await rereadSms(id);
+    if (result === "parsed") return okToast(request, t.admin.sms.rereadParsed, { ok: true });
+    return data({ ok: false, error: result === "duplicate" ? t.admin.sms.duplicate : t.admin.sms.rereadUnchanged }, { status: 400 });
+  }
+  // Only an SMS that was read as incoming money can go back to the inbox.
+  if (form.get("intent") === "restore" && sms.status === "IGNORED" && sms.trxId && sms.amountMinor) {
+    await db.walletSms.update({ where: { id }, data: { status: "PARSED" } });
+    return okToast(request, t.admin.sms.restored, { ok: true });
+  }
+  return { ok: false };
+}
+
+export const meta: Route.MetaFunction = ({ loaderData }) => pageMeta(loaderData?.locale, getDictionary(loaderData?.locale ?? "bn").admin.nav.sms);
+
+export default function SmsInbox({ loaderData, actionData }: Route.ComponentProps) {
+  const t = useT();
+  const locale = useLocale();
+  const lp = useLocalePath();
+  const s = t.admin.sms;
+  const [params] = useSearchParams();
+  const status = params.get("status") ?? "";
+  const provider = params.get("provider") ?? "";
+  const tabLink = (key: string) => {
+    const next = new URLSearchParams(params);
+    next.delete("page");
+    if (key) next.set("status", key);
+    else next.delete("status");
+    const qs = next.toString();
+    return lp(`/admin/sms${qs ? `?${qs}` : ""}`);
+  };
+  const label: Record<(typeof TABS)[number], string> = { "": s.all, PARSED: s.incoming, unmatched: s.unmatched, IGNORED: s.ignoredTab };
+  return (
+    <div>
+      <PageHeader title={t.admin.nav.sms} description={s.hint} actions={<AddButton to="/admin/sms/new">{s.add}</AddButton>} />
+      <nav className="mb-sm flex flex-wrap gap-xs" aria-label={t.admin.crud.status}>
+        {TABS.map((key) => (
+          <Link
+            key={key}
+            to={tabLink(key)}
+            className={clsx(
+              "inline-flex h-9 items-center rounded-pill border px-md text-caption font-semibold",
+              status === key ? "border-ink bg-ink text-on-dark" : "border-hairline bg-canvas text-ink hover:bg-surface-soft",
+            )}
+          >
+            {label[key]}
+          </Link>
+        ))}
+      </nav>
+      <FormError message={actionData && "error" in actionData ? String(actionData.error) : null} />
+      <SearchBox>
+        {status ? <input type="hidden" name="status" value={status} /> : null}
+        <Select name="provider" defaultValue={provider} aria-label={s.provider} onChange={(e) => e.currentTarget.form?.requestSubmit()}>
+          <option value="">{s.allProviders}</option>
+          {PROVIDERS.map((p) => (
+            <option key={p} value={p}>
+              {PROVIDER_NAMES[p]}
+            </option>
+          ))}
+        </Select>
+      </SearchBox>
+      <Table>
+        <thead>
+          <tr>
+            <th>{s.received}</th>
+            <th>{s.wallet}</th>
+            <th>{s.amount}</th>
+            <th>{s.trxId}</th>
+            <th>{s.payer}</th>
+            <th>{t.admin.crud.status}</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {loaderData.sms.map((x) => (
+            <tr key={x.id} className="align-top hover:bg-surface-soft">
+              <td className="whitespace-nowrap">
+                {formatDateTime(x.receivedAt, locale)}
+                <div className="text-caption text-muted">{x.source ? (x.byStaff ? `${s.byStaff}: ${x.source}` : x.source) : x.sender}</div>
+              </td>
+              <td>
+                {x.provider ? (
+                  <span className="flex items-center gap-xs">
+                    <ProviderBadge provider={x.provider} logoUrl={x.wallet?.logoUrl} size="sm" />
+                    <span className="text-body-sm">{x.wallet?.label ?? <span className="text-accent">{s.noWallet}</span>}</span>
+                  </span>
+                ) : (
+                  <span className="text-caption text-muted">{x.sender}</span>
+                )}
+                <details className="mt-xxs max-w-[22rem]">
+                  <summary className="cursor-pointer text-caption text-muted">{s.showSms}</summary>
+                  <p className="mt-xxs whitespace-pre-line break-words text-caption text-body">{x.body}</p>
+                </details>
+              </td>
+              <td className="whitespace-nowrap font-semibold text-ink">{x.amountMinor != null ? formatPrice(x.amountMinor, locale) : "—"}</td>
+              <td className="text-code">{x.trxId ?? "—"}</td>
+              <td className="whitespace-nowrap text-code">{x.payerNumber ? formatPhone(x.payerNumber) : "—"}</td>
+              <td>
+                {x.paymentId ? (
+                  <Link to={lp(`/admin/payments/${x.paymentId}`)} className="inline-flex">
+                    <Pill className="bg-primary text-on-primary hover:opacity-90">{s.matched}</Pill>
+                  </Link>
+                ) : (
+                  <Pill className={x.status === "PARSED" ? "bg-primary-soft text-primary" : "bg-surface-card text-muted"}>{s.statuses[x.status]}</Pill>
+                )}
+              </td>
+              <td>
+                {x.canReread ? (
+                  <Form method="post" className="flex justify-end">
+                    <input type="hidden" name="id" value={x.id} />
+                    <input type="hidden" name="intent" value="reread" />
+                    <button type="submit" className={smallBtn} title={s.rereadHint}>
+                      <RefreshCw className="size-3.5" /> <span className="hidden sm:inline">{s.reread}</span>
+                    </button>
+                  </Form>
+                ) : !x.paymentId && (x.status === "PARSED" || x.canRestore) ? (
+                  <Form method="post" className="flex justify-end">
+                    <input type="hidden" name="id" value={x.id} />
+                    <input type="hidden" name="intent" value={x.status === "PARSED" ? "ignore" : "restore"} />
+                    <button type="submit" className={smallBtn}>
+                      {x.status === "PARSED" ? <EyeOff className="size-3.5" /> : <RotateCcw className="size-3.5" />}
+                      <span className="hidden sm:inline">{x.status === "PARSED" ? s.ignore : s.restore}</span>
+                    </button>
+                  </Form>
+                ) : null}
+              </td>
+            </tr>
+          ))}
+          {!loaderData.sms.length ? <EmptyRow colSpan={7}>{s.empty}</EmptyRow> : null}
+        </tbody>
+      </Table>
+      <Pager page={loaderData.page} pages={loaderData.pages} />
+    </div>
+  );
+}

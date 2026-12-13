@@ -1,0 +1,15 @@
+.DS_Store
+.env
+.env.*
+!.env.example
+/node_modules/
+/.yarn/
+/app/generated/
+
+# React Router
+/.react-router/
+/build/
+
+# Vercel (local link and prebuilt output)
+/.vercel/
+.vercel

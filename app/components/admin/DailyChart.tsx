@@ -1,0 +1,103 @@
+import { clsx } from "clsx";
+import { useState } from "react";
+import { formatNumber, formatPrice, localizeDigits } from "~/lib/format";
+import type { Locale } from "~/lib/i18n";
+
+type Day = { day: string; count: number; amountMinor: number };
+
+/** A round top for the axis: 1, 2 or 5 × 10ⁿ steps, four of them. */
+function niceScale(maxTaka: number) {
+  if (maxTaka <= 0) return { top: 1000, step: 250 };
+  const rough = maxTaka / 4;
+  const pow = 10 ** Math.floor(Math.log10(rough));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * pow).find((s) => s >= rough) ?? 10 * pow;
+  return { top: step * Math.ceil(maxTaka / step), step };
+}
+
+/** Compact Taka for the axis: 2,500 · 10K · 1.5L (Indian grouping, Bangla digits in bn). */
+function axisLabel(taka: number, locale: Locale) {
+  const text = taka < 10000 ? new Intl.NumberFormat("en-IN").format(taka) : new Intl.NumberFormat("en-IN", { notation: "compact", maximumFractionDigits: 1 }).format(taka);
+  return localizeDigits(text, locale);
+}
+
+const dayLabel = (key: string, locale: Locale, long = false) =>
+  new Intl.DateTimeFormat(locale === "bn" ? "bn-BD" : "en-GB", long ? { day: "numeric", month: "long", weekday: "short", timeZone: "UTC" } : { day: "numeric", timeZone: "UTC" }).format(new Date(`${key}T00:00:00Z`));
+
+/**
+ * Money received per day: one series in the action colour, so no legend (the panel title names
+ * it). Bars are capped at 24px with a 4px rounded top; hover or focus a day for its numbers.
+ */
+export function DailyChart({ days, locale, label, countLabel }: { days: Day[]; locale: Locale; label: string; countLabel: (n: number) => string }) {
+  const [active, setActive] = useState<number | null>(null);
+  const { top, step } = niceScale(Math.max(...days.map((d) => d.amountMinor / 100)));
+  const ticks = Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step);
+  const shown = active == null ? null : days[active];
+  return (
+    <figure>
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-xs">
+        <div className="relative h-48 text-right text-caption text-muted" aria-hidden>
+          {ticks.map((tick) => (
+            <span key={tick} className="absolute right-0 -translate-y-1/2 whitespace-nowrap" style={{ bottom: `calc(${(tick / top) * 100}% - 0.75em)` }}>
+              {axisLabel(tick, locale)}
+            </span>
+          ))}
+          <span className="invisible">{axisLabel(top, locale)}</span>
+        </div>
+        <div className="relative h-48" role="img" aria-label={label}>
+          {ticks.map((tick) => (
+            <div key={tick} className="absolute inset-x-0 border-t border-hairline-soft" style={{ bottom: `${(tick / top) * 100}%` }} aria-hidden />
+          ))}
+          <div className="absolute inset-0 flex items-end gap-[2px]">
+            {days.map((d, i) => (
+              <button
+                key={d.day}
+                type="button"
+                onMouseEnter={() => setActive(i)}
+                onMouseLeave={() => setActive(null)}
+                onFocus={() => setActive(i)}
+                onBlur={() => setActive(null)}
+                aria-label={`${dayLabel(d.day, locale, true)}: ${formatPrice(d.amountMinor, locale)}, ${countLabel(d.count)}`}
+                className="group flex h-full flex-1 items-end justify-center outline-none"
+              >
+                <span
+                  className={clsx("block w-full max-w-6 rounded-t-xs transition-opacity", d.amountMinor ? "bg-primary" : "bg-transparent", active != null && active !== i && "opacity-40", "group-focus-visible:ring-2 group-focus-visible:ring-primary/40")}
+                  style={{ height: d.amountMinor ? `max(2px, ${(d.amountMinor / 100 / top) * 100}%)` : 0 }}
+                />
+              </button>
+            ))}
+          </div>
+          {shown ? (
+            <div
+              className="pointer-events-none absolute top-0 z-10 -translate-x-1/2 whitespace-nowrap rounded-md bg-surface-dark px-sm py-xs text-caption text-on-dark shadow-raised"
+              style={{ left: `clamp(4.5rem, ${((active! + 0.5) / days.length) * 100}%, calc(100% - 4.5rem))` }}
+            >
+              <span className="block text-on-dark-soft">{dayLabel(shown.day, locale, true)}</span>
+              <span className="block text-title-sm">{formatPrice(shown.amountMinor, locale)}</span>
+              <span className="block text-on-dark-soft">{countLabel(shown.count)}</span>
+            </div>
+          ) : null}
+        </div>
+        <span />
+        <div className="mt-xxs flex gap-[2px] text-center text-caption text-muted" aria-hidden>
+          {days.map((d, i) => (
+            <span key={d.day} className="flex-1">
+              {i % 2 === (days.length - 1) % 2 ? dayLabel(d.day, locale) : ""}
+            </span>
+          ))}
+        </div>
+      </div>
+      <table className="sr-only">
+        <caption>{label}</caption>
+        <tbody>
+          {days.map((d) => (
+            <tr key={d.day}>
+              <th scope="row">{dayLabel(d.day, locale, true)}</th>
+              <td>{formatPrice(d.amountMinor, locale)}</td>
+              <td>{formatNumber(d.count, locale)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </figure>
+  );
+}

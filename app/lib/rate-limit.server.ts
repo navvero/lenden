@@ -1,0 +1,30 @@
+/**
+ * Small in-memory fixed-window limiter. Good enough for a single app instance; use a shared
+ * store (e.g. Redis) if the app is ever scaled to several instances.
+ */
+const buckets = new Map<string, { count: number; resetAt: number }>();
+
+export function clientIp(request: Request): string {
+  return request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || request.headers.get("x-real-ip") || "local";
+}
+
+/** Returns true while the key is under its limit; call `hit` on each failed attempt. */
+export function isLimited(key: string, limit: number): boolean {
+  const bucket = buckets.get(key);
+  if (!bucket || bucket.resetAt < Date.now()) return false;
+  return bucket.count >= limit;
+}
+
+export function hit(key: string, windowMs: number) {
+  const now = Date.now();
+  const bucket = buckets.get(key);
+  if (!bucket || bucket.resetAt < now) buckets.set(key, { count: 1, resetAt: now + windowMs });
+  else bucket.count += 1;
+  if (buckets.size > 10_000) {
+    for (const [k, b] of buckets) if (b.resetAt < now) buckets.delete(k);
+  }
+}
+
+export function reset(key: string) {
+  buckets.delete(key);
+}

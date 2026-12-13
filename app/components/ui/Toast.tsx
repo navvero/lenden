@@ -1,0 +1,31 @@
+import { clsx } from "clsx";
+import { CheckCircle2, CircleAlert } from "lucide-react";
+import { useEffect, useState } from "react";
+
+type ToastData = { kind: "success" | "error"; message: string };
+
+/** Bottom toast fed by a session flash message. */
+export function Toast({ toast }: { toast: ToastData | null }) {
+  const [visible, setVisible] = useState<ToastData | null>(toast);
+
+  useEffect(() => {
+    setVisible(toast);
+    if (!toast) return;
+    const timer = setTimeout(() => setVisible(null), 4000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  if (!visible) return null;
+  const Icon = visible.kind === "success" ? CheckCircle2 : CircleAlert;
+  return (
+    <div
+      role="status"
+      className="fixed inset-x-0 bottom-lg z-50 flex justify-center px-md"
+    >
+      <div className="flex max-w-[28rem] items-center gap-sm rounded-lg bg-surface-dark p-md text-body-sm text-on-dark shadow-subtle">
+        <Icon className={clsx("size-5 shrink-0", visible.kind === "success" ? "text-primary-disabled" : "text-accent")} />
+        {visible.message}
+      </div>
+    </div>
+  );
+}

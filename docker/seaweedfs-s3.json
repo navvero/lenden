@@ -1,0 +1,10 @@
+{
+  "identities": [
+    {
+      "name": "lenden",
+      "credentials": [{ "accessKey": "lenden", "secretKey": "lenden-secret" }],
+      "actions": ["Admin", "Read", "List", "Tagging", "Write"]
+    },
+    { "name": "anonymous", "actions": ["Read:lenden"] }
+  ]
+}

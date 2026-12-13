@@ -1,0 +1,446 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../app/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── Users & auth ───────────────────────────────────────────────
+
+/// Only the owner's team signs in. Payers never have accounts.
+enum Role {
+  STAFF
+  ADMIN
+}
+
+enum Locale {
+  bn
+  en
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  phone        String   @unique
+  email        String?  @unique
+  passwordHash String
+  role         Role     @default(STAFF)
+  locale       Locale   @default(bn)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  mediaUploads   Media[]
+  passwordResets PasswordResetToken[]
+  phoneUploads   PhoneUploadSession[]
+  smsAdded       WalletSms[]
+  paymentsMade   Payment[]            @relation("PaymentCreatedBy")
+  paymentEvents  PaymentEvent[]
+  links          PaymentLink[]
+  invoices       Invoice[]
+
+  @@index([role])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// ─── Settings & media ───────────────────────────────────────────
+
+/// Site-wide settings, one JSON row per key ("general"). Read through readSetting().
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+model Media {
+  id             String   @id @default(cuid())
+  /// Object key inside the bucket.
+  key            String   @unique
+  url            String
+  fileName       String
+  mimeType       String
+  sizeBytes      Int
+  uploadedById   String?
+  /// Set when the file was sent from a phone via a QR code session.
+  phoneSessionId String?
+  createdAt      DateTime @default(now())
+
+  uploadedBy   User?               @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+  phoneSession PhoneUploadSession? @relation(fields: [phoneSessionId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+}
+
+model PhoneUploadSession {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
+  userId    String
+  expiresAt DateTime
+  closedAt  DateTime?
+  createdAt DateTime  @default(now())
+
+  user  User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  media Media[]
+
+  @@index([userId])
+}
+
+// ─── Wallets, devices & SMS ─────────────────────────────────────
+
+enum WalletProvider {
+  BKASH
+  NAGAD
+  ROCKET
+  UPAY
+}
+
+/// Kind of account the number is. Payers send money differently to each.
+enum WalletType {
+  PERSONAL
+  AGENT
+  MERCHANT
+}
+
+/// A mobile wallet number payers send money to.
+model Wallet {
+  id              String         @id @default(cuid())
+  provider        WalletProvider
+  type            WalletType     @default(PERSONAL)
+  /// +8801XXXXXXXXX
+  number          String
+  /// Shown to payers, e.g. "bKash Personal".
+  label           String
+  logoUrl         String?
+  /// Rich text shown on the checkout page (how to send money to this number).
+  instructionsBn  String         @default("")
+  instructionsEn  String         @default("")
+  minAmountMinor  Int?
+  maxAmountMinor  Int?
+  /// Money this wallet may receive per Bangladesh day; the wallet is hidden once reached.
+  dailyLimitMinor Int?
+  /// The phone that receives this wallet's SMS.
+  deviceId        String?
+  isActive        Boolean        @default(true)
+  sortOrder       Int            @default(0)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  device   Device?     @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+  sms      WalletSms[]
+  payments Payment[]
+
+  @@unique([provider, number])
+  @@index([deviceId])
+}
+
+/// An Android phone running the SMS forwarder app.
+model Device {
+  id               String    @id @default(cuid())
+  name             String
+  /// SHA-256 of the device API key; null until paired (or after the key is revoked).
+  keyHash          String?   @unique
+  /// First characters of the key, to tell keys apart.
+  keyPrefix        String?
+  /// One-time pairing code shown as a QR code (SHA-256), with its expiry.
+  pairTokenHash    String?   @unique
+  pairExpiresAt    DateTime?
+  pairedAt         DateTime?
+  lastSeenAt       DateTime?
+  /// Battery percent from the last heartbeat.
+  battery          Int?
+  appVersion       String?
+  /// When the owner was told this phone went quiet; cleared when it checks in again.
+  offlineAlertedAt DateTime?
+  isActive         Boolean   @default(true)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  wallets Wallet[]
+  sms     WalletSms[]
+}
+
+enum SmsStatus {
+  /// An incoming-money SMS with amount and TrxID.
+  PARSED
+  /// Anything else (outgoing money, offers, OTPs), or set aside by staff.
+  IGNORED
+}
+
+/// A wallet SMS reported by a device or added by staff.
+model WalletSms {
+  id           String          @id @default(cuid())
+  deviceId     String?
+  walletId     String?
+  provider     WalletProvider?
+  sender       String
+  body         String
+  /// When the phone received it.
+  receivedAt   DateTime
+  status       SmsStatus
+  amountMinor  Int?
+  /// Upper-case transaction id from the SMS.
+  trxId        String?
+  /// The payer's number (+8801XXXXXXXXX) when the SMS has one.
+  payerNumber  String?
+  balanceMinor Int?
+  /// Staff who typed it in (null when a device sent it).
+  addedById    String?
+  createdAt    DateTime        @default(now())
+
+  device  Device?  @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+  wallet  Wallet?  @relation(fields: [walletId], references: [id], onDelete: SetNull)
+  addedBy User?    @relation(fields: [addedById], references: [id], onDelete: SetNull)
+  payment Payment?
+
+  @@unique([provider, trxId])
+  @@index([status, receivedAt])
+  @@index([receivedAt])
+}
+
+// ─── Payments ───────────────────────────────────────────────────
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  EXPIRED
+  CANCELLED
+}
+
+/// A request for money: the payer opens /pay/<publicId>, sends money to a wallet and enters the TrxID.
+model Payment {
+  id              String        @id @default(cuid())
+  /// Random id in the checkout URL.
+  publicId        String        @unique
+  amountMinor     Int
+  /// What the payment is for, shown on the checkout page.
+  description     String        @default("")
+  customerName    String?
+  customerPhone   String?
+  customerEmail   String?
+  /// Language of the payer's emails: the checkout language they used last.
+  locale          Locale        @default(bn)
+  status          PaymentStatus @default(PENDING)
+  expiresAt       DateTime
+  /// TrxID the payer entered that has no SMS yet; matched as soon as the SMS arrives.
+  submittedTrxId  String?
+  /// Wallet the payer chose (and, once paid, the wallet that received the money).
+  walletId        String?
+  /// The SMS that proved the payment (unique: one SMS pays one payment).
+  smsId           String?       @unique
+  trxId           String?
+  payerNumber     String?
+  /// What actually arrived (may be more than amountMinor).
+  paidAmountMinor Int?
+  paidAt          DateTime?
+  createdById     String?
+  /// The app that created it through the API (null when made in the admin).
+  appId           String?
+  /// The app's own id for this payment (e.g. order number). Creating again with it returns the open or paid payment.
+  externalId      String?
+  /// Free JSON from the app, returned in the API and webhooks.
+  metadata        Json?
+  /// Where the payer goes back to after paying / when leaving.
+  successUrl      String?
+  cancelUrl       String?
+  /// Made from a payment link or for an invoice.
+  linkId          String?
+  invoiceId       String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  wallet     Wallet?           @relation(fields: [walletId], references: [id], onDelete: SetNull)
+  sms        WalletSms?        @relation(fields: [smsId], references: [id], onDelete: SetNull)
+  createdBy  User?             @relation("PaymentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  app        App?              @relation(fields: [appId], references: [id], onDelete: SetNull)
+  link       PaymentLink?      @relation(fields: [linkId], references: [id], onDelete: SetNull)
+  invoice    Invoice?          @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  deliveries WebhookDelivery[]
+  events     PaymentEvent[]
+
+  @@index([appId, externalId])
+  @@index([linkId])
+  @@index([invoiceId])
+  @@index([status, createdAt])
+  @@index([submittedTrxId])
+  @@index([createdAt])
+}
+
+enum PaymentEventType {
+  CREATED
+  TRX_SUBMITTED
+  PAID
+  EXPIRED
+  CANCELLED
+}
+
+/// Audit trail of a payment. `userId` is null for the payer and for automatic steps.
+model PaymentEvent {
+  id        String           @id @default(cuid())
+  paymentId String
+  type      PaymentEventType
+  trxId     String?
+  note      String?
+  userId    String?
+  createdAt DateTime         @default(now())
+
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  user    User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([paymentId, createdAt])
+}
+
+// ─── Apps, API & webhooks ───────────────────────────────────────
+
+/// A website or service that creates payments through the REST API.
+model App {
+  id             String    @id @default(cuid())
+  name           String
+  logoUrl        String?
+  /// SHA-256 of the API key (lak_…); null until a key is made or after it is revoked.
+  keyHash        String?   @unique
+  keyPrefix      String?
+  /// Where payment events are POSTed, signed with webhookSecret.
+  webhookUrl     String?
+  webhookSecret  String
+  /// Defaults when a payment doesn't bring its own.
+  successUrl     String?
+  cancelUrl      String?
+  /// Hosts the app may send payers back to (comma separated); empty = any http(s) URL.
+  allowedDomains String    @default("")
+  isActive       Boolean   @default(true)
+  lastUsedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  payments   Payment[]
+  deliveries WebhookDelivery[]
+}
+
+enum WebhookStatus {
+  PENDING
+  DELIVERED
+  FAILED
+}
+
+/// One event for one app, retried with backoff until the app answers 2xx.
+model WebhookDelivery {
+  id             String        @id @default(cuid())
+  appId          String
+  paymentId      String?
+  /// payment.paid | payment.expired | payment.cancelled | ping
+  event          String
+  payload        Json
+  status         WebhookStatus @default(PENDING)
+  attempts       Int           @default(0)
+  nextAttemptAt  DateTime      @default(now())
+  lastStatusCode Int?
+  lastError      String?
+  deliveredAt    DateTime?
+  createdAt      DateTime      @default(now())
+
+  app     App      @relation(fields: [appId], references: [id], onDelete: Cascade)
+  payment Payment? @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+
+  @@index([status, nextAttemptAt])
+  @@index([appId, createdAt])
+  @@index([paymentId])
+}
+
+// ─── Payment links & invoices ───────────────────────────────────
+
+/// A shareable page (/l/<slug>) where anyone can start a payment: fixed amount or one the payer types.
+model PaymentLink {
+  id             String    @id @default(cuid())
+  slug           String    @unique
+  title          String
+  description    String    @default("")
+  /// Fixed amount; null lets the payer enter one between min and max.
+  amountMinor    Int?
+  minAmountMinor Int?
+  maxAmountMinor Int?
+  /// Details the payer must fill in before paying.
+  askName        Boolean   @default(true)
+  askPhone       Boolean   @default(true)
+  askEmail       Boolean   @default(false)
+  /// Closes after the first paid payment.
+  singleUse      Boolean   @default(false)
+  expiresAt      DateTime?
+  /// Where the payer goes after paying.
+  successUrl     String?
+  isActive       Boolean   @default(true)
+  createdById    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  createdBy User?     @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  payments  Payment[]
+}
+
+enum InvoiceStatus {
+  /// Being written; the public page isn't available yet.
+  DRAFT
+  /// Issued and waiting for payment.
+  OPEN
+  PAID
+  VOID
+}
+
+/// A bill for one customer, paid at /invoice/<publicId>.
+model Invoice {
+  id              String        @id @default(cuid())
+  publicId        String        @unique
+  /// Running number for people, e.g. INV-0001.
+  seq             Int           @unique @default(autoincrement())
+  number          String        @unique
+  status          InvoiceStatus @default(DRAFT)
+  customerName    String
+  customerPhone   String?
+  customerEmail   String?
+  customerAddress String        @default("")
+  /// Language of the public page and emails.
+  locale          Locale        @default(bn)
+  issueDate       DateTime      @default(now())
+  dueDate         DateTime?
+  subtotalMinor   Int
+  discountMinor   Int           @default(0)
+  totalMinor      Int
+  /// Rich text under the items (terms, bank details, thanks).
+  note            String        @default("")
+  paidAt          DateTime?
+  createdById     String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  createdBy User?         @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  items     InvoiceItem[]
+  payments  Payment[]
+
+  @@index([status, createdAt])
+}
+
+model InvoiceItem {
+  id             String @id @default(cuid())
+  invoiceId      String
+  description    String
+  quantity       Int
+  unitPriceMinor Int
+  sortOrder      Int    @default(0)
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+}

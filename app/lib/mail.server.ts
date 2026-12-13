@@ -1,4 +1,3 @@
-import { waitUntil } from "@vercel/functions";
 import nodemailer, { type Transporter } from "nodemailer";
 import type { Role } from "~/generated/prisma/enums";
 import { db } from "./db.server";
@@ -55,12 +54,9 @@ export async function send(to: string | null | undefined, subject: string, html:
   }
 }
 
-/**
- * Run an email job without holding up the response. On Vercel, `waitUntil` keeps the function
- * alive until the job finishes; elsewhere the promise simply runs on.
- */
+/** Run an email job in the background so it never slows down or breaks the current request. */
 export function queueEmail(job: () => Promise<unknown>) {
-  waitUntil(job().catch((error) => console.error("Email job failed:", error)));
+  void job().catch((error) => console.error("Email job failed:", error));
 }
 
 /** Where owner notifications go. */

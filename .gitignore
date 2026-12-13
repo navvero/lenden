@@ -9,7 +9,3 @@
 # React Router
 /.react-router/
 /build/
-
-# Vercel (local link and prebuilt output)
-/.vercel/
-.vercel

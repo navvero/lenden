@@ -37,8 +37,9 @@ curl -H "Authorization: Bearer $CRON_SECRET" http://localhost:5173/api/cron/run
 | `yarn dev` | Dev server |
 | `yarn typecheck` | Route types + TypeScript |
 | `yarn build` | Production build |
+| `yarn start` | Serve the production build (`PORT`, default 3000) |
 | `yarn db:migrate` / `yarn db:deploy` | Create / apply migrations |
 | `yarn db:seed` | First admin (never overwrites) |
 | `yarn db:studio` | Browse the database |
 
-Deployment and the launch checklist: [DEPLOYMENT.md](DEPLOYMENT.md).
+Production runs in Docker on your own server, deployed by GitHub Actions with a blue/green switch. Setup and the launch checklist: [DEPLOYMENT.md](DEPLOYMENT.md).

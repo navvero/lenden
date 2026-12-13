@@ -7,10 +7,10 @@ import { expireStalePayments } from "~/lib/payments.server";
 import { runDueDeliveries } from "~/lib/webhooks.server";
 
 /**
- * GET /api/cron/run with `Authorization: Bearer <CRON_SECRET>` (Vercel Cron sends it). Runs the
- * background work: expire payments (and send their webhooks), retry webhooks, warn about
- * phones that went quiet, send yesterday's summary each morning and prune old records. Safe to
- * call as often as you like.
+ * GET /api/cron/run with `Authorization: Bearer <CRON_SECRET>` (the container's cron loop calls
+ * it every few minutes, see entrypoint.sh). Runs the background work: expire payments (and send
+ * their webhooks), retry webhooks, warn about phones that went quiet, send yesterday's summary
+ * each morning and prune old records. Safe to call as often as you like.
  */
 function authorized(request: Request) {
   const secret = process.env.CRON_SECRET;

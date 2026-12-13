@@ -1,0 +1,142 @@
+name: Production
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+env:
+  APP_NAME: ${{ vars.APP_NAME }}
+  APP_PORT: ${{ vars.PORT }}
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  Build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      image: ${{ steps.vars.outputs.image }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Compute image reference
+        id: vars
+        run: |
+          repo_lower=$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')
+          echo "image=ghcr.io/${repo_lower}:${{ github.sha }}" >> "$GITHUB_OUTPUT"
+          echo "image_latest=ghcr.io/${repo_lower}:latest" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: Dockerfile.prod
+          push: true
+          build-args: |
+            APP_PORT=${{ env.APP_PORT }}
+          tags: |
+            ${{ steps.vars.outputs.image }}
+            ${{ steps.vars.outputs.image_latest }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  Prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Generate .env
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
+          SITE_URL: ${{ vars.SITE_URL }}
+          SEED_ADMIN_NAME: ${{ vars.SEED_ADMIN_NAME }}
+          SEED_ADMIN_PHONE: ${{ vars.SEED_ADMIN_PHONE }}
+          SEED_ADMIN_EMAIL: ${{ vars.SEED_ADMIN_EMAIL }}
+          SEED_ADMIN_PASSWORD: ${{ secrets.SEED_ADMIN_PASSWORD }}
+          S3_PROVIDER: ${{ vars.S3_PROVIDER }}
+          S3_ENDPOINT: ${{ vars.S3_ENDPOINT }}
+          S3_REGION: ${{ vars.S3_REGION }}
+          S3_BUCKET: ${{ vars.S3_BUCKET }}
+          S3_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY_ID }}
+          S3_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
+          S3_PUBLIC_URL: ${{ vars.S3_PUBLIC_URL }}
+          S3_FOLDER: ${{ vars.S3_FOLDER }}
+          S3_PUBLIC_ACL: ${{ vars.S3_PUBLIC_ACL }}
+          SMTP_HOST: ${{ vars.SMTP_HOST }}
+          SMTP_PORT: ${{ vars.SMTP_PORT }}
+          SMTP_SECURE: ${{ vars.SMTP_SECURE }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          MAIL_FROM_NAME: ${{ vars.MAIL_FROM_NAME }}
+          MAIL_FROM_EMAIL: ${{ vars.MAIL_FROM_EMAIL }}
+          ADMIN_NOTIFY_EMAIL: ${{ vars.ADMIN_NOTIFY_EMAIL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          PORT: ${{ env.APP_PORT }}
+          RUN_DB_MIGRATIONS: ${{ vars.RUN_DB_MIGRATIONS }}
+          RUN_DB_SEED: ${{ vars.RUN_DB_SEED }}
+          CRON_INTERVAL_SECONDS: ${{ vars.CRON_INTERVAL_SECONDS }}
+        run: python3 scripts/write-deploy-env.py
+
+      - name: Copy files to the server
+        uses: appleboy/scp-action@v1.0.0
+        with:
+          host: ${{ secrets.HOST }}
+          username: ${{ secrets.HOST_USERNAME }}
+          password: ${{ secrets.HOST_PASSWORD }}
+          rm: true
+          source: '.env,scripts/deploy-zero-downtime.sh,deploy'
+          target: '/home/${{ secrets.HOST_USERNAME }}/deployed-services/${{ env.APP_NAME }}/'
+
+  Deploy:
+    needs: [Build, Prepare]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Deploy on the server
+        uses: appleboy/ssh-action@v1.2.5
+        env:
+          APP_NAME: ${{ env.APP_NAME }}
+          APP_PORT: ${{ env.APP_PORT }}
+          IMAGE_TAG: ${{ needs.Build.outputs.image }}
+          GHCR_USERNAME: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          host: ${{ secrets.HOST }}
+          username: ${{ secrets.HOST_USERNAME }}
+          password: ${{ secrets.HOST_PASSWORD }}
+          envs: APP_NAME,APP_PORT,IMAGE_TAG,GHCR_USERNAME,GHCR_TOKEN
+          command_timeout: 10m
+          script: |
+            set -e
+            : "${APP_NAME:?APP_NAME repository variable is required}"
+            : "${APP_PORT:?PORT repository variable is required}"
+            echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USERNAME" --password-stdin
+            trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+            cd "/home/${{ secrets.HOST_USERNAME }}/deployed-services/$APP_NAME/"
+            chmod +x scripts/deploy-zero-downtime.sh
+            APP_NAME="$APP_NAME" APP_PORT="$APP_PORT" IMAGE_TAG="$IMAGE_TAG" ./scripts/deploy-zero-downtime.sh

@@ -4,8 +4,12 @@
  */
 const buckets = new Map<string, { count: number; resetAt: number }>();
 
+/**
+ * The visitor's IP. Production sits behind Cloudflare, which sets CF-Connecting-IP and appends to
+ * (rather than replaces) any X-Forwarded-For the client sent, so its header comes first.
+ */
 export function clientIp(request: Request): string {
-  return request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || request.headers.get("x-real-ip") || "local";
+  return request.headers.get("cf-connecting-ip")?.trim() || request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
 }
 
 /** Returns true while the key is under its limit; call `hit` on each failed attempt. */

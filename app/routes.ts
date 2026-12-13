@@ -12,7 +12,7 @@ export default [
   route("api/v1/payments/:id", "routes/api/v1/payment.tsx"),
   route("api/v1/payments/:id/verify", "routes/api/v1/payment-verify.tsx"),
   route("api/v1/payments/:id/cancel", "routes/api/v1/payment-cancel.tsx"),
-  // Scheduled jobs (Vercel Cron, Bearer CRON_SECRET).
+  // Scheduled jobs (called by the container's cron loop, Bearer CRON_SECRET).
   route("api/cron/run", "routes/api/cron.tsx"),
   route("api/health", "routes/api/health.tsx"),
   route(":lang?", "routes/lang.tsx", [

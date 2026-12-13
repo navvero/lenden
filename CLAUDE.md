@@ -52,7 +52,7 @@ Self-hosted payment automation (লেনদেন) for one owner: payers send m
 - `App`: one of the owner's sites. API key `lak_…` (SHA-256 stored, shown once, `rotateApiKey`), webhook secret `whsec_…` (stored, used to sign), default success/cancel URLs and an allowed-domains list that return URLs must match (`returnUrlAllowed`). Admin-only, at `/admin/apps`; the in-app reference is `/admin/api-docs` — keep it in step with the API.
 - REST (`app/routes/api/v1/*`, JSON, Bearer app key via `requireApp()`, 120 req/min): `POST /api/v1/payments` (amount in Taka; `externalId` returns the open or paid payment instead of a new one), `GET /api/v1/payments/:id`, `GET /api/v1/payments?externalId=`, `POST …/:id/verify { trxId, provider }`, `POST …/:id/cancel`. Payments are exposed only through `serializePayment()` (public id, Taka strings, lower-case status); an app only sees its own payments.
 - Webhooks (`app/lib/webhooks.server.ts`): every paid/expired/cancelled change calls `notifyApp()`, which stores a `WebhookDelivery` and tries it at once. Signature header `X-Lenden-Signature: t=<unix>,v1=<HMAC-SHA256("<t>.<body>", secret)>`, plus `X-Lenden-Event` and `X-Lenden-Delivery`. Retries back off over 1 min → 24 h (9 tries), then `FAILED`; staff can resend from the app or payment page.
-- Cron: `GET /api/cron/run` with `Authorization: Bearer $CRON_SECRET` (Vercel Cron, `vercel.json`, every 5 minutes) expires payments, retries due webhooks and emails the owner once per spell when a paired phone has been silent for 30 minutes.
+- Cron: `GET /api/cron/run` with `Authorization: Bearer $CRON_SECRET` (called by each app container every `CRON_INTERVAL_SECONDS`, see `entrypoint.sh`) expires payments, retries due webhooks and emails the owner once per spell when a paired phone has been silent for 30 minutes.
 - Checkout: paid → button (and 5-second auto-redirect) to the success URL with `?payment_id=&status=`; expired/cancelled → back to the cancel URL; pending → "go back without paying".
 
 ## Payment links & invoices
@@ -68,10 +68,11 @@ Self-hosted payment automation (লেনদেন) for one owner: payers send m
 - `GET /api/health` for uptime monitors.
 
 ## Operations
-- Production: Vercel (`@vercel/react-router` preset), deployed by `.github/workflows/vercel.yml` on every push to `main`. Code runs in short-lived serverless functions: work that must finish after the response goes through `waitUntil` (as `queueEmail` does), and nothing may write to the local file system. See `DEPLOYMENT.md`.
+- Production: Docker on the owner's server (`Dockerfile.prod`, `entrypoint.sh`), deployed by `.github/workflows/production.yml` on every push to `main`: image to GHCR, `.env` written from GitHub secrets/variables by `scripts/write-deploy-env.py` (keys come from `.env.example`), then `scripts/deploy-zero-downtime.sh` switches blue/green containers behind an nginx proxy container on `127.0.0.1:<PORT>`. Containers apply migrations on start and run the cron loop. It is one long-running Node process: background work (`queueEmail`, `notifyApp`) simply runs after the response, and the in-memory rate limiter holds per container. Uploads go to S3, never the local disk. See `DEPLOYMENT.md`.
+- A new environment setting needs a line in `.env.example` and an entry in the workflow's "Generate .env" step.
 
 ## Commands
 - `docker compose up -d` — Postgres (5437), S3 (9437), Mailpit (SMTP 1037, inbox http://localhost:8037).
 - `yarn db:migrate` / `yarn db:deploy` / `yarn db:seed` / `yarn db:studio`. The seed only creates the first admin from `SEED_ADMIN_*`.
 - In a non-interactive shell `prisma migrate dev` refuses to run; generate the SQL with `prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script > prisma/migrations/<timestamp>_<name>/migration.sql`, then `prisma migrate deploy`.
-- `yarn dev`, `yarn typecheck`, `yarn build`.
+- `yarn dev`, `yarn typecheck`, `yarn build`, `yarn start` (serves the build).

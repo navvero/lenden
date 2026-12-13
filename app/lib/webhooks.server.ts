@@ -1,5 +1,4 @@
 import { createHmac } from "node:crypto";
-import { waitUntil } from "@vercel/functions";
 import type { Prisma } from "~/generated/prisma/client";
 import { serializePayment } from "./apps.server";
 import { db } from "./db.server";
@@ -26,7 +25,7 @@ export function sign(secret: string, timestamp: number, body: string) {
 
 /** Tell the payment's app (if any) what happened, without holding up the current request. */
 export function notifyApp(paymentId: string, event: Exclude<WebhookEvent, "ping">) {
-  waitUntil(paymentEvent(paymentId, event).catch((error) => console.error("Webhook failed:", error)));
+  void paymentEvent(paymentId, event).catch((error) => console.error("Webhook failed:", error));
 }
 
 /** Store a payment event for the payment's app (if it has a webhook URL) and try it now. */

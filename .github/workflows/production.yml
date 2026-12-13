@@ -1,4 +1,4 @@
-name: Production
+name: Lenden Production Deployment
 
 on:
   push:
@@ -106,8 +106,8 @@ jobs:
           username: ${{ secrets.HOST_USERNAME }}
           password: ${{ secrets.HOST_PASSWORD }}
           rm: true
-          source: '.env,scripts/deploy-zero-downtime.sh,deploy'
-          target: '/home/${{ secrets.HOST_USERNAME }}/deployed-services/${{ env.APP_NAME }}/'
+          source: ".env,scripts/deploy-zero-downtime.sh,deploy"
+          target: "/home/${{ secrets.HOST_USERNAME }}/deployed-services/${{ env.APP_NAME }}/"
 
   Deploy:
     needs: [Build, Prepare]

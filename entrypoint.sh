@@ -65,4 +65,4 @@ if [ "$CRON_INTERVAL_SECONDS" -gt 0 ]; then
 fi
 
 echo "Starting Lenden on PORT=${PORT}..."
-exec react-router-serve ./build/server/index.js
+exec node server.js

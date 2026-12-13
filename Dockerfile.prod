@@ -41,7 +41,7 @@ RUN DATABASE_URL="postgresql://build:build@localhost:5432/build" yarn workspaces
 # The seed imports the generated client and app/lib/validation.ts.
 COPY --from=build --chown=node:node /app/app ./app
 COPY --from=build --chown=node:node /app/build ./build
-COPY --chown=node:node entrypoint.sh ./entrypoint.sh
+COPY --chown=node:node server.js entrypoint.sh ./
 
 EXPOSE ${APP_PORT}
 

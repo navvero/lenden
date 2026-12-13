@@ -114,6 +114,8 @@ CREATE DATABASE lenden OWNER lenden;
    }
    ```
 
+   Keep the `Host` and `X-Forwarded-Proto` lines. Before running a form action, React Router checks that the browser's `Origin` (`https://pay.example.com`) matches the URL the app sees. Without these two headers every sign-in and save fails with `400 Bad Request`.
+
    ```bash
    sudo ln -s /etc/nginx/sites-available/lenden /etc/nginx/sites-enabled/
    sudo nginx -t && sudo systemctl reload nginx
@@ -170,7 +172,7 @@ A new setting needs a line in `.env.example` and an entry in the workflow's **Ge
 
 ## 6. First deploy
 
-1. Set `RUN_DB_SEED` to `true`, then **Actions → Production → Run workflow** (or push to `main`). The new container applies the migrations and creates the first admin.
+1. Set `RUN_DB_SEED` to `true`, then **Actions → Lenden Production Deployment → Run workflow** (or push to `main`). The new container applies the migrations and creates the first admin.
 2. Set `RUN_DB_SEED` back to `false`. The seed never touches an existing account, but the password need not stay in the server's `.env`.
 3. Open `SITE_URL`, sign in at `/login` and change the password.
 

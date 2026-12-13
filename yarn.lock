@@ -1962,7 +1962,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@react-router/express@npm:8.5.4":
+"@react-router/express@npm:^8.5.4":
   version: 8.5.4
   resolution: "@react-router/express@npm:8.5.4"
   dependencies:
@@ -1990,25 +1990,6 @@ __metadata:
     typescript:
       optional: true
   checksum: 10c0/f028f0f282e7f92732ddda41eeec0f39d69780750c40de01b3757ffd7cd00c4109407e3f916ed228afe10d11a13483168984631e47ea41ded431ac78ae0b753b
-  languageName: node
-  linkType: hard
-
-"@react-router/serve@npm:^8.5.4":
-  version: 8.5.4
-  resolution: "@react-router/serve@npm:8.5.4"
-  dependencies:
-    "@react-router/express": "npm:8.5.4"
-    "@react-router/node": "npm:8.5.4"
-    "@remix-run/node-fetch-server": "npm:^0.14.1"
-    compression: "npm:^1.8.1"
-    express: "npm:^5.2.1"
-    morgan: "npm:^1.10.1"
-    source-map-support: "npm:^0.5.21"
-  peerDependencies:
-    react-router: 8.5.4
-  bin:
-    react-router-serve: bin.cjs
-  checksum: 10c0/c5d1b3934dd85039876792e40441a647cc198c31fda7cfff02a96c8608c1301959ea585acd108f6f5397e596e780f4a01a0f7f694f2b9f155402cef89545d16b
   languageName: node
   linkType: hard
 
@@ -3261,13 +3242,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"buffer-from@npm:^1.0.0":
-  version: 1.1.2
-  resolution: "buffer-from@npm:1.1.2"
-  checksum: 10c0/124fff9d66d691a86d3b062eff4663fe437a9d9ee4b47b1b9e97f5a5d14f6d5399345db80f796827be7c95e70a8e765dd404b7c3ff3b3324f98e9b0c8826cc34
-  languageName: node
-  linkType: hard
-
 "bytes@npm:3.1.2, bytes@npm:^3.1.2, bytes@npm:~3.1.2":
   version: 3.1.2
   resolution: "bytes@npm:3.1.2"
@@ -3409,7 +3383,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"compression@npm:^1.8.1":
+"compression@npm:^1.8.2":
   version: 1.8.2
   resolution: "compression@npm:1.8.2"
   dependencies:
@@ -4090,7 +4064,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"express@npm:^5.2.1":
+"express@npm:^5.3.0":
   version: 5.3.0
   resolution: "express@npm:5.3.0"
   dependencies:
@@ -4594,8 +4568,8 @@ __metadata:
     "@radix-ui/react-dropdown-menu": "npm:2.2.4"
     "@radix-ui/react-popover": "npm:1.3.4"
     "@react-router/dev": "npm:^8.5.4"
+    "@react-router/express": "npm:^8.5.4"
     "@react-router/node": "npm:^8.5.4"
-    "@react-router/serve": "npm:^8.5.4"
     "@tailwindcss/vite": "npm:^4.3.5"
     "@tiptap/core": "npm:3.35.2"
     "@tiptap/extension-color": "npm:3.35.2"
@@ -4622,10 +4596,13 @@ __metadata:
     "@types/sanitize-html": "npm:2.16.2"
     class-variance-authority: "npm:0.7.1"
     clsx: "npm:^2.1.1"
+    compression: "npm:^1.8.2"
     dotenv: "npm:^18.0.10"
+    express: "npm:^5.3.0"
     isbot: "npm:^5.2.5"
     lodash.throttle: "npm:4.1.1"
     lucide-react: "npm:^1.90.0"
+    morgan: "npm:^1.12.1"
     nodemailer: "npm:^10.6.6"
     prisma: "npm:7.10.1"
     qrcode: "npm:1.5.4"
@@ -4891,7 +4868,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"morgan@npm:^1.10.1":
+"morgan@npm:^1.12.1":
   version: 1.12.1
   resolution: "morgan@npm:1.12.1"
   dependencies:
@@ -6042,23 +6019,6 @@ __metadata:
   version: 1.3.0
   resolution: "source-map-js@npm:1.3.0"
   checksum: 10c0/c74634dba914a96d6da21a7adb0a9830f5c42d23e9f63ab7d07d13c1668ea152544ae5ea84de0b111e8c7f1830beb6293587c5649c7e896cb06743b23aba4545
-  languageName: node
-  linkType: hard
-
-"source-map-support@npm:^0.5.21":
-  version: 0.5.21
-  resolution: "source-map-support@npm:0.5.21"
-  dependencies:
-    buffer-from: "npm:^1.0.0"
-    source-map: "npm:^0.6.0"
-  checksum: 10c0/9ee09942f415e0f721d6daad3917ec1516af746a8120bba7bb56278707a37f1eb8642bde456e98454b8a885023af81a16e646869975f06afc1a711fb90484e7d
-  languageName: node
-  linkType: hard
-
-"source-map@npm:^0.6.0":
-  version: 0.6.1
-  resolution: "source-map@npm:0.6.1"
-  checksum: 10c0/ab55398007c5e5532957cb0beee2368529618ac0ab372d789806f5718123cc4367d57de3904b4e6a4170eb5a0b0f41373066d02ca0735a0c4d75c7d328d3e011
   languageName: node
   linkType: hard
 

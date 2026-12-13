@@ -161,7 +161,7 @@ async function settle(paymentId: string, sms: WalletSms, userId: string | null, 
  * Everything that follows a payment becoming paid: its invoice is paid (other open tries for
  * that invoice are cancelled), emails go out and the app hears about it.
  */
-async function afterPaid(paymentId: string) {
+export async function afterPaid(paymentId: string) {
   const payment = await db.payment.findUnique({ where: { id: paymentId }, select: { invoiceId: true } });
   if (payment?.invoiceId) {
     await db.invoice.updateMany({ where: { id: payment.invoiceId, status: "OPEN" }, data: { status: "PAID", paidAt: new Date() } });

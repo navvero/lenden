@@ -1,5 +1,5 @@
 import { clsx } from "clsx";
-import { Banknote, Blocks, ChartColumn, FileText, Images, Link2, LayoutDashboard, LogOut, Menu, MessageSquareText, Settings, Smartphone, Users, Wallet, X } from "lucide-react";
+import { Banknote, Blocks, ChartColumn, FileText, Images, Landmark, Link2, LayoutDashboard, LogOut, Menu, MessageSquareText, Settings, Smartphone, Users, Wallet, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Form, Link, NavLink, Outlet, useLocation } from "react-router";
 import type { Route } from "./+types/layout";
@@ -14,8 +14,10 @@ import { useLocale, useLocalePath, useT } from "~/lib/use-app";
 export async function loader({ request, params }: Route.LoaderArgs) {
   requireLocale(params);
   const user = await requireStaff(request);
-  // Payers who entered a TrxID whose SMS hasn't arrived yet.
-  const waiting = await db.payment.count({ where: { status: "PENDING", submittedTrxId: { not: null }, expiresAt: { gt: new Date() } } });
+  // Payers waiting on us: a TrxID whose SMS hasn't arrived yet, or bank/QR proof to check.
+  const waiting = await db.payment.count({
+    where: { OR: [{ status: "PENDING", submittedTrxId: { not: null }, expiresAt: { gt: new Date() } }, { status: "REVIEW" }] },
+  });
   return { user, badges: { payments: waiting } };
 }
 
@@ -42,6 +44,7 @@ export default function AdminLayout({ loaderData }: Route.ComponentProps) {
       ? [
           [
             { to: "/admin/wallets", label: t.admin.nav.wallets, icon: Wallet },
+            { to: "/admin/methods", label: t.admin.nav.methods, icon: Landmark },
             { to: "/admin/devices", label: t.admin.nav.devices, icon: Smartphone },
             { to: "/admin/apps", label: t.admin.nav.apps, icon: Blocks },
           ],

@@ -14,7 +14,7 @@ import { requireLocale } from "~/lib/route.server";
 import { useLocale, useLocalePath, useT } from "~/lib/use-app";
 
 const PAGE_SIZE = 50;
-const TABS = ["", "waiting", "smart", "PENDING", "PAID", "EXPIRED", "CANCELLED"] as const;
+const TABS = ["", "waiting", "REVIEW", "smart", "PENDING", "PAID", "EXPIRED", "CANCELLED"] as const;
 
 export async function loader({ request, params, url }: Route.LoaderArgs) {
   const locale = requireLocale(params);
@@ -29,7 +29,7 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
       ? { status: "PENDING", submittedTrxId: { not: null } }
       : tab === "smart"
         ? { status: "PAID", awaitingSms: true }
-        : tab === "PENDING" || tab === "PAID" || tab === "EXPIRED" || tab === "CANCELLED" ? { status: tab } : {}),
+        : tab === "PENDING" || tab === "REVIEW" || tab === "PAID" || tab === "EXPIRED" || tab === "CANCELLED" ? { status: tab } : {}),
     ...(q
       ? {
           OR: [
@@ -77,7 +77,7 @@ export default function Payments({ loaderData }: Route.ComponentProps) {
   const p = t.admin.payments;
   const [params] = useSearchParams();
   const status = params.get("status") ?? "";
-  const label: Record<(typeof TABS)[number], string> = { "": p.all, waiting: p.waiting, smart: p.awaitingSms, PENDING: p.statuses.PENDING, PAID: p.statuses.PAID, EXPIRED: p.statuses.EXPIRED, CANCELLED: p.statuses.CANCELLED };
+  const label: Record<(typeof TABS)[number], string> = { "": p.all, waiting: p.waiting, REVIEW: p.statuses.REVIEW, smart: p.awaitingSms, PENDING: p.statuses.PENDING, PAID: p.statuses.PAID, EXPIRED: p.statuses.EXPIRED, CANCELLED: p.statuses.CANCELLED };
   return (
     <div>
       <PageHeader title={t.admin.nav.payments} description={p.hint} actions={<AddButton to="/admin/payments/new">{p.new}</AddButton>} />

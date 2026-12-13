@@ -204,6 +204,34 @@ export async function sendSmartPaymentEmail(paymentId: string, reason: "late" | 
   await send(await ownerRecipient(), subject, await layout("bn", subject, body));
 }
 
+// ---------- bank & QR emails ----------
+
+/** A payer sent bank/QR proof: the owner checks the account and approves or rejects it. */
+export async function sendProofSubmittedEmail(paymentId: string) {
+  const payment = await db.payment.findUnique({ where: { id: paymentId }, include: { method: true } });
+  if (!payment || payment.status !== "REVIEW") return;
+  const m = getDictionary("bn").mail.proof;
+  const subject = interpolate(m.subject, { amount: formatPrice(payment.amountMinor, "bn") });
+  const rows: [string, string][] = [
+    [m.amount, formatPrice(payment.amountMinor, "bn")],
+    ...(payment.method ? [[m.method, payment.method.label] as [string, string]] : []),
+    ...(payment.description ? [[m.for, payment.description] as [string, string]] : []),
+    ...(payment.customerName ? [[m.payer, payment.customerName] as [string, string]] : []),
+  ];
+  await send(await ownerRecipient(), subject, await layout("bn", subject, p(m.body) + rowsTable(rows) + button(`${siteUrl()}/admin/payments/${payment.id}`, m.open)));
+}
+
+/** Staff rejected the payer's proof: tell them why and send them back to the payment page. */
+export async function sendProofRejectedEmail(paymentId: string) {
+  const payment = await db.payment.findUnique({ where: { id: paymentId } });
+  if (!payment?.customerEmail || payment.status !== "PENDING") return;
+  const locale = payment.locale as Locale;
+  const m = getDictionary(locale).mail.proofRejected;
+  const subject = interpolate(m.subject, { amount: formatPrice(payment.amountMinor, locale) });
+  const link = `${siteUrl()}${localizePath(`/pay/${payment.publicId}`, locale)}`;
+  await send(payment.customerEmail, subject, await layout(locale, subject, p(m.body) + rowsTable([[m.reason, payment.reviewNote ?? "—"]]) + button(link, m.open)));
+}
+
 // ---------- invoice emails ----------
 
 /** Send an open invoice to its customer, in the invoice's language. */

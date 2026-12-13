@@ -269,6 +269,7 @@ export const roleTone: Record<Role, string> = {
 
 export const paymentTone: Record<PaymentStatus, string> = {
   PENDING: "bg-accent-soft text-ink",
+  REVIEW: "bg-accent text-ink",
   PAID: "bg-primary-soft text-primary",
   EXPIRED: "bg-surface-card text-muted",
   CANCELLED: "bg-error-soft text-error",

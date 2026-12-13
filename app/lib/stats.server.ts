@@ -46,7 +46,7 @@ export async function dashboardStats(now = new Date()) {
   const today = dhakaDayStart(now);
   const from30 = dhakaDayStart(now, 29);
   const tomorrow = new Date(today.getTime() + 86400000);
-  const [paid30, waiting, unmatched, held, smartOpen, wallets, devices, recent] = await Promise.all([
+  const [paid30, waiting, unmatched, held, smartOpen, review, wallets, devices, recent] = await Promise.all([
     paidBetween(from30, tomorrow),
     db.payment.count({ where: { status: "PENDING", submittedTrxId: { not: null }, expiresAt: { gt: now } } }),
     // Money that arrived in the last week but paid no payment: worth a look.
@@ -57,6 +57,7 @@ export async function dashboardStats(now = new Date()) {
     }),
     db.walletSms.count({ where: { status: "PARSED", needsReview: true, payment: null } }),
     db.payment.count({ where: { status: "PAID", awaitingSms: true } }),
+    db.payment.count({ where: { status: "REVIEW" } }),
     db.wallet.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { id: true, provider: true, label: true, logoUrl: true, dailyLimitMinor: true } }),
     db.device.findMany({ where: { isActive: true, keyHash: { not: null } }, orderBy: { name: "asc" }, select: { id: true, name: true, lastSeenAt: true, battery: true } }),
     db.payment.findMany({ where: { status: "PAID" }, orderBy: { paidAt: "desc" }, take: 6, include: { wallet: { select: { provider: true, label: true, logoUrl: true } } } }),
@@ -83,6 +84,7 @@ export async function dashboardStats(now = new Date()) {
     unmatched: { count: unmatched._count, amountMinor: unmatched._sum.amountMinor ?? 0 },
     held,
     smartOpen,
+    review,
     wallets: wallets.map((w) => ({ ...w, month: walletTotals.get(w.id) ?? { count: 0, amountMinor: 0 }, todayMinor: walletToday.get(w.id) ?? 0 })),
     devices: devices.map((d) => ({ id: d.id, name: d.name, battery: d.battery, online: isOnline(d.lastSeenAt, now.getTime()), lastSeenAt: d.lastSeenAt?.toISOString() ?? null })),
     recent: recent.map((p) => ({ id: p.id, description: p.description, amountMinor: received(p), paidAt: p.paidAt!.toISOString(), trxId: p.trxId, wallet: p.wallet })),

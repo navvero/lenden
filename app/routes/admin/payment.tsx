@@ -2,15 +2,17 @@ import { ExternalLink } from "lucide-react";
 import { data, Form, Link } from "react-router";
 import { z } from "zod";
 import type { Route } from "./+types/payment";
-import { EmptyRow, FormError, PageHeader, Panel, paymentTone, Pill, smallBtn, smallPrimary, Table, TextArea, webhookTone } from "~/components/admin/ui";
+import { EmptyRow, Field, FormError, PageHeader, Panel, paymentTone, Pill, smallBtn, smallPrimary, Table, TextArea, webhookTone } from "~/components/admin/ui";
+import { MethodBadge } from "~/components/methods/MethodBadge";
 import { ConfirmButton } from "~/components/ui/Confirm";
 import { CopyButton } from "~/components/ui/CopyButton";
 import { ProviderBadge } from "~/components/wallet/ProviderBadge";
-import { okToast, requireStaff } from "~/lib/admin.server";
+import { okToast, requireStaff, takaToMinor } from "~/lib/admin.server";
 import { db } from "~/lib/db.server";
 import { formatDateTime, formatPrice } from "~/lib/format";
-import { getDictionary } from "~/lib/i18n";
+import { getDictionary, interpolate } from "~/lib/i18n";
 import { pageMeta } from "~/lib/meta";
+import { approveProof, rejectProof, submissionFields } from "~/lib/methods.server";
 import { cancelPayment, confirmSmartManually, expireStalePayments, markPaidWithoutSms, matchManually, reverseSmartPayment } from "~/lib/payments.server";
 import { checkoutUrl } from "~/lib/site.server";
 import { redeliver } from "~/lib/webhooks.server";
@@ -27,6 +29,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     where: { id: params.id },
     include: {
       wallet: true,
+      method: { select: { id: true, kind: true, label: true, logoUrl: true } },
       sms: true,
       createdBy: { select: { name: true } },
       app: { select: { id: true, name: true } },
@@ -58,6 +61,10 @@ export async function loader({ request, params }: Route.LoaderArgs) {
       paidAmountMinor: payment.paidAmountMinor,
       payableMinor: payment.payableMinor,
       awaitingSms: payment.status === "PAID" && payment.awaitingSms,
+      method: payment.method,
+      submission: submissionFields(payment.submission),
+      submittedAt: payment.submittedAt?.toISOString() ?? null,
+      reviewNote: payment.reviewNote,
       description: payment.description,
       customerName: payment.customerName,
       customerPhone: payment.customerPhone,
@@ -112,6 +119,17 @@ export async function action({ request, params }: Route.ActionArgs) {
     if (!problem) return okToast(request, p.markedPaid, { error: null as string | null });
     return data({ error: problem === "closed" ? p.notOpen : t.checkout.errors[problem] }, { status: 400 });
   }
+  if (intent === "approve-proof") {
+    const received = takaToMinor(form.get("received"));
+    if (!received) return data({ error: t.admin.wallets.badAmount }, { status: 400 });
+    const note = String(form.get("note") ?? "").trim().slice(0, 300) || null;
+    return (await approveProof(id, user.id, received, note)) ? okToast(request, p.markedPaid, { error: null as string | null }) : data({ error: p.notOpen }, { status: 400 });
+  }
+  if (intent === "reject-proof") {
+    const note = z.string().trim().min(3).max(300).safeParse(form.get("note"));
+    if (!note.success) return data({ error: p.noteRequired }, { status: 400 });
+    return (await rejectProof(id, user.id, note.data)) ? okToast(request, p.proofRejected, { error: null as string | null }) : data({ error: p.notOpen }, { status: 400 });
+  }
   if (intent === "smart-confirm" || intent === "smart-reverse") {
     if (intent === "smart-reverse" && user.role !== "ADMIN") return data({ error: t.admin.users.adminOnly }, { status: 403 });
     const note = z.string().trim().min(3).max(300).safeParse(form.get("note"));
@@ -145,7 +163,7 @@ export default function PaymentDetail({ loaderData, actionData }: Route.Componen
     [t.auth.email, x.customerEmail],
     [p.created, `${formatDateTime(x.createdAt, locale)}${x.createdBy ? ` · ${x.createdBy}` : x.app ? ` · ${x.app.name}` : ""}`],
     [p.externalId, x.externalId],
-    [x.status === "PENDING" ? p.expires : p.expired, x.status === "PAID" ? null : formatDateTime(x.expiresAt, locale)],
+    [x.status === "PENDING" ? p.expires : p.expired, x.status === "PAID" || x.status === "REVIEW" ? null : formatDateTime(x.expiresAt, locale)],
     [p.paidAt, x.paidAt ? formatDateTime(x.paidAt, locale) : null],
     [p.paidAmount, x.paidAmountMinor != null ? formatPrice(x.paidAmountMinor, locale) : null],
     [p.payable, x.payableMinor != null && x.status !== "PAID" ? formatPrice(x.payableMinor, locale) : null],
@@ -222,6 +240,53 @@ export default function PaymentDetail({ loaderData, actionData }: Route.Componen
             </div>
           ) : null}
         </Panel>
+
+        {x.submission.length || x.method ? (
+          <Panel title={p.proofTitle}>
+            {x.method ? (
+              <p className="mb-sm flex items-center gap-xs text-body-sm text-ink">
+                <MethodBadge kind={x.method.kind} logoUrl={x.method.logoUrl} label={x.method.label} size="sm" /> {x.method.label}
+                {x.submittedAt ? <span className="text-caption text-muted">· {formatDateTime(x.submittedAt, locale)}</span> : null}
+              </p>
+            ) : null}
+            <dl className="grid gap-sm sm:grid-cols-2">
+              {x.submission.map((f, i) => (
+                <div key={i} className={f.type === "textarea" || f.type === "file" ? "sm:col-span-2" : undefined}>
+                  <dt className="text-caption text-muted">{f.label}</dt>
+                  <dd className="mt-xxs text-body-sm text-ink">
+                    {f.type === "file" ? (
+                      <a href={f.value} target="_blank" rel="noreferrer" className="inline-flex flex-col gap-xxs text-primary underline underline-offset-4">
+                        {/\.pdf$/i.test(f.value) ? p.openPdf : <img src={f.value} alt={f.label} className="max-h-72 max-w-full rounded-md border border-hairline object-contain" />}
+                      </a>
+                    ) : (
+                      <span className={f.type === "textarea" ? "whitespace-pre-line" : "text-code"}>{f.value}</span>
+                    )}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            {x.reviewNote && x.status !== "REVIEW" ? <p className="mt-sm rounded-md bg-error-soft p-sm text-body-sm text-error">{interpolate(p.lastRejected, { note: x.reviewNote })}</p> : null}
+            {x.status === "REVIEW" ? (
+              <div className="mt-md grid gap-md border-t border-hairline-soft pt-md sm:grid-cols-2">
+                <Form method="post" className="flex flex-col gap-sm">
+                  <input type="hidden" name="intent" value="approve-proof" />
+                  <Field label={p.received} name="received" type="number" min={0.01} step="0.01" required defaultValue={String(x.amountMinor / 100)} hint={p.receivedHint} />
+                  <Field label={p.noteOptional} name="note" maxLength={300} />
+                  <ConfirmButton className={`${smallPrimary} self-start`} confirm={{ tone: "primary", body: p.approveConfirm, confirmLabel: p.approve }}>
+                    {p.approve}
+                  </ConfirmButton>
+                </Form>
+                <Form method="post" className="flex flex-col gap-sm">
+                  <input type="hidden" name="intent" value="reject-proof" />
+                  <TextArea label={p.rejectReason} name="note" rows={3} required minLength={3} maxLength={300} placeholder={p.rejectPlaceholder} />
+                  <ConfirmButton className={`${smallBtn} self-start`} confirm={{ tone: "danger", body: p.rejectConfirm, confirmLabel: p.reject }}>
+                    {p.reject}
+                  </ConfirmButton>
+                </Form>
+              </div>
+            ) : null}
+          </Panel>
+        ) : null}
 
         {x.awaitingSms ? (
           <Panel title={p.smartTitle}>

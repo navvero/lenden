@@ -44,7 +44,7 @@ export default function ApiDocs({ loaderData }: Route.ComponentProps) {
   const response = `{
   "payment": {
     "id": "Septtdqniapd2N52",
-    "status": "pending",            // pending | paid | expired | cancelled
+    "status": "pending",            // pending | review (bank/QR proof being checked) | paid | expired | cancelled
     "amount": "1250.00",
     "currency": "BDT",
     "description": "Order #1023",

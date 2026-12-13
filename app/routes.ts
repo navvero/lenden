@@ -34,6 +34,8 @@ export default [
       route("media/upload", "routes/admin/media-upload.tsx"),
       route("wallets", "routes/admin/wallets.tsx"),
       route("wallets/:id", "routes/admin/wallet-edit.tsx"),
+      route("methods", "routes/admin/methods.tsx"),
+      route("methods/:id", "routes/admin/method-edit.tsx"),
       route("apps", "routes/admin/apps.tsx"),
       route("apps/:id", "routes/admin/app-edit.tsx"),
       route("api-docs", "routes/admin/api-docs.tsx"),

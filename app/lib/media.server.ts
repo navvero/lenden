@@ -6,7 +6,7 @@ import { deleteObject, putObject, StorageError } from "./storage.server";
 export const MEDIA_MAX_BYTES = 10 * 1024 * 1024;
 
 /** Accepted types, checked against the file's magic bytes rather than the declared type. */
-const SIGNATURES: { type: string; ext: string; test: (b: Buffer) => boolean }[] = [
+export const SIGNATURES: { type: string; ext: string; test: (b: Buffer) => boolean }[] = [
   { type: "image/jpeg", ext: "jpg", test: (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
   { type: "image/png", ext: "png", test: (b) => b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) },
   { type: "image/webp", ext: "webp", test: (b) => b.subarray(0, 4).toString() === "RIFF" && b.subarray(8, 12).toString() === "WEBP" },

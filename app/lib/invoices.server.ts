@@ -87,11 +87,18 @@ export function invoiceUrl(invoice: Pick<Invoice, "publicId" | "locale">, reques
   return `${publicOrigin(request)}${localizePath(`/invoice/${invoice.publicId}`, invoice.locale as Locale)}`;
 }
 
-/** The payment for "Pay now": the invoice's still-open one for the same total, or a new one. */
+/**
+ * The payment for "Pay now": one whose proof is being checked (the payer lands on its status), else
+ * the invoice's still-open one for the same total, else a new one.
+ */
 export async function paymentForInvoice(invoice: Invoice, locale: Locale, request: Request) {
   const open = await db.payment.findFirst({
-    where: { invoiceId: invoice.id, status: "PENDING", amountMinor: invoice.totalMinor, expiresAt: { gt: new Date() } },
-    orderBy: { createdAt: "desc" },
+    where: {
+      invoiceId: invoice.id,
+      amountMinor: invoice.totalMinor,
+      OR: [{ status: "REVIEW" }, { status: "PENDING", expiresAt: { gt: new Date() } }],
+    },
+    orderBy: [{ status: "desc" }, { createdAt: "desc" }],
   });
   if (open) return open;
   const page = `${publicOrigin(request)}${localizePath(`/invoice/${invoice.publicId}`, locale)}`;

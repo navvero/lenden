@@ -233,10 +233,51 @@ model WalletSms {
   @@index([receivedAt])
 }
 
+// ─── Bank & QR methods ──────────────────────────────────────────
+
+enum MethodKind {
+  BANK
+  QR
+}
+
+/**
+ * A way to pay that staff check by hand: a bank account or a Bangla QR code. The payer sends the
+ * money, fills in `fields` and uploads proof; the payment waits in REVIEW.
+ */
+model PayMethod {
+  id             String     @id @default(cuid())
+  kind           MethodKind @default(BANK)
+  /// Shown to payers, e.g. "City Bank transfer".
+  label          String
+  logoUrl        String?
+  /// The QR code image payers scan (QR methods).
+  qrUrl          String?
+  bankName       String     @default("")
+  accountName    String     @default("")
+  accountNumber  String     @default("")
+  branch         String     @default("")
+  routingNumber  String     @default("")
+  swift          String     @default("")
+  instructionsBn String     @default("")
+  instructionsEn String     @default("")
+  /// What the payer fills in: [{ id, type: text|textarea|select|file, labelBn, labelEn, required, options }].
+  fields         Json       @default("[]")
+  minAmountMinor Int?
+  maxAmountMinor Int?
+  isActive       Boolean    @default(true)
+  sortOrder      Int        @default(0)
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  payments Payment[]
+}
+
 // ─── Payments ───────────────────────────────────────────────────
 
 enum PaymentStatus {
   PENDING
+  /// The payer paid by bank transfer or QR and sent proof; staff approve or reject it.
+  REVIEW
   PAID
   EXPIRED
   CANCELLED
@@ -265,6 +306,12 @@ model Payment {
   awaitingSms     Boolean       @default(false)
   /// When the owner was told this smart-paid payment's SMS is late.
   smsLateAlertedAt DateTime?
+  /// Bank/QR method the payer used, with what they filled in ({ fields: [{ label, type, value }] }).
+  methodId        String?
+  submission      Json?
+  submittedAt     DateTime?
+  /// Why staff rejected the last proof (shown to the payer).
+  reviewNote      String?
   /// Wallet the payer chose (and, once paid, the wallet that received the money).
   walletId        String?
   /// The SMS that proved the payment (unique: one SMS pays one payment).
@@ -291,6 +338,7 @@ model Payment {
   updatedAt       DateTime      @updatedAt
 
   wallet     Wallet?           @relation(fields: [walletId], references: [id], onDelete: SetNull)
+  method     PayMethod?        @relation(fields: [methodId], references: [id], onDelete: SetNull)
   sms        WalletSms?        @relation(fields: [smsId], references: [id], onDelete: SetNull)
   createdBy  User?             @relation("PaymentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   app        App?              @relation(fields: [appId], references: [id], onDelete: SetNull)
@@ -306,6 +354,7 @@ model Payment {
   @@index([submittedTrxId])
   @@index([walletId, status, payableMinor])
   @@index([walletId, awaitingSms])
+  @@index([methodId])
   @@index([createdAt])
 }
 
@@ -315,6 +364,10 @@ enum PaymentEventType {
   PAID
   /// The SMS for a smart-paid payment arrived (or staff confirmed the money without it).
   SMS_CONFIRMED
+  /// The payer sent bank/QR proof for review.
+  PROOF_SUBMITTED
+  /// Staff didn't accept the proof; the payment is open again.
+  REJECTED
   EXPIRED
   CANCELLED
 }

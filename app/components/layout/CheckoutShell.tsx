@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 import { LendenMark } from "~/components/brand/Wordmark";
 import { localizePath, stripLocale } from "~/lib/i18n";
@@ -6,15 +6,19 @@ import { formatPhone, telHref } from "~/lib/phone";
 import { useLocale, useT } from "~/lib/use-app";
 
 /** The owner's business as payers see it (from `checkoutBusiness()`). */
-type CheckoutBusiness = { name: string; logoUrl: string | null; phone: string; email: string };
+type CheckoutBusiness = { name: string; logoUrl: string | null; phone: string; email: string; brand: { primary: string; active: string; soft: string } | null };
 
 /** Frame for the public payer pages (checkout, payment links, invoices): the owner's brand, language switch, one column. */
 export function CheckoutShell({ business, wide, children }: { business: CheckoutBusiness; wide?: boolean; children: ReactNode }) {
   const t = useT();
   const locale = useLocale();
   const { pathname, search } = useLocation();
+  // The owner's brand colour replaces the primary tokens on payer pages only.
+  const brand = business.brand
+    ? ({ "--color-primary": business.brand.primary, "--color-primary-active": business.brand.active, "--color-primary-soft": business.brand.soft } as CSSProperties)
+    : undefined;
   return (
-    <div className="flex min-h-dvh flex-col bg-surface-soft print:bg-canvas">
+    <div className="flex min-h-dvh flex-col bg-surface-soft print:bg-canvas" style={brand}>
       <header className="container-content flex h-16 items-center justify-between gap-md print:hidden">
         <span className="flex min-w-0 items-center gap-sm">
           {business.logoUrl ? <img src={business.logoUrl} alt="" className="size-9 rounded-md object-contain" /> : null}

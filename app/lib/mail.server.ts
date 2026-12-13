@@ -269,6 +269,24 @@ export async function sendInvoiceEmail(invoiceId: string, link: string) {
   return true;
 }
 
+/** A reminder for an open invoice: due soon, or overdue. */
+export async function sendInvoiceReminderEmail(invoiceId: string, overdue: boolean) {
+  const invoice = await db.invoice.findUnique({ where: { id: invoiceId } });
+  if (!invoice?.customerEmail || invoice.status !== "OPEN") return;
+  const locale = invoice.locale as Locale;
+  const m = getDictionary(locale).mail.reminder;
+  const business = (await getGeneralSettings()).businessName || getDictionary(locale).brand.name;
+  const subject = interpolate(overdue ? m.overdueSubject : m.dueSubject, { number: invoice.number, business });
+  const rows: [string, string][] = [
+    [m.number, invoice.number],
+    [m.total, formatPrice(invoice.totalMinor, locale)],
+    ...(invoice.dueDate ? [[m.due, formatDate(invoice.dueDate, locale)] as [string, string]] : []),
+  ];
+  const link = `${siteUrl()}${localizePath(`/invoice/${invoice.publicId}`, locale)}`;
+  const body = p(interpolate(overdue ? m.overdueBody : m.dueBody, { name: invoice.customerName.split(" ")[0] })) + rowsTable(rows) + button(link, m.cta);
+  await send(invoice.customerEmail, subject, await layout(locale, subject, body));
+}
+
 // ---------- daily summary ----------
 
 /** Yesterday at a glance for the owner: money in, per wallet, what still needs a look. */

@@ -66,6 +66,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
       refundedMinor: payment.refundedMinor,
       refundable: payment.status === "PAID" && !payment.awaitingSms ? refundableMinor(payment) : 0,
       customer: payment.customer,
+      answers: Array.isArray(payment.answers) ? (payment.answers as { label: string; value: string }[]) : [],
       refunds: payment.refunds.map((r) => ({ id: r.id, amountMinor: r.amountMinor, note: r.note, by: r.user?.name ?? null, at: r.createdAt.toISOString() })),
       awaitingSms: payment.status === "PAID" && payment.awaitingSms,
       method: payment.method,
@@ -254,6 +255,16 @@ export default function PaymentDetail({ loaderData, actionData }: Route.Componen
               </div>
             ) : null}
           </dl>
+          {x.answers.length ? (
+            <dl className="mt-md grid gap-sm border-t border-hairline-soft pt-md sm:grid-cols-2">
+              {x.answers.map((a, i) => (
+                <div key={i}>
+                  <dt className="text-caption text-muted">{a.label}</dt>
+                  <dd className="whitespace-pre-line text-body-sm text-ink">{a.value}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : null}
           {x.metadata ? (
             <div className="mt-md">
               <p className="text-caption text-muted">{p.metadata}</p>

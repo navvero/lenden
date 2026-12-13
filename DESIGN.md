@@ -98,6 +98,9 @@ layout:
 - **Online dot:** 8px `success` dot for an online device, `muted-soft` when offline.
 - **Toast:** `surface-dark` card at the bottom centre.
 
+## Owner brand colour
+- The owner may set a brand colour in Settings for the public payer pages only (checkout, links, invoices). `CheckoutShell` swaps `primary`, `primary-active` (78% shade) and `primary-soft` (12% tint) for it; the admin always uses the tokens above. White text on it must reach 4.5:1 contrast, or it isn't saved.
+
 ## Layout
 - Admin: 240px dark sidebar + content with `md` (mobile) / `xl` (desktop) padding.
 - Every section and card on a page shares one width; no narrower wrappers.

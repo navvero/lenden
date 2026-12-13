@@ -7,6 +7,7 @@ Self-hosted payment automation for one owner. Payers send money to your own bKas
 - **Verification** (per wallet, optional): a balance check that holds fake SMS, smart verification that pays before a late SMS within limits, and exact amounts (e.g. ৳500.37) so payers needn't type a TrxID.
 - **Bank transfer & Bangla QR**: payers pay to your bank account or QR code, fill in your own fields and upload proof; you approve or reject it.
 - **Fees, refunds & customers**: optional fixed/percentage fees per wallet or method, full or partial refunds, and a customer list built from payments with CSV import/export.
+- **Alerts & reminders**: owner alerts in Telegram, Discord or Slack, questions on payment links, your brand colour on payer pages, and automatic invoice reminders.
 - **Wallets & phones**: your wallet numbers with checkout instructions and limits; Android phones paired by QR code (app in the companion `lenden-app` repository).
 - **SMS inbox**: every wallet SMS, read into amount, TrxID and payer; match by hand when a payer typed the wrong TrxID.
 - **Payments**: request a payment by hand, see every payment's history, cancel, or mark paid without SMS.

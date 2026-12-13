@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { Prisma, type Payment, type Wallet, type WalletSms } from "~/generated/prisma/client";
 import { customerFor } from "./customers.server";
 import { db } from "./db.server";
+import { alertOwner } from "./notify.server";
 import { dhakaDayStart } from "./format";
 import { queueEmail, sendPaymentPaidEmails, sendRefundEmail, sendSmartPaymentEmail } from "./mail.server";
 import { paymentExpiryMinutes } from "./settings.server";
@@ -47,6 +48,8 @@ export async function createPayment(input: {
   createdById?: string | null;
   appId?: string | null;
   linkId?: string | null;
+  /** Answers to a payment link's questions. */
+  answers?: { label: string; value: string }[] | null;
   invoiceId?: string | null;
   locale?: "bn" | "en";
   externalId?: string | null;
@@ -69,6 +72,7 @@ export async function createPayment(input: {
       createdById: input.createdById ?? null,
       appId: input.appId ?? null,
       linkId: input.linkId ?? null,
+      answers: input.answers ?? undefined,
       invoiceId: input.invoiceId ?? null,
       locale: input.locale ?? "bn",
       externalId: input.externalId ?? null,
@@ -173,6 +177,7 @@ export async function afterPaid(paymentId: string) {
     for (const other of others) await cancelPayment(other.id, null);
   }
   queueEmail(() => sendPaymentPaidEmails(paymentId));
+  alertOwner("paid", paymentId);
   notifyApp(paymentId, "payment.paid");
 }
 
@@ -328,7 +333,10 @@ async function confirmSmartPayment(payment: Payment, sms: WalletSms) {
   }
   const short = (sms.amountMinor ?? 0) < payment.amountMinor;
   await db.paymentEvent.create({ data: { paymentId: payment.id, type: "SMS_CONFIRMED", trxId: sms.trxId, note: short ? "amount_low" : null } });
-  if (short) queueEmail(() => sendSmartPaymentEmail(payment.id, "short"));
+  if (short) {
+    queueEmail(() => sendSmartPaymentEmail(payment.id, "short"));
+    alertOwner("smart", payment.id);
+  }
 }
 
 /** Staff confirm a smart-paid payment's money arrived although its SMS didn't (e.g. checked in the wallet app). */
@@ -363,6 +371,7 @@ export async function alertLateSmartPayments() {
   for (const { id } of late) {
     await db.payment.update({ where: { id }, data: { smsLateAlertedAt: new Date() } });
     queueEmail(() => sendSmartPaymentEmail(id, "late"));
+    alertOwner("smart", id);
   }
   return late.length;
 }

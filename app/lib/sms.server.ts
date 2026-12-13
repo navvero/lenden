@@ -1,6 +1,7 @@
 import { Prisma } from "~/generated/prisma/client";
 import type { WalletProvider } from "~/generated/prisma/enums";
 import { db } from "./db.server";
+import { alertOwner } from "./notify.server";
 import { queueEmail, sendSmsHeldEmail } from "./mail.server";
 import { matchIncomingSms } from "./payments.server";
 import { getSenderMap } from "./settings.server";
@@ -108,6 +109,7 @@ async function afterParsed(smsId: string, byStaff: boolean) {
   const outcome = await checkBalance(smsId, byStaff);
   if (outcome.result === "held") {
     queueEmail(() => sendSmsHeldEmail(smsId));
+    alertOwner("held", smsId);
     return;
   }
   await matchIncomingSms(smsId);

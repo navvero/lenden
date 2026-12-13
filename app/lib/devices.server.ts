@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { db } from "./db.server";
+import { alertOwner } from "./notify.server";
 import { queueEmail, sendDeviceOfflineEmail } from "./mail.server";
 
 /**
@@ -71,6 +72,9 @@ export async function alertOfflineDevices() {
   });
   if (!quiet.length) return 0;
   await db.device.updateMany({ where: { id: { in: quiet.map((d) => d.id) } }, data: { offlineAlertedAt: new Date() } });
-  for (const { id } of quiet) queueEmail(() => sendDeviceOfflineEmail(id));
+  for (const { id } of quiet) {
+    queueEmail(() => sendDeviceOfflineEmail(id));
+    alertOwner("offline", id);
+  }
   return quiet.length;
 }

@@ -321,6 +321,8 @@ model Payment {
   submittedAt     DateTime?
   /// Why staff rejected the last proof (shown to the payer).
   reviewNote      String?
+  /// Answers to a payment link's extra questions: [{ label, value }].
+  answers         Json?
   /// Fee of the wallet or method the payer chose; they pay amountMinor + feeMinor.
   feeMinor        Int           @default(0)
   /// Money given back so far (see Refund).
@@ -519,6 +521,8 @@ model PaymentLink {
   expiresAt      DateTime?
   /// Where the payer goes after paying.
   successUrl     String?
+  /// Extra questions for the payer: [{ id, type: text|textarea|select, labelBn, labelEn, required, options }].
+  fields         Json      @default("[]")
   isActive       Boolean   @default(true)
   createdById    String?
   createdAt      DateTime  @default(now())
@@ -559,6 +563,9 @@ model Invoice {
   /// Rich text under the items (terms, bank details, thanks).
   note            String        @default("")
   paidAt          DateTime?
+  /// Automatic reminder emails sent so far, and when the last one went.
+  remindersSent   Int           @default(0)
+  lastRemindedAt  DateTime?
   createdById     String?
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt

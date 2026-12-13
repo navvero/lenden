@@ -6,10 +6,10 @@ import { useT } from "~/lib/use-app";
 type Row = MethodField & { key: number };
 
 /**
- * Editor for a bank/QR method's payer fields: repeated fieldId / fieldType / fieldLabelBn /
+ * Editor for payer fields (bank/QR methods, payment links): repeated fieldId / fieldType / fieldLabelBn /
  * fieldLabelEn / fieldRequired / fieldOptions inputs, read back by `readFieldRows()`.
  */
-export function MethodFields({ initial }: { initial: MethodField[] }) {
+export function MethodFields({ initial, types = ["text", "textarea", "select", "file"] }: { initial: MethodField[]; types?: readonly MethodField["type"][] }) {
   const t = useT();
   const m = t.admin.methods;
   const [rows, setRows] = useState<Row[]>(() => initial.map((f, key) => ({ ...f, key })));
@@ -23,7 +23,7 @@ export function MethodFields({ initial }: { initial: MethodField[] }) {
         <div key={r.key} className="grid gap-xs rounded-lg border border-hairline-soft p-sm sm:grid-cols-[8rem_minmax(0,1fr)_minmax(0,1fr)_7rem_2.5rem] sm:items-start">
           <input type="hidden" name="fieldId" value={r.id} />
           <select name="fieldType" value={r.type} onChange={(e) => set(r.key, { type: e.currentTarget.value as Row["type"] })} aria-label={`${m.fieldType} ${i + 1}`} className={input}>
-            {(["text", "textarea", "select", "file"] as const).map((type) => (
+            {types.map((type) => (
               <option key={type} value={type}>
                 {m.fieldTypes[type]}
               </option>

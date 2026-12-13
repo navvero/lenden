@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { WalletProvider } from "~/generated/prisma/enums";
+import { brandShades, HEX } from "./color";
 import { readSetting } from "./setting-store.server";
 import { PROVIDER_SENDERS } from "./sms-parser";
 import { bdPhone } from "./validation";
@@ -19,6 +20,16 @@ export const generalSettingsSchema = z.object({
   paymentExpiryMinutes: z.union([z.literal(""), z.string().trim().regex(/^\d{1,4}$/)]).default("30"),
   /** Email the owner a summary of yesterday each morning; anything but "off" (also "") means on. */
   dailySummary: z.union([z.literal(""), z.literal("on"), z.literal("off")]).default("on"),
+  /** Button and accent colour on the public payer pages (#RRGGBB); empty keeps Lenden's green. */
+  brandColor: z.union([z.literal(""), z.string().trim().regex(HEX)]).default(""),
+  /** Email open invoices' customers before and after the due date; anything but "off" means on. */
+  invoiceReminders: z.union([z.literal(""), z.literal("on"), z.literal("off")]).default("on"),
+  /** Days before the due date for the first reminder (0 = on the due date). */
+  reminderDaysBefore: z.union([z.literal(""), z.string().trim().regex(/^\d{1,2}$/)]).default("2"),
+  /** Days between reminders once the invoice is overdue. */
+  reminderEveryDays: z.union([z.literal(""), z.string().trim().regex(/^\d{1,2}$/)]).default("3"),
+  /** Reminders per invoice at most. */
+  reminderMax: z.union([z.literal(""), z.string().trim().regex(/^\d{1,2}$/)]).default("3"),
   /** Put in front of new invoice numbers, e.g. "INV-" → INV-0001. */
   invoicePrefix: z.union([z.literal(""), z.string().trim().regex(/^[A-Za-z0-9-/]{1,12}$/)]).default("INV-"),
 });
@@ -45,7 +56,13 @@ export async function paymentExpiryMinutes() {
 
 /** The business as payers see it on public pages. */
 export function checkoutBusiness(general: GeneralSettings) {
-  return { name: general.businessName, logoUrl: general.logoUrl || null, phone: general.phone, email: general.email };
+  return {
+    name: general.businessName,
+    logoUrl: general.logoUrl || null,
+    phone: general.phone,
+    email: general.email,
+    brand: general.brandColor ? brandShades(general.brandColor) : null,
+  };
 }
 
 /**

@@ -3,10 +3,12 @@ import { useState } from "react";
 import { data, Form } from "react-router";
 import { z } from "zod";
 import type { Route } from "./+types/link-edit";
+import { MethodFields } from "~/components/methods/MethodFields";
 import { Check, DangerZone, Field, FormError, FormFooter, FormSection, PageHeader, Panel, Select, smallBtn, TextArea } from "~/components/admin/ui";
 import { CopyButton } from "~/components/ui/CopyButton";
 import { redirectToast, requireStaff, takaToMinor } from "~/lib/admin.server";
 import { db } from "~/lib/db.server";
+import { methodFields, readFieldRows } from "~/lib/methods.server";
 import { getDictionary, localizePath } from "~/lib/i18n";
 import { linkUrl, newSlug, SLUG } from "~/lib/links.server";
 import { pageMeta } from "~/lib/meta";
@@ -20,7 +22,7 @@ const toLocalInput = (d: Date) => new Date(d.getTime() + 6 * 3600_000).toISOStri
 export async function loader({ request, params }: Route.LoaderArgs) {
   const locale = requireLocale(params);
   await requireStaff(request);
-  if (params.id === "new") return { locale, link: null, url: null, payments: 0 };
+  if (params.id === "new") return { locale, link: null, url: null, payments: 0, fields: [] };
   const link = await db.paymentLink.findUnique({ where: { id: params.id } });
   if (!link) throw data("Not Found", { status: 404 });
   return {
@@ -28,6 +30,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     link: { ...link, expiresAt: link.expiresAt ? toLocalInput(link.expiresAt) : "" },
     url: linkUrl(link.slug, request),
     payments: await db.payment.count({ where: { linkId: link.id } }),
+    fields: methodFields(link),
   };
 }
 
@@ -75,6 +78,9 @@ export async function action({ request, params }: Route.ActionArgs) {
     return data({ error: field.endsWith("Minor") ? l.badAmount : field === "successUrl" ? t.errors.url : t.errors.invalid }, { status: 400 });
   }
   const v = parsed.data;
+  // Links ask questions only; files belong to bank/QR proof.
+  const fields = readFieldRows(form);
+  if (!fields || fields.some((f) => f.type === "file")) return data({ error: t.admin.methods.badFields }, { status: 400 });
   if (v.mode === "fixed" && v.amountMinor == null) return data({ error: l.needAmount }, { status: 400 });
   if (v.mode === "open" && v.minAmountMinor && v.maxAmountMinor && v.minAmountMinor > v.maxAmountMinor) return data({ error: t.admin.wallets.minOverMax }, { status: 400 });
   const slug = v.slug || (id ? "" : newSlug());
@@ -97,6 +103,7 @@ export async function action({ request, params }: Route.ActionArgs) {
     isActive: Boolean(v.isActive),
     expiresAt,
     successUrl: v.successUrl,
+    fields,
   };
   if (id) await db.paymentLink.update({ where: { id }, data: values });
   else await db.paymentLink.create({ data: { ...values, slug, createdById: user.id } });
@@ -154,6 +161,9 @@ export default function LinkEdit({ loaderData, actionData }: Route.ComponentProp
             <Check label={t.auth.name} name="askName" defaultChecked={x?.askName ?? true} />
             <Check label={t.auth.phone} name="askPhone" defaultChecked={x?.askPhone ?? true} />
             <Check label={t.auth.email} name="askEmail" defaultChecked={x?.askEmail ?? false} />
+          </FormSection>
+          <FormSection title={l.questions} description={l.questionsHint}>
+            <MethodFields initial={loaderData.fields} types={["text", "textarea", "select"]} />
           </FormSection>
           <FormSection title={l.rules} description={l.rulesHint}>
             <Field label={l.expiresAt} name="expiresAt" type="datetime-local" defaultValue={x?.expiresAt} />

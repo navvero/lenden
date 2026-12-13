@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { PayMethod, Payment, Prisma } from "~/generated/prisma/client";
 import { db } from "./db.server";
+import { alertOwner } from "./notify.server";
 import { pick, type Locale } from "./i18n";
 import { queueEmail, sendProofRejectedEmail, sendProofSubmittedEmail } from "./mail.server";
 import { SIGNATURES } from "./media.server";
@@ -133,6 +134,7 @@ export async function submitProof(open: Payment, method: PayMethod, form: FormDa
   if (!updated.count) return { ok: false, problem: "closed" };
   await db.paymentEvent.create({ data: { paymentId: payment.id, type: "PROOF_SUBMITTED" } });
   queueEmail(() => sendProofSubmittedEmail(payment.id));
+  alertOwner("review", payment.id);
   return { ok: true };
 }
 

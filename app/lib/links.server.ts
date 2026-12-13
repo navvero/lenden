@@ -30,7 +30,7 @@ export function linkUrl(slug: string, request?: Request) {
 /** A payer filled in the link's form: make the payment they'll pay at /pay. */
 export function startLinkPayment(
   link: PaymentLink,
-  input: { amountMinor: number; name: string | null; phone: string | null; email: string | null; locale: Locale },
+  input: { amountMinor: number; name: string | null; phone: string | null; email: string | null; answers: { label: string; value: string }[]; locale: Locale },
   request: Request,
 ) {
   return createPayment({
@@ -40,6 +40,7 @@ export function startLinkPayment(
     customerPhone: input.phone,
     customerEmail: input.email,
     linkId: link.id,
+    answers: input.answers.length ? input.answers : null,
     locale: input.locale,
     successUrl: link.successUrl,
     cancelUrl: `${publicOrigin(request)}${localizePath(`/l/${link.slug}`, input.locale)}`,

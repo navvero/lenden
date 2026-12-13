@@ -5,14 +5,14 @@ import { AllSelection, NodeSelection, Selection, TextSelection } from "@tiptap/p
 import { cellAround, CellSelection } from "@tiptap/pm/tables";
 import { findParentNodeClosestToPos, type Editor, type NodeWithPos } from "@tiptap/react";
 /** Images added in the editor are uploaded to S3 through the media library (`/admin/media/upload`). */
-export const UPLOAD_ENDPOINT = "/admin/media/upload";
+const UPLOAD_ENDPOINT = "/admin/media/upload";
 
 /** 0 = no client-side size cap; server enforces upload limits. */
 /** 0: no limit here; the upload settings on the server decide. */
-export const MAX_IMAGE_UPLOAD_SIZE_MB = 0;
+const MAX_IMAGE_UPLOAD_SIZE_MB = 0;
 export const MAX_IMAGE_UPLOAD_SIZE_BYTES = 0;
 
-export const MAC_SYMBOLS: Record<string, string> = {
+const MAC_SYMBOLS: Record<string, string> = {
   mod: "⌘",
   command: "⌘",
   meta: "⌘",
@@ -36,7 +36,7 @@ export function cn(...classes: (string | boolean | undefined | null)[]): string 
  * Determines if the current platform is macOS
  * @returns boolean indicating if the current platform is Mac
  */
-export function isMac(): boolean {
+function isMac(): boolean {
   return typeof navigator !== "undefined" && navigator.platform.toLowerCase().includes("mac");
 }
 
@@ -47,7 +47,7 @@ export function isMac(): boolean {
  * @param capitalize - Whether to capitalize the key (default: true)
  * @returns Formatted shortcut key symbol
  */
-export const formatShortcutKey = (key: string, isMac: boolean, capitalize: boolean = true) => {
+const formatShortcutKey = (key: string, isMac: boolean, capitalize: boolean = true) => {
   if (isMac) {
     const lowerKey = key.toLowerCase();
     return MAC_SYMBOLS[lowerKey] || (capitalize ? key.toUpperCase() : key);
@@ -169,7 +169,7 @@ export function isExtensionAvailable(editor: Editor | null, extensionNames: stri
  * @param position The position in the document to find the node
  * @returns The node at the specified position, or null if not found
  */
-export function findNodeAtPosition(editor: Editor, position: number) {
+function findNodeAtPosition(editor: Editor, position: number) {
   try {
     const node = editor.state.doc.nodeAt(position);
     if (!node) {
@@ -411,7 +411,7 @@ const ATTR_WHITESPACE =
   // eslint-disable-next-line no-control-regex
   /[\u0000-\u0020\u00A0\u1680\u180E\u2000-\u2029\u205F\u3000]/g;
 
-export function isAllowedUri(uri: string | undefined, protocols?: ProtocolConfig) {
+function isAllowedUri(uri: string | undefined, protocols?: ProtocolConfig) {
   const allowedProtocols: string[] = ["http", "https", "ftp", "ftps", "mailto", "tel", "callto", "sms", "cid", "xmpp"];
 
   if (protocols) {

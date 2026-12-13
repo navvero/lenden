@@ -4,6 +4,7 @@ import { db } from "~/lib/db.server";
 import { paidWhere, readFilters, sourceOf, toCsv } from "~/lib/reports.server";
 import { requireLocale } from "~/lib/route.server";
 import { nationalPart } from "~/lib/phone";
+import { providerSlug } from "~/lib/wallets";
 
 const taka = (minor: number | null) => (minor == null ? "" : (minor / 100).toFixed(2));
 /** "+8801712345678" → "01712-345678": the local form, kept as text by spreadsheets. */
@@ -45,7 +46,7 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
         p.externalId,
         p.link?.title,
         p.invoice?.number,
-        p.wallet?.provider.toLowerCase(),
+        p.wallet ? providerSlug(p.wallet.provider) : null,
         p.wallet?.label,
         phone(p.wallet?.number),
         p.method?.label,

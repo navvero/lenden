@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { useThrottledCallback } from "~/components/form/RichTextEditor/hooks/use-throttled-callback";
 
-export type RectState = Omit<DOMRect, "toJSON">;
+type RectState = Omit<DOMRect, "toJSON">;
 
-export interface ElementRectOptions {
+interface ElementRectOptions {
   /**
    * The element to track. Can be an Element, ref, or selector string.
    * Defaults to document.body if not provided.
@@ -48,7 +48,7 @@ const isClientSide = (): boolean => !isSSR;
  * @param options Configuration options for element rect tracking
  * @returns The current bounding rectangle of the element
  */
-export function useElementRect({
+function useElementRect({
   element,
   enabled = true,
   throttleMs = 100,

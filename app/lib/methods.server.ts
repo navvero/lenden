@@ -15,7 +15,7 @@ import { putObject, StorageError } from "./storage.server";
  * with the reason shown to the payer).
  */
 
-export const FIELD_TYPES = ["text", "textarea", "select", "file"] as const;
+const FIELD_TYPES = ["text", "textarea", "select", "file"] as const;
 
 const fieldSchema = z.object({
   id: z.string().min(1).max(40),
@@ -72,7 +72,7 @@ export async function methodsFor(amountMinor: number) {
 }
 
 /** Proof files: images or PDF, checked by their first bytes rather than the declared type. */
-export const PROOF_MAX_BYTES = 5 * 1024 * 1024;
+const PROOF_MAX_BYTES = 5 * 1024 * 1024;
 const PROOF_TYPES = [...SIGNATURES, { type: "application/pdf", ext: "pdf", test: (b: Buffer) => b.subarray(0, 5).toString() === "%PDF-" }];
 export const PROOF_ACCEPT = PROOF_TYPES.map((t) => t.type).join(",");
 

@@ -53,7 +53,7 @@ export async function paidTotals(ids?: string[]) {
 }
 
 /** Split CSV text into rows, with quoted cells ("a, b" and "" for a quote). */
-export function parseCsv(text: string): string[][] {
+function parseCsv(text: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = "";
@@ -86,7 +86,7 @@ export function parseCsv(text: string): string[][] {
   return rows.filter((r) => r.some((c) => c.trim()));
 }
 
-export const IMPORT_MAX_ROWS = 5000;
+const IMPORT_MAX_ROWS = 5000;
 
 /**
  * Import customers from CSV with a header row naming the columns name, phone, email and note (any

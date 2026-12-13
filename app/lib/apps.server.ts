@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import type { App, Payment, Wallet } from "~/generated/prisma/client";
 import { db } from "./db.server";
 import { checkoutUrl } from "./site.server";
+import { providerSlug } from "./wallets";
 
 /**
  * Apps are the owner's websites that create payments through the REST API. Each has one API key
@@ -85,7 +86,7 @@ export function serializePayment(p: Payment & { wallet?: Pick<Wallet, "provider"
     paidAt: p.paidAt?.toISOString() ?? null,
     paidAmount: taka(p.paidAmountMinor),
     refundedAmount: taka(p.refundedMinor),
-    provider: p.status === "PAID" && p.wallet ? p.wallet.provider.toLowerCase() : null,
+    provider: p.status === "PAID" && p.wallet ? providerSlug(p.wallet.provider) : null,
     trxId: p.trxId,
     payerNumber: p.payerNumber,
     // false while a smart-verified payment still waits for its SMS (it may yet be cancelled).

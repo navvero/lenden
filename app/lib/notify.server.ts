@@ -27,7 +27,7 @@ export const notifySchema = z.object({
   slackUrl: z.union([z.literal(""), slackUrl]).default(""),
   events: z.array(z.enum(ALERT_EVENTS)).default([...ALERT_EVENTS]),
 });
-export type NotifySettings = z.infer<typeof notifySchema>;
+type NotifySettings = z.infer<typeof notifySchema>;
 
 export async function getNotifySettings(): Promise<NotifySettings> {
   const parsed = notifySchema.safeParse(await readSetting("notify"));

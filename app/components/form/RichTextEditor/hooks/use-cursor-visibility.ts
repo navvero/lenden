@@ -3,7 +3,7 @@ import { useWindowSize } from "~/components/form/RichTextEditor/hooks/use-window
 import { useBodyRect } from "~/components/form/RichTextEditor/hooks/use-element-rect";
 import { useEffect } from "react";
 
-export interface CursorVisibilityOptions {
+interface CursorVisibilityOptions {
   /**
    * The Tiptap editor instance
    */

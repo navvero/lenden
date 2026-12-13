@@ -38,8 +38,9 @@ COPY --chown=node:node prisma ./prisma
 RUN DATABASE_URL="postgresql://build:build@localhost:5432/build" yarn workspaces focus --production \
   && yarn cache clean --all
 
-# The seed imports the generated client and app/lib/validation.ts.
-COPY --from=build --chown=node:node /app/app ./app
+# The seed needs the generated Prisma client and app/lib/validation.ts, nothing else from app/.
+COPY --from=build --chown=node:node /app/app/generated ./app/generated
+COPY --from=build --chown=node:node /app/app/lib/validation.ts ./app/lib/validation.ts
 COPY --from=build --chown=node:node /app/build ./build
 COPY --chown=node:node server.js entrypoint.sh ./
 

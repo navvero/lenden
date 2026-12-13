@@ -26,6 +26,14 @@ export function walletName(wallet: { provider: WalletProvider; label: string }) 
   return wallet.label.toLowerCase().includes(name.toLowerCase()) ? wallet.label : `${name} · ${wallet.label}`;
 }
 
+/** The fee a wallet or bank/QR method adds for this amount: fixed poisha plus basis points, rounded up. */
+export function feeFor(source: { feeFixedMinor: number; feeBasisPoints: number }, amountMinor: number) {
+  return source.feeFixedMinor + Math.ceil((amountMinor * source.feeBasisPoints) / 10000);
+}
+
+/** What the payer owes: the amount plus the fee of the wallet or method they chose. */
+export const dueMinor = (p: { amountMinor: number; feeMinor: number }) => p.amountMinor + p.feeMinor;
+
 /** A device counts as online when it checked in within this window (the app sends a heartbeat every 5 minutes). */
 const DEVICE_ONLINE_MS = 15 * 60 * 1000;
 

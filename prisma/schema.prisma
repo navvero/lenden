@@ -40,6 +40,7 @@ model User {
   paymentEvents  PaymentEvent[]
   links          PaymentLink[]
   invoices       Invoice[]
+  refunds        Refund[]
 
   @@index([role])
 }
@@ -137,6 +138,9 @@ model Wallet {
   maxAmountMinor  Int?
   /// Money this wallet may receive per Bangladesh day; the wallet is hidden once reached.
   dailyLimitMinor Int?
+  /// Fee added to the payer's total when they pick this: fixed poisha plus basis points (185 = 1.85%) of the amount.
+  feeFixedMinor   Int            @default(0)
+  feeBasisPoints  Int            @default(0)
   /// The phone that receives this wallet's SMS.
   deviceId        String?
   /// Balance check: every money-received SMS must show balanceMinor + its amount, or it is held for review.
@@ -264,6 +268,9 @@ model PayMethod {
   fields         Json       @default("[]")
   minAmountMinor Int?
   maxAmountMinor Int?
+  /// Fee added to the payer's total: fixed poisha plus basis points (185 = 1.85%) of the amount.
+  feeFixedMinor  Int        @default(0)
+  feeBasisPoints Int        @default(0)
   isActive       Boolean    @default(true)
   sortOrder      Int        @default(0)
   createdAt      DateTime   @default(now())
@@ -281,6 +288,8 @@ enum PaymentStatus {
   PAID
   EXPIRED
   CANCELLED
+  /// Paid, then all of it given back (a partial refund stays PAID with refundedMinor).
+  REFUNDED
 }
 
 /// A request for money: the payer opens /pay/<publicId>, sends money to a wallet and enters the TrxID.
@@ -312,6 +321,12 @@ model Payment {
   submittedAt     DateTime?
   /// Why staff rejected the last proof (shown to the payer).
   reviewNote      String?
+  /// Fee of the wallet or method the payer chose; they pay amountMinor + feeMinor.
+  feeMinor        Int           @default(0)
+  /// Money given back so far (see Refund).
+  refundedMinor   Int           @default(0)
+  /// The customer this payment belongs to (found by phone, then email).
+  customerId      String?
   /// Wallet the payer chose (and, once paid, the wallet that received the money).
   walletId        String?
   /// The SMS that proved the payment (unique: one SMS pays one payment).
@@ -339,6 +354,8 @@ model Payment {
 
   wallet     Wallet?           @relation(fields: [walletId], references: [id], onDelete: SetNull)
   method     PayMethod?        @relation(fields: [methodId], references: [id], onDelete: SetNull)
+  customer   Customer?         @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  refunds    Refund[]
   sms        WalletSms?        @relation(fields: [smsId], references: [id], onDelete: SetNull)
   createdBy  User?             @relation("PaymentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   app        App?              @relation(fields: [appId], references: [id], onDelete: SetNull)
@@ -355,6 +372,7 @@ model Payment {
   @@index([walletId, status, payableMinor])
   @@index([walletId, awaitingSms])
   @@index([methodId])
+  @@index([customerId])
   @@index([createdAt])
 }
 
@@ -368,8 +386,43 @@ enum PaymentEventType {
   PROOF_SUBMITTED
   /// Staff didn't accept the proof; the payment is open again.
   REJECTED
+  /// Money given back (all or part).
+  REFUNDED
   EXPIRED
   CANCELLED
+}
+
+/// Money given back for a paid payment, recorded by an admin (the transfer itself happens outside Lenden).
+model Refund {
+  id          String   @id @default(cuid())
+  paymentId   String
+  amountMinor Int
+  /// How and why it was refunded (e.g. "Sent back by bKash, TrxID …").
+  note        String
+  userId      String?
+  createdAt   DateTime @default(now())
+
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  user    User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([paymentId])
+  @@index([createdAt])
+}
+
+/// Someone who paid (or was asked to pay). Built from payments by phone, then email; staff can edit and import.
+model Customer {
+  id        String   @id @default(cuid())
+  name      String   @default("")
+  /// +8801XXXXXXXXX
+  phone     String?  @unique
+  email     String?  @unique
+  note      String   @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  payments Payment[]
+
+  @@index([createdAt])
 }
 
 /// Audit trail of a payment. `userId` is null for the payer and for automatic steps.

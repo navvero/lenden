@@ -3,12 +3,14 @@ import { db } from "./db.server";
 import { dhakaDateKey, dhakaDayStart } from "./format";
 import { isOnline } from "./wallets";
 
-/** What actually came in for a paid payment (paid without SMS counts the requested amount). */
-const received = (p: { paidAmountMinor: number | null; amountMinor: number }) => p.paidAmountMinor ?? p.amountMinor;
+type Money = { paidAmountMinor: number | null; amountMinor: number; feeMinor: number; refundedMinor: number };
+
+/** What a paid payment brought in and kept: what arrived (or what was due, when paid without SMS) less refunds. */
+export const received = (p: Money) => (p.paidAmountMinor ?? p.amountMinor + p.feeMinor) - p.refundedMinor;
 
 export type Totals = { count: number; amountMinor: number };
 
-function sum(rows: { paidAmountMinor: number | null; amountMinor: number }[]): Totals {
+function sum(rows: Money[]): Totals {
   return { count: rows.length, amountMinor: rows.reduce((s, p) => s + received(p), 0) };
 }
 
@@ -16,7 +18,7 @@ function sum(rows: { paidAmountMinor: number | null; amountMinor: number }[]): T
 function paidBetween(from: Date, to: Date, where: Prisma.PaymentWhereInput = {}) {
   return db.payment.findMany({
     where: { status: "PAID", paidAt: { gte: from, lt: to }, ...where },
-    select: { paidAt: true, paidAmountMinor: true, amountMinor: true, walletId: true },
+    select: { paidAt: true, paidAmountMinor: true, amountMinor: true, feeMinor: true, refundedMinor: true, walletId: true },
     orderBy: { paidAt: "asc" },
   });
 }
@@ -29,7 +31,7 @@ export function dayKeys(from: Date, to: Date) {
 }
 
 /** Money in per Bangladesh day, with empty days as zero. */
-export function byDay(rows: { paidAt: Date | null; paidAmountMinor: number | null; amountMinor: number }[], keys: string[]) {
+export function byDay(rows: (Money & { paidAt: Date | null })[], keys: string[]) {
   const map = new Map(keys.map((k) => [k, { count: 0, amountMinor: 0 }]));
   for (const p of rows) {
     const day = map.get(dhakaDateKey(p.paidAt!));

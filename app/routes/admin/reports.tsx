@@ -12,23 +12,24 @@ import { pageMeta } from "~/lib/meta";
 import { SOURCES, sourceOf, type Source } from "~/lib/reports";
 import { paidWhere, readFilters } from "~/lib/reports.server";
 import { requireLocale } from "~/lib/route.server";
-import { byDay, dayKeys } from "~/lib/stats.server";
+import { byDay, dayKeys, received } from "~/lib/stats.server";
 import { useLocale, useLocalePath, useT } from "~/lib/use-app";
 
 export async function loader({ request, params, url }: Route.LoaderArgs) {
   const locale = requireLocale(params);
   await requireStaff(request);
   const f = readFilters(url);
-  const [payments, wallets, smsIn, smsUnmatched] = await Promise.all([
+  const [payments, wallets, smsIn, smsUnmatched, refunds] = await Promise.all([
     db.payment.findMany({
       where: paidWhere(f),
-      select: { paidAt: true, amountMinor: true, paidAmountMinor: true, walletId: true, appId: true, linkId: true, invoiceId: true },
+      select: { paidAt: true, amountMinor: true, paidAmountMinor: true, feeMinor: true, refundedMinor: true, walletId: true, appId: true, linkId: true, invoiceId: true },
     }),
     db.wallet.findMany({ orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { id: true, provider: true, label: true, logoUrl: true } }),
     db.walletSms.aggregate({ where: { status: "PARSED", receivedAt: { gte: f.start, lt: f.end }, ...(f.wallet ? { walletId: f.wallet } : {}) }, _count: true, _sum: { amountMinor: true } }),
     db.walletSms.aggregate({ where: { status: "PARSED", payment: null, receivedAt: { gte: f.start, lt: f.end }, ...(f.wallet ? { walletId: f.wallet } : {}) }, _count: true, _sum: { amountMinor: true } }),
+    db.refund.aggregate({ where: { createdAt: { gte: f.start, lt: f.end }, ...(f.wallet ? { payment: { walletId: f.wallet } } : {}) }, _count: true, _sum: { amountMinor: true } }),
   ]);
-  const amount = (p: (typeof payments)[number]) => p.paidAmountMinor ?? p.amountMinor;
+  const amount = received;
   const total = payments.reduce((s, p) => s + amount(p), 0);
   const group = <K extends string>(key: (p: (typeof payments)[number]) => K | null) => {
     const map = new Map<K, { count: number; amountMinor: number }>();
@@ -49,6 +50,7 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
     filters: { from: f.from, to: f.to, wallet: f.wallet, source: f.source },
     wallets,
     summary: { count: payments.length, amountMinor: total, average: payments.length ? Math.round(total / payments.length) : 0 },
+    refunds: { count: refunds._count, amountMinor: refunds._sum.amountMinor ?? 0 },
     sms: { count: smsIn._count, amountMinor: smsIn._sum.amountMinor ?? 0, unmatchedCount: smsUnmatched._count, unmatchedMinor: smsUnmatched._sum.amountMinor ?? 0 },
     days: byDay(payments, dayKeys(f.start, f.end)),
     byWallet: wallets.filter((w) => byWallet.has(w.id)).map((w) => ({ ...w, ...byWallet.get(w.id)! })),
@@ -64,13 +66,14 @@ export default function Reports({ loaderData }: Route.ComponentProps) {
   const lp = useLocalePath();
   const r = t.admin.reports;
   const [params] = useSearchParams();
-  const { filters: f, summary, sms, days } = loaderData;
+  const { filters: f, summary, sms, days, refunds } = loaderData;
   const query = new URLSearchParams({ from: f.from, to: f.to, ...(f.wallet ? { wallet: f.wallet } : {}), ...(f.source ? { source: f.source } : {}) });
   const exportUrl = (type: string) => lp(`/admin/reports/export?${new URLSearchParams([...query, ["type", type]])}`);
   const payments = (n: number) => interpolate(n === 1 ? t.admin.dashboard.paymentOne : t.admin.dashboard.payments, { count: formatNumber(n, locale) });
   const tiles: [string, string, string?][] = [
     [r.received, formatPrice(summary.amountMinor, locale), payments(summary.count)],
     [r.average, formatPrice(summary.average, locale)],
+    ...(refunds.count ? [[r.refunded, formatPrice(refunds.amountMinor, locale), interpolate(r.refundCount, { count: formatNumber(refunds.count, locale) })] as [string, string, string]] : []),
     [r.smsIn, formatPrice(sms.amountMinor, locale), interpolate(r.smsCount, { count: formatNumber(sms.count, locale) })],
     [r.unmatched, formatPrice(sms.unmatchedMinor, locale), interpolate(r.smsCount, { count: formatNumber(sms.unmatchedCount, locale) })],
   ];

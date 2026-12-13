@@ -273,6 +273,7 @@ export const paymentTone: Record<PaymentStatus, string> = {
   PAID: "bg-primary-soft text-primary",
   EXPIRED: "bg-surface-card text-muted",
   CANCELLED: "bg-error-soft text-error",
+  REFUNDED: "bg-surface-card text-body",
 };
 
 export const webhookTone: Record<WebhookStatus, string> = {

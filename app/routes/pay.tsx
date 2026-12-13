@@ -20,7 +20,7 @@ import { clientIp, hit, isLimited } from "~/lib/rate-limit.server";
 import { requireLocale } from "~/lib/route.server";
 import { checkoutBusiness, getGeneralSettings } from "~/lib/settings.server";
 import { useLocale, useT } from "~/lib/use-app";
-import { PROVIDER_NAMES, walletName } from "~/lib/wallets";
+import { feeFor, PROVIDER_NAMES, walletName } from "~/lib/wallets";
 
 type BankKey = "bankName" | "accountName" | "accountNumber" | "branch" | "routingNumber" | "swift";
 
@@ -47,6 +47,7 @@ export async function loader({ params, url }: Route.LoaderArgs) {
       publicId: payment.publicId,
       status: payment.status,
       amountMinor: payment.amountMinor,
+      feeMinor: payment.feeMinor,
       paidAmountMinor: payment.paidAmountMinor,
       description: payment.description,
       expiresAt: payment.expiresAt.toISOString(),
@@ -66,14 +67,16 @@ export async function loader({ params, url }: Route.LoaderArgs) {
       label: w.label,
       number: w.number,
       logoUrl: w.logoUrl,
+      feeMinor: feeFor(w, payment.amountMinor),
       instructions: pick(w, "instructions", locale),
     })),
     chosen: chosenMethod ? null : (chosenWallet?.id ?? null),
     payableMinor: chosenMethod ? null : payableMinor,
-    methods: methods.map((m) => ({ id: m.id, kind: m.kind, label: m.label, logoUrl: m.logoUrl })),
+    methods: methods.map((m) => ({ id: m.id, kind: m.kind, label: m.label, logoUrl: m.logoUrl, feeMinor: feeFor(m, payment.amountMinor) })),
     method: chosenMethod
       ? {
           id: chosenMethod.id,
+          feeMinor: feeFor(chosenMethod, payment.amountMinor),
           kind: chosenMethod.kind,
           label: chosenMethod.label,
           qrUrl: chosenMethod.qrUrl,
@@ -209,7 +212,7 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
           <h1 className="mt-sm text-display-sm">{c.reviewTitle}</h1>
           <p className="mt-xxs text-body-sm text-muted">{c.reviewBody}</p>
           <dl className="mt-lg grid gap-sm text-left text-body-sm">
-            <Row label={c.amount} value={formatPrice(payment.amountMinor, locale)} />
+            <Row label={c.amount} value={formatPrice(payment.amountMinor + payment.feeMinor, locale)} />
             {payment.description ? <Row label={c.for} value={payment.description} /> : null}
             {payment.method ? <Row label={c.paidTo} value={payment.method.label} /> : null}
             {payment.submittedAt ? <Row label={c.sentAt} value={formatDateTime(payment.submittedAt, locale)} /> : null}
@@ -282,7 +285,10 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
                     <ProviderBadge provider={w.provider} logoUrl={w.logoUrl} />
                     <span className="min-w-0 flex-1">
                       <span className="block text-title-sm text-ink">{w.label}</span>
-                      <span className="block text-caption text-muted">{c.howTo[w.type]}</span>
+                      <span className="block text-caption text-muted">
+                        {c.howTo[w.type]}
+                        {w.feeMinor ? ` · ${interpolate(c.feeShort, { fee: formatPrice(w.feeMinor, locale) })}` : ""}
+                      </span>
                     </span>
                   </Link>
                 </li>
@@ -302,7 +308,10 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
                     <MethodBadge kind={m.kind} logoUrl={m.logoUrl} label={m.label} />
                     <span className="min-w-0 flex-1">
                       <span className="block text-title-sm text-ink">{m.label}</span>
-                      <span className="block text-caption text-muted">{c.methodKinds[m.kind]}</span>
+                      <span className="block text-caption text-muted">
+                        {c.methodKinds[m.kind]}
+                        {m.feeMinor ? ` · ${interpolate(c.feeShort, { fee: formatPrice(m.feeMinor, locale) })}` : ""}
+                      </span>
                     </span>
                   </Link>
                 </li>
@@ -331,12 +340,13 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
                     ))}
                   </dl>
                 ) : null}
+                {method.feeMinor ? <FeeLine amountMinor={payment.amountMinor} feeMinor={method.feeMinor} /> : null}
                 <div className="mt-xs flex items-center justify-between gap-sm rounded-lg bg-surface-soft p-sm">
                   <span>
                     <span className="block text-caption text-muted">{c.sendAmount}</span>
-                    <span className="block text-title-md text-ink">{formatPrice(payment.amountMinor, locale)}</span>
+                    <span className="block text-title-md text-ink">{formatPrice(payment.amountMinor + method.feeMinor, locale)}</span>
                   </span>
-                  <CopyButton value={String(payment.amountMinor / 100)} />
+                  <CopyButton value={String((payment.amountMinor + method.feeMinor) / 100)} />
                 </div>
                 {method.instructions ? <RichContent value={method.instructions} className="mt-sm text-body-sm" /> : null}
 
@@ -398,12 +408,13 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
                   </span>
                   <CopyButton value={`0${wallet.number.slice(4)}`} />
                 </div>
+                {wallet.feeMinor ? <FeeLine amountMinor={payment.amountMinor} feeMinor={wallet.feeMinor} /> : null}
                 <div className={clsx("mt-xs flex items-center justify-between gap-sm rounded-lg p-sm", exact ? "border border-primary bg-primary-soft" : "bg-surface-soft")}>
                   <span>
                     <span className="block text-caption text-muted">{exact ? c.sendExact : c.sendAmount}</span>
-                    <span className="block text-title-md text-ink">{formatPrice(payableMinor ?? payment.amountMinor, locale)}</span>
+                    <span className="block text-title-md text-ink">{formatPrice(payableMinor ?? payment.amountMinor + wallet.feeMinor, locale)}</span>
                   </span>
-                  <CopyButton value={payableMinor != null ? (payableMinor / 100).toFixed(2) : String(payment.amountMinor / 100)} />
+                  <CopyButton value={payableMinor != null ? (payableMinor / 100).toFixed(2) : String((payment.amountMinor + wallet.feeMinor) / 100)} />
                 </div>
                 {exact ? (
                   <p className="mt-xs flex items-start gap-xs text-caption text-body">
@@ -475,6 +486,13 @@ function BackLink({ href, label, auto }: { href: string; label: string; auto?: b
       {auto && left > 0 ? <p className="mt-xs text-caption text-muted">{interpolate(t.checkout.redirecting, { n: localizeDigits(String(left), locale) })}</p> : null}
     </div>
   );
+}
+
+/** "৳1,000 + ৳18.50 fee" above the total to send. */
+function FeeLine({ amountMinor, feeMinor }: { amountMinor: number; feeMinor: number }) {
+  const t = useT();
+  const locale = useLocale();
+  return <p className="mt-xs text-caption text-muted">{interpolate(t.checkout.feeLine, { amount: formatPrice(amountMinor, locale), fee: formatPrice(feeMinor, locale) })}</p>;
 }
 
 function Row({ label, value, code }: { label: string; value: string; code?: boolean }) {

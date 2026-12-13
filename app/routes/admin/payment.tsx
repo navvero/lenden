@@ -13,7 +13,7 @@ import { formatDateTime, formatPrice } from "~/lib/format";
 import { getDictionary, interpolate } from "~/lib/i18n";
 import { pageMeta } from "~/lib/meta";
 import { approveProof, rejectProof, submissionFields } from "~/lib/methods.server";
-import { cancelPayment, confirmSmartManually, expireStalePayments, markPaidWithoutSms, matchManually, reverseSmartPayment } from "~/lib/payments.server";
+import { cancelPayment, confirmSmartManually, expireStalePayments, markPaidWithoutSms, matchManually, refundableMinor, refundPayment, reverseSmartPayment } from "~/lib/payments.server";
 import { checkoutUrl } from "~/lib/site.server";
 import { redeliver } from "~/lib/webhooks.server";
 import { formatPhone } from "~/lib/phone";
@@ -30,6 +30,8 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     include: {
       wallet: true,
       method: { select: { id: true, kind: true, label: true, logoUrl: true } },
+      customer: { select: { id: true, name: true, phone: true, email: true } },
+      refunds: { orderBy: { createdAt: "asc" }, include: { user: { select: { name: true } } } },
       sms: true,
       createdBy: { select: { name: true } },
       app: { select: { id: true, name: true } },
@@ -44,7 +46,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   // Unused money-received SMS of the last week big enough to pay this, for settling by hand.
   const candidates = open
     ? await db.walletSms.findMany({
-        where: { status: "PARSED", needsReview: false, payment: null, amountMinor: { gte: payment.amountMinor }, receivedAt: { gte: new Date(payment.createdAt.getTime() - 7 * 86400000) } },
+        where: { status: "PARSED", needsReview: false, payment: null, amountMinor: { gte: payment.amountMinor + payment.feeMinor }, receivedAt: { gte: new Date(payment.createdAt.getTime() - 7 * 86400000) } },
         orderBy: { receivedAt: "desc" },
         take: 20,
         include: { wallet: { select: { label: true, logoUrl: true } } },
@@ -60,6 +62,11 @@ export async function loader({ request, params }: Route.LoaderArgs) {
       amountMinor: payment.amountMinor,
       paidAmountMinor: payment.paidAmountMinor,
       payableMinor: payment.payableMinor,
+      feeMinor: payment.feeMinor,
+      refundedMinor: payment.refundedMinor,
+      refundable: payment.status === "PAID" && !payment.awaitingSms ? refundableMinor(payment) : 0,
+      customer: payment.customer,
+      refunds: payment.refunds.map((r) => ({ id: r.id, amountMinor: r.amountMinor, note: r.note, by: r.user?.name ?? null, at: r.createdAt.toISOString() })),
       awaitingSms: payment.status === "PAID" && payment.awaitingSms,
       method: payment.method,
       submission: submissionFields(payment.submission),
@@ -119,6 +126,16 @@ export async function action({ request, params }: Route.ActionArgs) {
     if (!problem) return okToast(request, p.markedPaid, { error: null as string | null });
     return data({ error: problem === "closed" ? p.notOpen : t.checkout.errors[problem] }, { status: 400 });
   }
+  if (intent === "refund") {
+    if (user.role !== "ADMIN") return data({ error: t.admin.users.adminOnly }, { status: 403 });
+    const amount = takaToMinor(form.get("amount"));
+    const note = z.string().trim().min(3).max(300).safeParse(form.get("note"));
+    if (!amount) return data({ error: t.admin.wallets.badAmount }, { status: 400 });
+    if (!note.success) return data({ error: p.noteRequired }, { status: 400 });
+    const result = await refundPayment(id, user.id, amount, note.data);
+    if (result === "ok") return okToast(request, p.refunded, { error: null as string | null });
+    return data({ error: result === "too_much" ? p.refundTooMuch : p.notOpen }, { status: 400 });
+  }
   if (intent === "approve-proof") {
     const received = takaToMinor(form.get("received"));
     if (!received) return data({ error: t.admin.wallets.badAmount }, { status: 400 });
@@ -163,9 +180,11 @@ export default function PaymentDetail({ loaderData, actionData }: Route.Componen
     [t.auth.email, x.customerEmail],
     [p.created, `${formatDateTime(x.createdAt, locale)}${x.createdBy ? ` · ${x.createdBy}` : x.app ? ` · ${x.app.name}` : ""}`],
     [p.externalId, x.externalId],
-    [x.status === "PENDING" ? p.expires : p.expired, x.status === "PAID" || x.status === "REVIEW" ? null : formatDateTime(x.expiresAt, locale)],
+    [x.status === "PENDING" ? p.expires : p.expired, x.status === "PENDING" || x.status === "EXPIRED" || x.status === "CANCELLED" ? formatDateTime(x.expiresAt, locale) : null],
     [p.paidAt, x.paidAt ? formatDateTime(x.paidAt, locale) : null],
+    [p.fee, x.feeMinor ? formatPrice(x.feeMinor, locale) : null],
     [p.paidAmount, x.paidAmountMinor != null ? formatPrice(x.paidAmountMinor, locale) : null],
+    [p.refundedAmount, x.refundedMinor ? formatPrice(x.refundedMinor, locale) : null],
     [p.payable, x.payableMinor != null && x.status !== "PAID" ? formatPrice(x.payableMinor, locale) : null],
     ["TrxID", x.trxId],
     [p.submittedTrx, x.submittedTrxId],
@@ -215,6 +234,16 @@ export default function PaymentDetail({ loaderData, actionData }: Route.Componen
                   <dd className={k === "TrxID" || k === p.submittedTrx ? "text-code text-ink" : "text-body-sm text-ink"}>{v}</dd>
                 </div>
               ))}
+            {x.customer ? (
+              <div>
+                <dt className="text-caption text-muted">{p.customerRecord}</dt>
+                <dd>
+                  <Link to={lp(`/admin/customers/${x.customer.id}`)} className="text-body-sm text-primary underline underline-offset-4">
+                    {x.customer.name || (x.customer.phone ? formatPhone(x.customer.phone) : x.customer.email)}
+                  </Link>
+                </dd>
+              </div>
+            ) : null}
             {x.wallet ? (
               <div>
                 <dt className="text-caption text-muted">{p.wallet}</dt>
@@ -270,7 +299,7 @@ export default function PaymentDetail({ loaderData, actionData }: Route.Componen
               <div className="mt-md grid gap-md border-t border-hairline-soft pt-md sm:grid-cols-2">
                 <Form method="post" className="flex flex-col gap-sm">
                   <input type="hidden" name="intent" value="approve-proof" />
-                  <Field label={p.received} name="received" type="number" min={0.01} step="0.01" required defaultValue={String(x.amountMinor / 100)} hint={p.receivedHint} />
+                  <Field label={p.received} name="received" type="number" min={0.01} step="0.01" required defaultValue={String((x.amountMinor + x.feeMinor) / 100)} hint={p.receivedHint} />
                   <Field label={p.noteOptional} name="note" maxLength={300} />
                   <ConfirmButton className={`${smallPrimary} self-start`} confirm={{ tone: "primary", body: p.approveConfirm, confirmLabel: p.approve }}>
                     {p.approve}
@@ -363,6 +392,38 @@ export default function PaymentDetail({ loaderData, actionData }: Route.Componen
                 <ConfirmButton className={smallBtn} confirm={{ tone: "danger", body: p.cancelConfirm, confirmLabel: p.cancel }}>
                   {p.cancel}
                 </ConfirmButton>
+              </Form>
+            ) : null}
+          </Panel>
+        ) : null}
+
+        {x.refunds.length || (x.refundable > 0 && loaderData.isAdmin) ? (
+          <Panel title={p.refunds}>
+            {x.refunds.length ? (
+              <ul className="mb-md grid gap-xs text-body-sm">
+                {x.refunds.map((r) => (
+                  <li key={r.id} className="flex flex-wrap items-baseline justify-between gap-xs border-b border-hairline-soft pb-xs last:border-b-0">
+                    <span>
+                      <span className="font-semibold text-ink">{formatPrice(r.amountMinor, locale)}</span> <span className="text-muted">“{r.note}”</span>
+                    </span>
+                    <span className="text-caption text-muted">
+                      {formatDateTime(r.at, locale)}
+                      {r.by ? ` · ${r.by}` : ""}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {x.refundable > 0 && loaderData.isAdmin ? (
+              // Keyed by what's refunded so far: after each refund the form starts again with the new remainder.
+              <Form key={x.refundedMinor} method="post" className="grid gap-sm sm:grid-cols-[12rem_minmax(0,1fr)_auto] sm:items-end">
+                <input type="hidden" name="intent" value="refund" />
+                <Field label={p.refundAmount} name="amount" type="number" min={0.01} max={x.refundable / 100} step="0.01" required defaultValue={String(x.refundable / 100)} />
+                <Field label={p.refundNote} name="note" required minLength={3} maxLength={300} placeholder={p.refundNotePlaceholder} />
+                <ConfirmButton className={smallBtn} confirm={{ tone: "danger", body: p.refundConfirm, confirmLabel: p.refund }}>
+                  {p.refund}
+                </ConfirmButton>
+                <p className="text-caption text-muted sm:col-span-3">{interpolate(p.refundHint, { amount: formatPrice(x.refundable, locale) })}</p>
               </Form>
             ) : null}
           </Panel>

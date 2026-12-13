@@ -1,9 +1,11 @@
 import { randomBytes } from "node:crypto";
 import { Prisma, type Payment, type Wallet, type WalletSms } from "~/generated/prisma/client";
+import { customerFor } from "./customers.server";
 import { db } from "./db.server";
 import { dhakaDayStart } from "./format";
-import { queueEmail, sendPaymentPaidEmails, sendSmartPaymentEmail } from "./mail.server";
+import { queueEmail, sendPaymentPaidEmails, sendRefundEmail, sendSmartPaymentEmail } from "./mail.server";
 import { paymentExpiryMinutes } from "./settings.server";
+import { dueMinor, feeFor } from "./wallets";
 import { notifyApp } from "./webhooks.server";
 
 /**
@@ -53,8 +55,10 @@ export async function createPayment(input: {
   cancelUrl?: string | null;
 }) {
   const minutes = input.expiryMinutes ?? (await paymentExpiryMinutes());
+  const customerId = await customerFor({ name: input.customerName, phone: input.customerPhone, email: input.customerEmail });
   return db.payment.create({
     data: {
+      customerId,
       publicId: newPublicId(),
       amountMinor: input.amountMinor,
       description: input.description,
@@ -114,12 +118,12 @@ export async function walletsFor(amountMinor: number) {
 type MatchProblem = "used" | "amount_low" | "too_old" | "ignored" | "held";
 
 /** Why this SMS can't pay this payment, or null when it can. */
-function problemWith(payment: Pick<Payment, "amountMinor" | "createdAt">, sms: WalletSms & { payment: { id: string } | null }): MatchProblem | null {
+function problemWith(payment: Pick<Payment, "amountMinor" | "feeMinor" | "createdAt">, sms: WalletSms & { payment: { id: string } | null }): MatchProblem | null {
   if (sms.payment) return "used";
   if (sms.status !== "PARSED" || !sms.amountMinor) return "ignored";
   if (sms.needsReview) return "held";
   if (sms.receivedAt.getTime() < payment.createdAt.getTime() - SMS_GRACE_MS) return "too_old";
-  if (sms.amountMinor < payment.amountMinor) return "amount_low";
+  if (sms.amountMinor < dueMinor(payment)) return "amount_low";
   return null;
 }
 
@@ -178,8 +182,9 @@ type SubmitResult = { ok: true; state: "paid" | "waiting" } | { ok: false; probl
 const lockWallet = (tx: Prisma.TransactionClient, walletId: string) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${walletId}))`;
 
 /** The payer chose a wallet and entered a TrxID on the checkout page. */
-export async function submitTrxId(payment: Payment, wallet: Wallet, rawTrxId: string): Promise<SubmitResult> {
-  if (payment.status !== "PENDING" || payment.expiresAt < new Date()) return { ok: false, problem: "closed" };
+export async function submitTrxId(open: Payment, wallet: Wallet, rawTrxId: string): Promise<SubmitResult> {
+  if (open.status !== "PENDING" || open.expiresAt < new Date()) return { ok: false, problem: "closed" };
+  const payment = await withFee(open, wallet);
   const trxId = normalizeTrxId(rawTrxId);
   const sms = await db.walletSms.findUnique({ where: { provider_trxId: { provider: wallet.provider, trxId } }, include: { payment: { select: { id: true } } } });
   if (sms) {
@@ -196,6 +201,13 @@ export async function submitTrxId(payment: Payment, wallet: Wallet, rawTrxId: st
     if (smart === "used") return { ok: false, problem: "used" };
   }
   return waitForSms(payment, wallet, trxId);
+}
+
+/** The payment with the fee of the wallet or method the payer chose stored on it. */
+export async function withFee(payment: Payment, source: { feeFixedMinor: number; feeBasisPoints: number }) {
+  const feeMinor = feeFor(source, payment.amountMinor);
+  if (payment.feeMinor === feeMinor) return payment;
+  return db.payment.update({ where: { id: payment.id }, data: { feeMinor } });
 }
 
 /** No usable SMS yet: remember the TrxID and keep the payment open long enough for it to arrive. */
@@ -218,7 +230,7 @@ async function waitForSms(payment: Payment, wallet: Wallet, trxId: string): Prom
  * and no paid payment already used this TrxID. "skip" leaves the payment to wait normally.
  */
 async function smartPay(payment: Payment, wallet: Wallet, trxId: string): Promise<"paid" | "used" | "skip"> {
-  if (wallet.smartMaxMinor != null && payment.amountMinor > wallet.smartMaxMinor) return "skip";
+  if (wallet.smartMaxMinor != null && dueMinor(payment) > wallet.smartMaxMinor) return "skip";
   const outcome = await db.$transaction(async (tx) => {
     await lockWallet(tx, wallet.id);
     const reused = await tx.payment.count({ where: { trxId, status: "PAID", wallet: { provider: wallet.provider } } });
@@ -226,7 +238,7 @@ async function smartPay(payment: Payment, wallet: Wallet, trxId: string): Promis
     if ((await tx.payment.count({ where: { walletId: wallet.id, awaitingSms: true, status: "PAID" } })) >= wallet.smartMaxOpen) return "skip" as const;
     const updated = await tx.payment.updateMany({
       where: { id: payment.id, status: "PENDING" },
-      data: { status: "PAID", awaitingSms: true, walletId: wallet.id, trxId, paidAmountMinor: payment.payableMinor ?? payment.amountMinor, paidAt: new Date(), submittedTrxId: null },
+      data: { status: "PAID", awaitingSms: true, walletId: wallet.id, trxId, paidAmountMinor: payment.payableMinor ?? dueMinor(payment), paidAt: new Date(), submittedTrxId: null },
     });
     if (!updated.count) return "skip" as const;
     await tx.paymentEvent.create({ data: { paymentId: payment.id, type: "PAID", trxId, note: "smart" } });
@@ -237,20 +249,22 @@ async function smartPay(payment: Payment, wallet: Wallet, trxId: string): Promis
 }
 
 /**
- * The unique amount this payment should send to an exact-amount wallet: the price plus 1–99
+ * The unique amount this payment should send to an exact-amount wallet: the price and fee plus 1–99
  * poisha that no other open payment on that wallet is using. Kept while the payer stays on the
  * same wallet; null when every amount is taken (the payer then enters the TrxID as usual).
  */
-export async function reserveExactAmount(payment: Payment, wallet: Wallet) {
-  if (payment.status !== "PENDING") return null;
-  if (payment.walletId === wallet.id && payment.payableMinor != null) return payment.payableMinor;
+export async function reserveExactAmount(open: Payment, wallet: Wallet) {
+  if (open.status !== "PENDING") return null;
+  const feeMinor = feeFor(wallet, open.amountMinor);
+  if (open.walletId === wallet.id && open.payableMinor != null && open.feeMinor === feeMinor) return open.payableMinor;
+  const base = open.amountMinor + feeMinor;
   return db.$transaction(async (tx) => {
     await lockWallet(tx, wallet.id);
     const taken = await tx.payment.findMany({
       where: {
         walletId: wallet.id,
-        id: { not: payment.id },
-        payableMinor: { gte: payment.amountMinor + 1, lte: payment.amountMinor + EXACT_MAX_EXTRA },
+        id: { not: open.id },
+        payableMinor: { gte: base + 1, lte: base + EXACT_MAX_EXTRA },
         // Expired ones keep their amount for a while: their money may still be on its way.
         OR: [{ status: "PENDING" }, { status: "EXPIRED", expiresAt: { gt: new Date(Date.now() - WAIT_FOR_SMS_MS) } }],
       },
@@ -258,9 +272,9 @@ export async function reserveExactAmount(payment: Payment, wallet: Wallet) {
     });
     const used = new Set(taken.map((p) => p.payableMinor));
     for (let extra = 1; extra <= EXACT_MAX_EXTRA; extra++) {
-      const amount = payment.amountMinor + extra;
+      const amount = base + extra;
       if (used.has(amount)) continue;
-      await tx.payment.update({ where: { id: payment.id }, data: { walletId: wallet.id, payableMinor: amount } });
+      await tx.payment.update({ where: { id: open.id }, data: { walletId: wallet.id, payableMinor: amount, feeMinor } });
       return amount;
     }
     return null;
@@ -365,7 +379,7 @@ export async function matchManually(paymentId: string, smsId: string, userId: st
   if (sms.payment) return "used";
   if (sms.status !== "PARSED" || !sms.amountMinor) return "ignored";
   if (sms.needsReview) return "held";
-  if (sms.amountMinor < payment.amountMinor) return "amount_low";
+  if (sms.amountMinor < dueMinor(payment)) return "amount_low";
   return (await settle(payment.id, sms, userId, true)) ? null : "used";
 }
 
@@ -390,3 +404,32 @@ export async function cancelPayment(paymentId: string, userId: string | null) {
   return true;
 }
 
+
+/** What came in for a paid payment and can still be given back. */
+export const refundableMinor = (p: Pick<Payment, "paidAmountMinor" | "amountMinor" | "feeMinor" | "refundedMinor">) => (p.paidAmountMinor ?? dueMinor(p)) - p.refundedMinor;
+
+/**
+ * An admin gave money back (outside Lenden, e.g. by Send Money) and records it here. All of it
+ * makes the payment REFUNDED; part of it keeps it PAID with `refundedMinor`. The app hears
+ * `payment.refunded` and the payer gets an email.
+ */
+export async function refundPayment(paymentId: string, userId: string, amountMinor: number, note: string): Promise<"ok" | "closed" | "too_much"> {
+  const outcome = await db.$transaction(async (tx) => {
+    const payment = await tx.payment.findUnique({ where: { id: paymentId } });
+    if (!payment || payment.status !== "PAID" || payment.awaitingSms) return "closed" as const;
+    const left = refundableMinor(payment);
+    if (amountMinor <= 0 || amountMinor > left) return "too_much" as const;
+    const updated = await tx.payment.updateMany({
+      where: { id: paymentId, status: "PAID", refundedMinor: payment.refundedMinor },
+      data: { refundedMinor: { increment: amountMinor }, ...(amountMinor === left ? { status: "REFUNDED" as const } : {}) },
+    });
+    if (!updated.count) return "closed" as const;
+    const refund = await tx.refund.create({ data: { paymentId, amountMinor, note, userId } });
+    await tx.paymentEvent.create({ data: { paymentId, type: "REFUNDED", userId, note } });
+    return refund.id;
+  });
+  if (outcome === "closed" || outcome === "too_much") return outcome;
+  queueEmail(() => sendRefundEmail(outcome));
+  notifyApp(paymentId, "payment.refunded");
+  return "ok";
+}

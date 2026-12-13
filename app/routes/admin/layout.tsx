@@ -1,5 +1,5 @@
 import { clsx } from "clsx";
-import { Banknote, Blocks, ChartColumn, FileText, Images, Landmark, Link2, LayoutDashboard, LogOut, Menu, MessageSquareText, Settings, Smartphone, Users, Wallet, X } from "lucide-react";
+import { Banknote, Blocks, Contact, ChartColumn, FileText, Images, Landmark, Link2, LayoutDashboard, LogOut, Menu, MessageSquareText, Settings, Smartphone, Users, Wallet, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Form, Link, NavLink, Outlet, useLocation } from "react-router";
 import type { Route } from "./+types/layout";
@@ -35,6 +35,7 @@ export default function AdminLayout({ loaderData }: Route.ComponentProps) {
     [
       { to: "/admin", label: t.admin.nav.dashboard, icon: LayoutDashboard, end: true },
       { to: "/admin/payments", label: t.admin.nav.payments, icon: Banknote, badge: loaderData.badges.payments },
+      { to: "/admin/customers", label: t.admin.nav.customers, icon: Contact },
       { to: "/admin/links", label: t.admin.nav.links, icon: Link2 },
       { to: "/admin/invoices", label: t.admin.nav.invoices, icon: FileText },
       { to: "/admin/reports", label: t.admin.nav.reports, icon: ChartColumn },

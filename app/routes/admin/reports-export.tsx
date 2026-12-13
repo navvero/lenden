@@ -27,16 +27,18 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
     const rows = await db.payment.findMany({
       where: paidWhere(f),
       orderBy: { paidAt: "asc" },
-      include: { wallet: true, app: { select: { name: true } }, link: { select: { title: true } }, invoice: { select: { number: true } } },
+      include: { wallet: true, method: { select: { label: true } }, app: { select: { name: true } }, link: { select: { title: true } }, invoice: { select: { number: true } } },
     });
     csv = toCsv(
-      ["paid_at", "created_at", "payment_id", "amount", "received", "description", "source", "app", "external_id", "link", "invoice", "provider", "wallet", "wallet_number", "trx_id", "payer_number", "customer_name", "customer_phone", "customer_email"],
+      ["paid_at", "created_at", "payment_id", "amount", "fee", "received", "refunded", "description", "source", "app", "external_id", "link", "invoice", "provider", "wallet", "wallet_number", "bank_or_qr", "trx_id", "payer_number", "customer_name", "customer_phone", "customer_email"],
       rows.map((p) => [
         p.paidAt,
         p.createdAt,
         p.publicId,
         taka(p.amountMinor),
-        taka(p.paidAmountMinor ?? p.amountMinor),
+        taka(p.feeMinor),
+        taka(p.paidAmountMinor ?? p.amountMinor + p.feeMinor),
+        taka(p.refundedMinor),
         p.description,
         sourceOf(p),
         p.app?.name,
@@ -46,6 +48,7 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
         p.wallet?.provider.toLowerCase(),
         p.wallet?.label,
         phone(p.wallet?.number),
+        p.method?.label,
         p.trxId,
         phone(p.payerNumber),
         p.customerName,

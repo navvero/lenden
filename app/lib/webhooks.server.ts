@@ -12,7 +12,7 @@ import { db } from "./db.server";
  *   X-Lenden-Delivery: <delivery id> (the same on every retry; use it to ignore repeats)
  *   X-Lenden-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>" with the webhook secret>
  */
-type WebhookEvent = "payment.paid" | "payment.expired" | "payment.cancelled" | "ping";
+type WebhookEvent = "payment.paid" | "payment.expired" | "payment.cancelled" | "payment.refunded" | "ping";
 
 /** Minutes to wait before try 2, 3, … ; after the last one the delivery is FAILED. */
 const BACKOFF_MINUTES = [1, 5, 15, 60, 180, 360, 720, 1440];

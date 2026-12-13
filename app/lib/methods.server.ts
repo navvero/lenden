@@ -4,7 +4,7 @@ import { db } from "./db.server";
 import { pick, type Locale } from "./i18n";
 import { queueEmail, sendProofRejectedEmail, sendProofSubmittedEmail } from "./mail.server";
 import { SIGNATURES } from "./media.server";
-import { afterPaid } from "./payments.server";
+import { afterPaid, withFee } from "./payments.server";
 import { putObject, StorageError } from "./storage.server";
 
 /**
@@ -92,8 +92,8 @@ async function uploadProof(file: File): Promise<{ url: string } | ProofProblem> 
 }
 
 /** The payer paid by a bank/QR method and sends what it asks for: the payment moves to REVIEW. */
-export async function submitProof(payment: Payment, method: PayMethod, form: FormData, locale: Locale): Promise<{ ok: true } | { ok: false; problem: ProofProblem; field?: string }> {
-  if (payment.status !== "PENDING" || payment.expiresAt < new Date()) return { ok: false, problem: "closed" };
+export async function submitProof(open: Payment, method: PayMethod, form: FormData, locale: Locale): Promise<{ ok: true } | { ok: false; problem: ProofProblem; field?: string }> {
+  if (open.status !== "PENDING" || open.expiresAt < new Date()) return { ok: false, problem: "closed" };
   const submitted: Submitted[] = [];
   for (const field of methodFields(method)) {
     const label = pick(field, "label", locale);
@@ -116,6 +116,7 @@ export async function submitProof(payment: Payment, method: PayMethod, form: For
     }
     submitted.push({ label, type: field.type, value });
   }
+  const payment = await withFee(open, method);
   const updated = await db.payment.updateMany({
     where: { id: payment.id, status: "PENDING" },
     data: {

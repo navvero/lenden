@@ -5,7 +5,7 @@ import { MediaUrlField } from "~/components/admin/MediaUrlField";
 import { Check, DangerZone, Field, FormError, FormFooter, FormSection, PageHeader, Panel, Select } from "~/components/admin/ui";
 import { RichTextField } from "~/components/form/RichTextEditor";
 import { MethodFields } from "~/components/methods/MethodFields";
-import { redirectToast, requireAdmin, takaToMinor } from "~/lib/admin.server";
+import { percentToBasisPoints, redirectToast, requireAdmin, takaToMinor } from "~/lib/admin.server";
 import { db } from "~/lib/db.server";
 import { sanitizeRichText } from "~/lib/html.server";
 import { getDictionary, localizePath } from "~/lib/i18n";
@@ -42,6 +42,8 @@ const schema = z.object({
   sortOrder: z.coerce.number().int().min(0).max(999),
   minAmountMinor: optionalMinor,
   maxAmountMinor: optionalMinor,
+  feeFixedMinor: z.number().int().min(0).max(1_000_000),
+  feeBasisPoints: z.number().int().min(0).max(2000),
 });
 
 export async function action({ request, params }: Route.ActionArgs) {
@@ -60,10 +62,16 @@ export async function action({ request, params }: Route.ActionArgs) {
     return redirectToast(request, list, t.admin.deleted);
   }
 
-  const parsed = schema.safeParse({ ...Object.fromEntries(form), minAmountMinor: takaToMinor(form.get("minAmount")), maxAmountMinor: takaToMinor(form.get("maxAmount")) });
+  const parsed = schema.safeParse({
+    ...Object.fromEntries(form),
+    minAmountMinor: takaToMinor(form.get("minAmount")),
+    maxAmountMinor: takaToMinor(form.get("maxAmount")),
+    feeFixedMinor: takaToMinor(form.get("feeFixed")) ?? 0,
+    feeBasisPoints: percentToBasisPoints(form.get("feePercent")),
+  });
   if (!parsed.success) {
     const field = String(parsed.error.issues[0]?.path[0] ?? "");
-    return data({ error: field.endsWith("Minor") ? t.admin.wallets.badAmount : t.errors.invalid }, { status: 400 });
+    return data({ error: field.endsWith("Minor") || field === "feeBasisPoints" ? t.admin.wallets.badAmount : t.errors.invalid }, { status: 400 });
   }
   const { isActive, ...v } = parsed.data;
   if (v.minAmountMinor && v.maxAmountMinor && v.minAmountMinor > v.maxAmountMinor) return data({ error: t.admin.wallets.minOverMax }, { status: 400 });
@@ -121,6 +129,8 @@ export default function MethodEdit({ loaderData, actionData }: Route.ComponentPr
           <FormSection title={w.limits} description={m.limitsHint}>
             <Field label={w.minAmount} name="minAmount" type="number" min={0} step="0.01" defaultValue={taka(x?.minAmountMinor)} />
             <Field label={w.maxAmount} name="maxAmount" type="number" min={0} step="0.01" defaultValue={taka(x?.maxAmountMinor)} />
+            <Field label={w.feeFixed} name="feeFixed" type="number" min={0} step="0.01" defaultValue={taka(x?.feeFixedMinor || null)} hint={w.feeFixedHint} />
+            <Field label={w.feePercent} name="feePercent" type="number" min={0} max={20} step="0.01" defaultValue={x?.feeBasisPoints ? String(x.feeBasisPoints / 100) : ""} hint={w.feePercentHint} />
             <Field label={w.sort} name="sortOrder" type="number" min={0} max={999} defaultValue={x?.sortOrder ?? 0} />
             <div className="self-end pb-xs">
               <Check label={w.active} name="isActive" defaultChecked={x?.isActive ?? true} />

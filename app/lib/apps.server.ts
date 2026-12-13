@@ -72,6 +72,8 @@ export function serializePayment(p: Payment & { wallet?: Pick<Wallet, "provider"
     id: p.publicId,
     status: p.status.toLowerCase(),
     amount: taka(p.amountMinor),
+    // Fee of the wallet or method the payer chose; they pay amount + fee.
+    fee: taka(p.feeMinor),
     currency: "BDT",
     description: p.description,
     externalId: p.externalId,
@@ -82,6 +84,7 @@ export function serializePayment(p: Payment & { wallet?: Pick<Wallet, "provider"
     createdAt: p.createdAt.toISOString(),
     paidAt: p.paidAt?.toISOString() ?? null,
     paidAmount: taka(p.paidAmountMinor),
+    refundedAmount: taka(p.refundedMinor),
     provider: p.status === "PAID" && p.wallet ? p.wallet.provider.toLowerCase() : null,
     trxId: p.trxId,
     payerNumber: p.payerNumber,

@@ -5,7 +5,7 @@ import { MediaUrlField } from "~/components/admin/MediaUrlField";
 import { Check, DangerZone, Field, FormError, FormFooter, FormSection, PageHeader, Panel, Select } from "~/components/admin/ui";
 import { RichTextField } from "~/components/form/RichTextEditor";
 import { PhoneField } from "~/components/ui/PhoneField";
-import { redirectToast, requireAdmin, takaToMinor } from "~/lib/admin.server";
+import { percentToBasisPoints, redirectToast, requireAdmin, takaToMinor } from "~/lib/admin.server";
 import { db } from "~/lib/db.server";
 import { sanitizeRichText } from "~/lib/html.server";
 import { balanceUpdated } from "~/lib/sms.server";
@@ -45,6 +45,8 @@ const schema = z.object({
   sortOrder: z.coerce.number().int().min(0).max(999),
   minAmountMinor: optionalMinor,
   maxAmountMinor: optionalMinor,
+  feeFixedMinor: z.number().int().min(0).max(1_000_000),
+  feeBasisPoints: z.number().int().min(0).max(2000),
   dailyLimitMinor: optionalMinor,
   balanceCheck: z.literal("on").optional(),
   balanceMinor: optionalMinor,
@@ -73,13 +75,15 @@ export async function action({ request, params }: Route.ActionArgs) {
     ...Object.fromEntries(form),
     minAmountMinor: takaToMinor(form.get("minAmount")),
     maxAmountMinor: takaToMinor(form.get("maxAmount")),
+    feeFixedMinor: takaToMinor(form.get("feeFixed")) ?? 0,
+    feeBasisPoints: percentToBasisPoints(form.get("feePercent")),
     dailyLimitMinor: takaToMinor(form.get("dailyLimit")),
     balanceMinor: takaToMinor(form.get("balance")),
     smartMaxMinor: takaToMinor(form.get("smartMax")),
   });
   if (!parsed.success) {
     const field = String(parsed.error.issues[0]?.path[0] ?? "");
-    const error = field === "number" ? t.errors.phone : field.endsWith("Minor") ? t.admin.wallets.badAmount : t.errors.invalid;
+    const error = field === "number" ? t.errors.phone : field.endsWith("Minor") || field === "feeBasisPoints" ? t.admin.wallets.badAmount : t.errors.invalid;
     return data({ error }, { status: 400 });
   }
   const { isActive, balanceCheck, smartVerify, exactAmount, ...v } = parsed.data;
@@ -149,6 +153,8 @@ export default function WalletEdit({ loaderData, actionData }: Route.ComponentPr
           <FormSection title={w.limits} description={w.limitsHint}>
             <Field label={w.minAmount} name="minAmount" type="number" min={0} step="0.01" defaultValue={taka(x?.minAmountMinor)} />
             <Field label={w.maxAmount} name="maxAmount" type="number" min={0} step="0.01" defaultValue={taka(x?.maxAmountMinor)} />
+            <Field label={w.feeFixed} name="feeFixed" type="number" min={0} step="0.01" defaultValue={taka(x?.feeFixedMinor || null)} hint={w.feeFixedHint} />
+            <Field label={w.feePercent} name="feePercent" type="number" min={0} max={20} step="0.01" defaultValue={x?.feeBasisPoints ? String(x.feeBasisPoints / 100) : ""} hint={w.feePercentHint} />
             <Field label={w.dailyLimit} name="dailyLimit" type="number" min={0} step="0.01" defaultValue={taka(x?.dailyLimitMinor)} />
           </FormSection>
           <FormSection title={w.verification} description={w.verificationHint}>

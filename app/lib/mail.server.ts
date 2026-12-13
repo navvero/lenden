@@ -204,6 +204,24 @@ export async function sendSmartPaymentEmail(paymentId: string, reason: "late" | 
   await send(await ownerRecipient(), subject, await layout("bn", subject, body));
 }
 
+// ---------- refund emails ----------
+
+/** Money was given back: tell the payer how much, in their language. */
+export async function sendRefundEmail(refundId: string) {
+  const refund = await db.refund.findUnique({ where: { id: refundId }, include: { payment: true } });
+  const payment = refund?.payment;
+  if (!refund || !payment?.customerEmail) return;
+  const locale = payment.locale as Locale;
+  const m = getDictionary(locale).mail.refund;
+  const subject = interpolate(m.subject, { amount: formatPrice(refund.amountMinor, locale) });
+  const rows: [string, string][] = [
+    [m.amount, formatPrice(refund.amountMinor, locale)],
+    ...(payment.description ? [[m.for, payment.description] as [string, string]] : []),
+    [m.note, refund.note],
+  ];
+  await send(payment.customerEmail, subject, await layout(locale, subject, p(m.body) + rowsTable(rows)));
+}
+
 // ---------- bank & QR emails ----------
 
 /** A payer sent bank/QR proof: the owner checks the account and approves or rejects it. */

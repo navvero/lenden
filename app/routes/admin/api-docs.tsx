@@ -44,8 +44,9 @@ export default function ApiDocs({ loaderData }: Route.ComponentProps) {
   const response = `{
   "payment": {
     "id": "Septtdqniapd2N52",
-    "status": "pending",            // pending | review (bank/QR proof being checked) | paid | expired | cancelled
+    "status": "pending",            // pending | review (bank/QR proof being checked) | paid | expired | cancelled | refunded
     "amount": "1250.00",
+    "fee": "0.00",                 // the chosen wallet's or method's fee; the payer pays amount + fee
     "currency": "BDT",
     "description": "Order #1023",
     "externalId": "1023",
@@ -56,6 +57,7 @@ export default function ApiDocs({ loaderData }: Route.ComponentProps) {
     "createdAt": "2026-12-13T06:30:00.000Z",
     "paidAt": null,
     "paidAmount": null,
+    "refundedAmount": "0.00",
     "provider": null,              // once paid: bkash | nagad | rocket | upay | cellfin | tap | okwallet | ipay | pathaopay
     "trxId": null,
     "payerNumber": null,
@@ -80,7 +82,7 @@ curl -X POST ${base}/api/v1/payments/<id>/cancel -H "Authorization: Bearer lak_�
 HTTP 422 { "error": { "code": "invalid_request", "message": "amount: …" } }
 HTTP 429 { "error": { "code": "rate_limited", "message": "…" } }`;
   const webhook = `POST <your webhook URL>
-X-Lenden-Event: payment.paid          // payment.paid | payment.expired | payment.cancelled | ping
+X-Lenden-Event: payment.paid          // payment.paid | payment.expired | payment.cancelled | payment.refunded | ping
                                       // payment.cancelled can follow payment.paid when the owner reverses
                                       // a smart-verified payment whose money never came (smsConfirmed was false)
 X-Lenden-Delivery: cmx…               // same on every retry: ignore ones you've handled

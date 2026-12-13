@@ -3,7 +3,7 @@ name: CI-VERCEL-PRODUCTION
 on:
   push:
     branches:
-      - master
+      - main
 
   workflow_dispatch:
     inputs:

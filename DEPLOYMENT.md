@@ -1,6 +1,6 @@
 # Deploying Lenden
 
-Lenden runs on **Vercel** as one Node function plus static files, using the `@vercel/react-router` preset. GitHub Actions deploys it on every push to `master` (`.github/workflows/vercel.yml`), or by hand from the Actions tab.
+Lenden runs on **Vercel** as one Node function plus static files, using the `@vercel/react-router` preset. GitHub Actions deploys it on every push to `main` (`.github/workflows/vercel.yml`), or by hand from the Actions tab.
 
 ## 1. What runs where
 
@@ -68,7 +68,7 @@ curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://pay.example.com/api/cr
 ## 6. First deploy
 
 1. **Actions → CI-VERCEL-PRODUCTION → Run workflow** with **Run the seed** ticked. It creates the first admin.
-2. After that, every push to `master` deploys (migrations first).
+2. After that, every push to `main` deploys (migrations first).
 
 ## 7. Health check
 

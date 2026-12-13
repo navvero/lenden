@@ -68,7 +68,7 @@ Self-hosted payment automation (লেনদেন) for one owner: payers send m
 - `GET /api/health` for uptime monitors.
 
 ## Operations
-- Production: Vercel (`@vercel/react-router` preset), deployed by `.github/workflows/vercel.yml` on every push to `master`. Code runs in short-lived serverless functions: work that must finish after the response goes through `waitUntil` (as `queueEmail` does), and nothing may write to the local file system. See `DEPLOYMENT.md`.
+- Production: Vercel (`@vercel/react-router` preset), deployed by `.github/workflows/vercel.yml` on every push to `main`. Code runs in short-lived serverless functions: work that must finish after the response goes through `waitUntil` (as `queueEmail` does), and nothing may write to the local file system. See `DEPLOYMENT.md`.
 
 ## Commands
 - `docker compose up -d` — Postgres (5437), S3 (9437), Mailpit (SMTP 1037, inbox http://localhost:8037).

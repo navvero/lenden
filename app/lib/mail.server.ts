@@ -1,6 +1,7 @@
 import nodemailer, { type Transporter } from "nodemailer";
 import type { Role } from "~/generated/prisma/enums";
 import { db } from "./db.server";
+import { waitingWhere } from "./payment-state";
 import { formatDate, formatDateTime, formatNumber, formatPrice } from "./format";
 import { getDictionary, interpolate, localizePath, type Locale } from "./i18n";
 import { formatPhone } from "./phone";
@@ -295,7 +296,7 @@ export async function sendDailySummaryEmail(from: Date, to: Date) {
     db.payment.findMany({ where: { status: "PAID", paidAt: { gte: from, lt: to } }, include: { wallet: true } }),
     db.walletSms.count({ where: { status: "PARSED", receivedAt: { gte: from, lt: to } } }),
     db.walletSms.aggregate({ where: { status: "PARSED", payment: null, receivedAt: { gte: from, lt: to } }, _count: true, _sum: { amountMinor: true } }),
-    db.payment.count({ where: { status: "PENDING", submittedTrxId: { not: null } } }),
+    db.payment.count({ where: waitingWhere }),
     db.device.findMany({ where: { isActive: true, keyHash: { not: null } }, select: { name: true, lastSeenAt: true } }),
   ]);
   const offline = phones.filter((d) => !d.lastSeenAt || Date.now() - d.lastSeenAt.getTime() > 15 * 60 * 1000);

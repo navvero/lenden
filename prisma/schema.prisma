@@ -155,6 +155,8 @@ model Wallet {
   smartMaxMinor   Int?
   /// Exact amount: each payment gets a unique amount (e.g. ৳500.37) so its SMS alone finds it, no TrxID needed.
   exactAmount     Boolean        @default(false)
+  /// Payer number: the payer says which number they send from; an SMS from that number with enough money pays it.
+  matchByPayer    Boolean        @default(true)
   isActive        Boolean        @default(true)
   sortOrder       Int            @default(0)
   createdAt       DateTime       @default(now())
@@ -309,6 +311,8 @@ model Payment {
   expiresAt       DateTime
   /// TrxID the payer entered that has no SMS yet; matched as soon as the SMS arrives.
   submittedTrxId  String?
+  /// The number (+8801XXXXXXXXX) the payer said they send from; an SMS from it pays the payment.
+  submittedPayer  String?
   /// The unique amount to send to an exact-amount wallet (amountMinor plus a few poisha).
   payableMinor    Int?
   /// Paid by smart verification before its SMS arrived; cleared when the SMS confirms it.
@@ -371,6 +375,7 @@ model Payment {
   @@index([invoiceId])
   @@index([status, createdAt])
   @@index([submittedTrxId])
+  @@index([walletId, submittedPayer])
   @@index([walletId, status, payableMinor])
   @@index([walletId, awaitingSms])
   @@index([methodId])
@@ -381,6 +386,8 @@ model Payment {
 enum PaymentEventType {
   CREATED
   TRX_SUBMITTED
+  /// Payer gave the number they send money from.
+  PAYER_SUBMITTED
   PAID
   /// The SMS for a smart-paid payment arrived (or staff confirmed the money without it).
   SMS_CONFIRMED

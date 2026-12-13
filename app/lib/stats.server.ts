@@ -1,5 +1,6 @@
 import type { Prisma } from "~/generated/prisma/client";
 import { db } from "./db.server";
+import { waitingWhere } from "./payment-state";
 import { dhakaDateKey, dhakaDayStart } from "./format";
 import { isOnline } from "./wallets";
 
@@ -50,7 +51,7 @@ export async function dashboardStats(now = new Date()) {
   const tomorrow = new Date(today.getTime() + 86400000);
   const [paid30, waiting, unmatched, held, smartOpen, review, wallets, devices, recent] = await Promise.all([
     paidBetween(from30, tomorrow),
-    db.payment.count({ where: { status: "PENDING", submittedTrxId: { not: null }, expiresAt: { gt: now } } }),
+    db.payment.count({ where: { ...waitingWhere, expiresAt: { gt: now } } }),
     // Money that arrived in the last week but paid no payment: worth a look.
     db.walletSms.aggregate({
       where: { status: "PARSED", needsReview: false, payment: null, receivedAt: { gte: dhakaDayStart(now, 6) } },

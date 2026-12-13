@@ -6,6 +6,7 @@ import type { Route } from "./+types/layout";
 import { Wordmark } from "~/components/brand/Wordmark";
 import { requireStaff } from "~/lib/admin.server";
 import { db } from "~/lib/db.server";
+import { waitingWhere } from "~/lib/payment-state";
 import { formatNumber } from "~/lib/format";
 import { localizePath, stripLocale } from "~/lib/i18n";
 import { requireLocale } from "~/lib/route.server";
@@ -16,7 +17,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const user = await requireStaff(request);
   // Payers waiting on us: a TrxID whose SMS hasn't arrived yet, or bank/QR proof to check.
   const waiting = await db.payment.count({
-    where: { OR: [{ status: "PENDING", submittedTrxId: { not: null }, expiresAt: { gt: new Date() } }, { status: "REVIEW" }] },
+    where: { OR: [{ ...waitingWhere, expiresAt: { gt: new Date() } }, { status: "REVIEW" }] },
   });
   return { user, badges: { payments: waiting } };
 }

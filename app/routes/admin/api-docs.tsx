@@ -76,6 +76,10 @@ curl -X POST ${base}/api/v1/payments/<id>/verify -H "Authorization: Bearer lak_�
   -H "Content-Type: application/json" -d '{ "trxId": "BWA1XYZ789", "provider": "bkash" }'
 # → { "result": "paid" | "waiting", "payment": { … } }
 
+# Or the number the payer sends from (wallets with "payer number" on): no TrxID needed
+curl -X POST ${base}/api/v1/payments/<id>/verify -H "Authorization: Bearer lak_…" \\
+  -H "Content-Type: application/json" -d '{ "payerNumber": "01712345678", "provider": "bkash" }'
+
 # The order was cancelled
 curl -X POST ${base}/api/v1/payments/<id>/cancel -H "Authorization: Bearer lak_…"`;
   const errors = `HTTP 401 { "error": { "code": "unauthorized", "message": "…" } }

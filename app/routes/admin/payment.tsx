@@ -13,6 +13,7 @@ import { formatDateTime, formatPrice } from "~/lib/format";
 import { getDictionary, interpolate } from "~/lib/i18n";
 import { pageMeta } from "~/lib/meta";
 import { approveProof, rejectProof, submissionFields } from "~/lib/methods.server";
+import { isWaiting } from "~/lib/payment-state";
 import { cancelPayment, confirmSmartManually, expireStalePayments, markPaidWithoutSms, matchManually, refundableMinor, refundPayment, reverseSmartPayment } from "~/lib/payments.server";
 import { checkoutUrl } from "~/lib/site.server";
 import { redeliver } from "~/lib/webhooks.server";
@@ -82,6 +83,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
       expiresAt: payment.expiresAt.toISOString(),
       paidAt: payment.paidAt?.toISOString() ?? null,
       submittedTrxId: payment.submittedTrxId,
+      submittedPayer: payment.submittedPayer,
       trxId: payment.trxId,
       payerNumber: payment.payerNumber,
       wallet: payment.wallet ? { provider: payment.wallet.provider, label: payment.wallet.label, logoUrl: payment.wallet.logoUrl, number: payment.wallet.number } : null,
@@ -172,7 +174,7 @@ export default function PaymentDetail({ loaderData, actionData }: Route.Componen
   const p = t.admin.payments;
   const lp = useLocalePath();
   const { payment: x, events, candidates, link, deliveries } = loaderData;
-  const waiting = x.status === "PENDING" && Boolean(x.submittedTrxId);
+  const waiting = isWaiting(x);
   const open = x.status === "PENDING" || x.status === "EXPIRED";
   const rows: [string, string | null][] = [
     [p.for, x.description || null],
@@ -189,6 +191,7 @@ export default function PaymentDetail({ loaderData, actionData }: Route.Componen
     [p.payable, x.payableMinor != null && x.status !== "PAID" ? formatPrice(x.payableMinor, locale) : null],
     ["TrxID", x.trxId],
     [p.submittedTrx, x.submittedTrxId],
+    [p.submittedPayer, x.submittedPayer ? formatPhone(x.submittedPayer) : null],
     [p.payer, x.payerNumber ? formatPhone(x.payerNumber) : null],
   ];
   return (

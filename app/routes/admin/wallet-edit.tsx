@@ -54,6 +54,7 @@ const schema = z.object({
   smartMaxOpen: z.coerce.number().int().min(1).max(20),
   smartMaxMinor: optionalMinor,
   exactAmount: z.literal("on").optional(),
+  matchByPayer: z.literal("on").optional(),
 });
 
 export async function action({ request, params }: Route.ActionArgs) {
@@ -86,7 +87,7 @@ export async function action({ request, params }: Route.ActionArgs) {
     const error = field === "number" ? t.errors.phone : field.endsWith("Minor") || field === "feeBasisPoints" ? t.admin.wallets.badAmount : t.errors.invalid;
     return data({ error }, { status: 400 });
   }
-  const { isActive, balanceCheck, smartVerify, exactAmount, ...v } = parsed.data;
+  const { isActive, balanceCheck, smartVerify, exactAmount, matchByPayer, ...v } = parsed.data;
   if (v.minAmountMinor && v.maxAmountMinor && v.minAmountMinor > v.maxAmountMinor) return data({ error: t.admin.wallets.minOverMax }, { status: 400 });
   // The check needs a starting point: the balance the wallet app shows right now.
   if (balanceCheck && v.balanceMinor == null) return data({ error: t.admin.wallets.balanceRequired }, { status: 400 });
@@ -102,6 +103,7 @@ export async function action({ request, params }: Route.ActionArgs) {
     balanceCheck: Boolean(balanceCheck),
     smartVerify: Boolean(smartVerify),
     exactAmount: Boolean(exactAmount),
+    matchByPayer: Boolean(matchByPayer),
   };
   if (id) {
     const before = await db.wallet.findUnique({ where: { id }, select: { balanceMinor: true } });
@@ -158,6 +160,9 @@ export default function WalletEdit({ loaderData, actionData }: Route.ComponentPr
             <Field label={w.dailyLimit} name="dailyLimit" type="number" min={0} step="0.01" defaultValue={taka(x?.dailyLimitMinor)} />
           </FormSection>
           <FormSection title={w.verification} description={w.verificationHint}>
+            <div className="sm:col-span-2">
+              <Check label={w.matchByPayer} name="matchByPayer" defaultChecked={x?.matchByPayer ?? true} hint={w.matchByPayerHint} />
+            </div>
             <div className="sm:col-span-2">
               <Check label={w.balanceCheck} name="balanceCheck" defaultChecked={x?.balanceCheck ?? false} hint={w.balanceCheckHint} />
             </div>

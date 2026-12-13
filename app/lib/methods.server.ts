@@ -126,6 +126,7 @@ export async function submitProof(open: Payment, method: PayMethod, form: FormDa
       walletId: null,
       payableMinor: null,
       submittedTrxId: null,
+      submittedPayer: null,
       submission: { fields: submitted } as Prisma.InputJsonObject,
       submittedAt: new Date(),
       reviewNote: null,

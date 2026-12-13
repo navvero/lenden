@@ -6,6 +6,7 @@ import { ProviderBadge } from "~/components/wallet/ProviderBadge";
 import type { Prisma } from "~/generated/prisma/client";
 import { requireStaff } from "~/lib/admin.server";
 import { db } from "~/lib/db.server";
+import { isWaiting, waitingWhere } from "~/lib/payment-state";
 import { formatDateTime, formatPrice } from "~/lib/format";
 import { getDictionary } from "~/lib/i18n";
 import { pageMeta } from "~/lib/meta";
@@ -26,7 +27,7 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
   const digits = q.replace(/\D/g, "").replace(/^0?88/, "");
   const where: Prisma.PaymentWhereInput = {
     ...(tab === "waiting"
-      ? { status: "PENDING", submittedTrxId: { not: null } }
+      ? waitingWhere
       : tab === "smart"
         ? { status: "PAID", awaitingSms: true }
         : tab === "PENDING" || tab === "REVIEW" || tab === "PAID" || tab === "EXPIRED" || tab === "CANCELLED" ? { status: tab } : {}),
@@ -37,6 +38,7 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
             { externalId: q },
             { trxId: { contains: q.toUpperCase() } },
             { submittedTrxId: { contains: q.toUpperCase() } },
+            ...(digits.length >= 4 ? [{ submittedPayer: { contains: digits } }] : []),
             { description: { contains: q, mode: "insensitive" } },
             { customerName: { contains: q, mode: "insensitive" } },
             { customerEmail: { contains: q, mode: "insensitive" } },
@@ -60,7 +62,7 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
       customer: [p.app?.name, p.customerName || p.customerPhone || p.customerEmail].filter(Boolean).join(" · "),
       amountMinor: p.amountMinor,
       status: p.status,
-      waiting: p.status === "PENDING" && Boolean(p.submittedTrxId),
+      waiting: isWaiting(p),
       awaitingSms: p.status === "PAID" && p.awaitingSms,
       trxId: p.trxId ?? p.submittedTrxId,
       wallet: p.wallet,

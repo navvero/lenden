@@ -42,7 +42,7 @@ Self-hosted payment automation (লেনদেন) for one owner: payers send m
 ## Payments
 - `Payment`: an amount the payer settles at `/pay/<publicId>` (public, payer's language, business name/logo from settings). States: `PENDING` → `PAID` / `EXPIRED` / `CANCELLED`; every step is a `PaymentEvent` (`userId` null = payer or automatic). Lifetime comes from Settings (`paymentExpiryMinutes()`); `expireStalePayments()` runs from the pages that show payments.
 - All money logic lives in `app/lib/payments.server.ts`:
-  - `walletsFor(amount)`: active wallets whose min/max fit and whose daily limit (money-received SMS today, Dhaka time) has room.
+  - `walletsFor(amount)`: active wallets whose min/max fit and whose daily limit (money-received SMS today, system timezone) has room.
   - `submitTrxId()`: the payer picks a wallet and enters a TrxID. If that provider's SMS is in and passes the checks, the payment is paid; otherwise the TrxID is kept (`submittedTrxId`), the payment stays open at least 30 more minutes and `matchIncomingSms()` (called from `recordSms()`) pays it the moment the SMS arrives — even just after expiry.
   - Checks before an SMS pays: parsed and not ignored, not used by another payment (`Payment.smsId` is unique), amount ≥ the payment, received no earlier than 15 minutes before the payment was made. Overpayment is recorded in `paidAmountMinor`.
   - `settle()` is the only way to pay with an SMS; it is race-safe (conditional update + unique `smsId`). Staff can `matchManually()` with any unused SMS big enough; admins can `markPaidWithoutSms()` with a note; `cancelPayment()` for pending ones.
@@ -67,7 +67,7 @@ Self-hosted payment automation (লেনদেন) for one owner: payers send m
 - Chat alerts (`app/lib/notify.server.ts`): Telegram (bot token + chat id), Discord and Slack webhooks, saved in the "notify" setting from Settings, each event (`ALERT_EVENTS`: paid, held, review, offline, smart) on or off. `alertOwner(event, id)` sits next to every owner email and builds a short Bangla message after the response. Webhook URLs must be discord.com / hooks.slack.com; the bot token is never sent back to the browser.
 - Payment link questions: `PaymentLink.fields` (same editor and format as bank/QR fields, without files); answers are stored on the payment (`Payment.answers`) and shown on its page.
 - Brand colour (Settings, `brandColor`): `checkoutBusiness()` gives `brandShades()` (`app/lib/color.ts`) and `CheckoutShell` overrides the primary tokens on payer pages only; it must give white text 4.5:1 contrast (`whiteContrast`).
-- Invoice reminders (`invoiceReminders()` in `jobs.server.ts`, run by the cron, 9 am – 9 pm Bangladesh time): open invoices with a due date and customer email get one `reminderDaysBefore` days ahead, then one every `reminderEveryDays` days when overdue, `reminderMax` in all (`remindersSent`, `lastRemindedAt`).
+- Invoice reminders (`invoiceReminders()` in `jobs.server.ts`, run by the cron, 9 am – 9 pm in the system timezone): open invoices with a due date and customer email get one `reminderDaysBefore` days ahead, then one every `reminderEveryDays` days when overdue, `reminderMax` in all (`remindersSent`, `lastRemindedAt`).
 
 ## Apps, REST API & webhooks
 - `App`: one of the owner's sites. API key `lak_…` (SHA-256 stored, shown once, `rotateApiKey`), webhook secret `whsec_…` (stored, used to sign), default success/cancel URLs and an allowed-domains list that return URLs must match (`returnUrlAllowed`). Admin-only, at `/admin/apps`; the in-app reference is `/admin/api-docs` — keep it in step with the API.
@@ -84,14 +84,19 @@ Self-hosted payment automation (লেনদেন) for one owner: payers send m
 - Public payer pages share `CheckoutShell` / `CheckoutContact` and `checkoutBusiness()`.
 
 ## Dashboard, reports & jobs
-- Dashboard (`/admin`): totals today / 7 / 30 days, a 14-day chart (`DailyChart`, one series, no legend), alerts (offline phones, payments waiting for SMS, money-received SMS that paid nothing in 7 days), wallets with today vs daily limit, phones, recent payments; the setup checklist shows only until everything is done. Numbers come from `dashboardStats()` (`app/lib/stats.server.ts`); money for a paid payment is `paidAmountMinor ?? amountMinor`, by `paidAt`, in Bangladesh days.
-- Reports (`/admin/reports`): from/to (Bangladesh dates, at most a year), wallet and source filters (`readFilters`, `paidWhere`, `sourceOf` in `app/lib/reports.server.ts`); CSV exports at `/admin/reports/export?type=payments|sms` (`toCsv`: BOM for Excel, formula-looking cells escaped).
+- Dashboard (`/admin`): totals today / 7 / 30 days, a 14-day chart (`DailyChart`, one series, no legend), alerts (offline phones, payments waiting for SMS, money-received SMS that paid nothing in 7 days), wallets with today vs daily limit, phones, recent payments; the setup checklist shows only until everything is done. Numbers come from `dashboardStats()` (`app/lib/stats.server.ts`); money for a paid payment is `paidAmountMinor ?? amountMinor`, by `paidAt`, in system-timezone days.
+- Reports (`/admin/reports`): from/to (days in the system timezone, at most a year), wallet and source filters (`readFilters`, `paidWhere`, `sourceOf` in `app/lib/reports.server.ts`); CSV exports at `/admin/reports/export?type=payments|sms` (`toCsv`: BOM for Excel, formula-looking cells escaped).
 - Jobs (`app/lib/jobs.server.ts`, run by `/api/cron/run`): `dailySummary()` emails yesterday's summary after 9 am once (tracked in the `jobs` setting, can be turned off in Settings); `housekeeping()` drops delivered webhooks after 30 days, ignored SMS after 180 days and expired tokens. Payments, money-received SMS and invoices are never deleted.
 - `GET /api/health` for uptime monitors.
 
 ## Operations
 - Production: Docker on the owner's server (`Dockerfile.prod`, `entrypoint.sh`), deployed by `.github/workflows/production.yml` on every push to `main`: image to GHCR, `.env` written from GitHub secrets/variables by `scripts/write-deploy-env.py` (keys come from `.env.example`), then `scripts/deploy-zero-downtime.sh` switches blue/green containers behind an nginx proxy container on `127.0.0.1:<PORT>`. Containers apply migrations on start and run the cron loop. It is one long-running Node process: background work (`queueEmail`, `notifyApp`) simply runs after the response, and the in-memory rate limiter holds per container. Uploads go to S3, never the local disk. See `DEPLOYMENT.md`.
 - A new environment setting needs a line in `.env.example` and an entry in the workflow's "Generate .env" step.
+
+## Time
+- The database stores UTC. `app/lib/timezone.ts` has the zone math (`dayStart`, `dateKey`, `hourIn`, `zonedTime`, `addDays`, `toLocalInput`), DST-safe through `Intl`; never add fixed offsets.
+- System timezone (Settings, `general.timeZone`, Asia/Dhaka by default, read with `systemTimeZone()`): every day boundary and hour the server decides on its own — today's totals and daily limits, reports, the daily summary, reminder hours, dates in emails and alerts — and calendar dates (invoice issue/due dates are stored as midnight in it and shown in it).
+- Viewer timezone: pages show moments in the viewer's device zone. `TimeZoneProvider` (root) renders with the zone from the `tz` cookie (`viewerTimeZone(request)`, else the system one), switches to the device's after hydration and saves the cookie. Components use `useTimeZone()` for moments and `useSystemTimeZone()` for calendar dates; `formatDate` / `formatDateTime` always take the zone, `formatDay` formats day keys. Date-times typed into admin forms (link expiry, a pasted SMS's time) are read in the viewer's zone.
 
 ## Commands
 - `docker compose up -d` — Postgres (5437), S3 (9437), Mailpit (SMTP 1037, inbox http://localhost:8037).

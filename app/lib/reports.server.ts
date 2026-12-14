@@ -1,5 +1,5 @@
 import type { Prisma } from "~/generated/prisma/client";
-import { dhakaDateKey } from "./format";
+import { addDays, dateKey, zonedTime } from "./timezone";
 import { SOURCES, type Source } from "./reports";
 
 export { SOURCES, sourceOf, type Source } from "./reports";
@@ -18,22 +18,18 @@ const MAX_DAYS = 366;
 type ReportFilters = { from: string; to: string; wallet: string; source: Source | "" };
 
 /**
- * Filters from the query string: from/to are Bangladesh dates (YYYY-MM-DD, inclusive), defaulting
- * to this month so far. The range is kept to a year at most.
+ * Filters from the query string: from/to are days in the system timezone (`zone`, YYYY-MM-DD,
+ * inclusive), defaulting to this month so far. The range is kept to a year at most.
  */
-export function readFilters(url: URL): ReportFilters & { start: Date; end: Date } {
-  const now = new Date();
-  const today = dhakaDateKey(now);
+export function readFilters(url: URL, zone: string): ReportFilters & { start: Date; end: Date } {
+  const today = dateKey(new Date(), zone);
   let from = url.searchParams.get("from") ?? "";
   let to = url.searchParams.get("to") ?? "";
   if (!DAY.test(to) || to > today) to = today;
   if (!DAY.test(from) || from > to) from = `${to.slice(0, 8)}01`;
-  let start = new Date(`${from}T00:00:00+06:00`);
-  const end = new Date(new Date(`${to}T00:00:00+06:00`).getTime() + 86400000);
-  if ((end.getTime() - start.getTime()) / 86400000 > MAX_DAYS) {
-    start = new Date(end.getTime() - MAX_DAYS * 86400000);
-    from = dhakaDateKey(start);
-  }
+  if (from < addDays(to, 1 - MAX_DAYS)) from = addDays(to, 1 - MAX_DAYS);
+  const start = zonedTime(from, zone);
+  const end = zonedTime(addDays(to, 1), zone);
   const source = (SOURCES as readonly string[]).includes(url.searchParams.get("source") ?? "") ? (url.searchParams.get("source") as Source) : "";
   return { from, to, wallet: url.searchParams.get("wallet") ?? "", source, start, end };
 }

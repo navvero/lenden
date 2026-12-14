@@ -4,7 +4,9 @@ import { AddButton, EmptyRow, PageHeader, RowActions, StatusPill, Table } from "
 import { OnlineDot, ProviderBadge } from "~/components/wallet/ProviderBadge";
 import { requireAdmin } from "~/lib/admin.server";
 import { db } from "~/lib/db.server";
-import { dhakaDayStart, formatPrice } from "~/lib/format";
+import { formatPrice } from "~/lib/format";
+import { systemTimeZone } from "~/lib/settings.server";
+import { dayStart } from "~/lib/timezone";
 import { getDictionary } from "~/lib/i18n";
 import { pageMeta } from "~/lib/meta";
 import { formatPhone } from "~/lib/phone";
@@ -17,7 +19,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   await requireAdmin(request);
   const [wallets, today] = await Promise.all([
     db.wallet.findMany({ orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], include: { device: { select: { name: true, lastSeenAt: true } } } }),
-    db.walletSms.groupBy({ by: ["walletId"], where: { status: "PARSED", receivedAt: { gte: dhakaDayStart(new Date()) } }, _sum: { amountMinor: true } }),
+    db.walletSms.groupBy({ by: ["walletId"], where: { status: "PARSED", receivedAt: { gte: dayStart(new Date(), await systemTimeZone()) } }, _sum: { amountMinor: true } }),
   ]);
   const todayBy = new Map(today.map((r) => [r.walletId, r._sum.amountMinor ?? 0]));
   return {

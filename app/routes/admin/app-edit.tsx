@@ -14,6 +14,7 @@ import { formatDateTime, formatNumber } from "~/lib/format";
 import { getDictionary, interpolate, localizePath } from "~/lib/i18n";
 import { pageMeta } from "~/lib/meta";
 import { requireLocale } from "~/lib/route.server";
+import { useTimeZone } from "~/lib/timezone-context";
 import { useLocale, useLocalePath, useT } from "~/lib/use-app";
 import { MAX_ATTEMPTS, redeliver, sendPing } from "~/lib/webhooks.server";
 
@@ -139,6 +140,7 @@ function SecretField({ secret }: { secret: string }) {
 export default function AppEdit({ loaderData }: Route.ComponentProps) {
   const t = useT();
   const locale = useLocale();
+  const timeZone = useTimeZone();
   const lp = useLocalePath();
   const a = t.admin.apps;
   const x = loaderData.app;
@@ -183,7 +185,7 @@ export default function AppEdit({ loaderData }: Route.ComponentProps) {
             ) : x.keyPrefix ? (
               <p className="mb-md text-body-sm text-ink">
                 <span className="text-code">{x.keyPrefix}…</span>
-                <span className="text-muted"> · {a.lastUsed}: {x.lastUsedAt ? formatDateTime(x.lastUsedAt, locale) : "—"}</span>
+                <span className="text-muted"> · {a.lastUsed}: {x.lastUsedAt ? formatDateTime(x.lastUsedAt, locale, timeZone) : "—"}</span>
               </p>
             ) : null}
             <div className="flex flex-wrap gap-xs">
@@ -249,7 +251,7 @@ export default function AppEdit({ loaderData }: Route.ComponentProps) {
               <tbody>
                 {loaderData.deliveries.map((d) => (
                   <tr key={d.id}>
-                    <td className="whitespace-nowrap">{formatDateTime(d.at, locale)}</td>
+                    <td className="whitespace-nowrap">{formatDateTime(d.at, locale, timeZone)}</td>
                     <td>
                       <span className="text-code">{d.event}</span>
                       {d.paymentId ? (
@@ -260,7 +262,7 @@ export default function AppEdit({ loaderData }: Route.ComponentProps) {
                     </td>
                     <td>
                       <Pill className={webhookTone[d.status]}>{a.statuses[d.status]}</Pill>
-                      {d.next ? <span className="block text-caption text-muted">{interpolate(a.nextTry, { time: formatDateTime(d.next, locale) })}</span> : null}
+                      {d.next ? <span className="block text-caption text-muted">{interpolate(a.nextTry, { time: formatDateTime(d.next, locale, timeZone) })}</span> : null}
                     </td>
                     <td>
                       {formatNumber(d.attempts, locale)}/{formatNumber(loaderData.maxAttempts, locale)}

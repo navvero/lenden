@@ -12,6 +12,7 @@ import { getDictionary } from "~/lib/i18n";
 import { pageMeta } from "~/lib/meta";
 import { expireStalePayments } from "~/lib/payments.server";
 import { requireLocale } from "~/lib/route.server";
+import { useTimeZone } from "~/lib/timezone-context";
 import { useLocale, useLocalePath, useT } from "~/lib/use-app";
 
 const PAGE_SIZE = 50;
@@ -75,6 +76,7 @@ export const meta: Route.MetaFunction = ({ loaderData }) => pageMeta(loaderData?
 export default function Payments({ loaderData }: Route.ComponentProps) {
   const t = useT();
   const locale = useLocale();
+  const timeZone = useTimeZone();
   const lp = useLocalePath();
   const p = t.admin.payments;
   const [params] = useSearchParams();
@@ -114,7 +116,7 @@ export default function Payments({ loaderData }: Route.ComponentProps) {
             <tr key={x.id} className="hover:bg-surface-soft">
               <td className="whitespace-nowrap">
                 <Link to={lp(`/admin/payments/${x.id}`)} className="font-semibold text-ink hover:underline">
-                  {formatDateTime(x.createdAt, locale)}
+                  {formatDateTime(x.createdAt, locale, timeZone)}
                 </Link>
               </td>
               <td>

@@ -1,28 +1,27 @@
 import { db } from "./db.server";
-import { dhakaDateKey, dhakaDayStart } from "./format";
 import { queueEmail, sendDailySummaryEmail, sendInvoiceReminderEmail } from "./mail.server";
 import { readSetting, saveSettings } from "./setting-store.server";
-import { getGeneralSettings } from "./settings.server";
+import { getGeneralSettings, systemTimeZone } from "./settings.server";
+import { dateKey, dayStart, hourIn } from "./timezone";
 
-/** The summary for yesterday goes out on the first cron run after this hour, Bangladesh time. */
+/** The summary for yesterday goes out on the first cron run after this hour (system timezone). */
 const SUMMARY_HOUR = 9;
 const DAY_MS = 86400000;
 
 /** Once a day: email the owner what happened yesterday (when turned on in Settings). */
 export async function dailySummary(now = new Date()) {
   if ((await getGeneralSettings()).dailySummary === "off") return false;
-  const dhakaHour = new Date(now.getTime() + 6 * 3600000).getUTCHours();
-  if (dhakaHour < SUMMARY_HOUR) return false;
-  const yesterday = dhakaDateKey(dhakaDayStart(now, 1));
+  const zone = await systemTimeZone();
+  if (hourIn(now, zone) < SUMMARY_HOUR) return false;
+  const yesterday = dateKey(dayStart(now, zone, 1), zone);
   const jobs = await readSetting("jobs");
   if (jobs.dailySummaryFor === yesterday) return false;
   // Marked first, so two cron runs at once can't both send it.
   await saveSettings({ jobs: { ...jobs, dailySummaryFor: yesterday } as Record<string, string> });
-  queueEmail(() => sendDailySummaryEmail(dhakaDayStart(now, 1), dhakaDayStart(now)));
+  queueEmail(() => sendDailySummaryEmail(dayStart(now, zone, 1), dayStart(now, zone)));
   return true;
 }
 
-const dhakaHour = (now: Date) => new Date(now.getTime() + 6 * 3600000).getUTCHours();
 const settingNumber = (value: string, fallback: number, max: number) => {
   const n = Number(value);
   return value !== "" && Number.isInteger(n) && n >= 0 ? Math.min(n, max) : fallback;
@@ -31,12 +30,12 @@ const settingNumber = (value: string, fallback: number, max: number) => {
 /**
  * Invoice reminders (Settings): open invoices with a due date and a customer email get the first
  * reminder `reminderDaysBefore` days before the due date, then one every `reminderEveryDays` days
- * once overdue, `reminderMax` in all. Only in the Bangladesh daytime (9 am – 9 pm).
+ * once overdue, `reminderMax` in all. Only in the daytime (9 am – 9 pm, system timezone).
  */
 export async function invoiceReminders(now = new Date()) {
   const general = await getGeneralSettings();
   if (general.invoiceReminders === "off") return 0;
-  const hour = dhakaHour(now);
+  const hour = hourIn(now, await systemTimeZone());
   if (hour < SUMMARY_HOUR || hour >= 21) return 0;
   const before = settingNumber(general.reminderDaysBefore, 2, 30);
   const every = Math.max(1, settingNumber(general.reminderEveryDays, 3, 30));

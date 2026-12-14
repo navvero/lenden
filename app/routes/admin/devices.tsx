@@ -8,6 +8,7 @@ import { formatNumber, formatDateTime } from "~/lib/format";
 import { getDictionary } from "~/lib/i18n";
 import { pageMeta } from "~/lib/meta";
 import { requireLocale } from "~/lib/route.server";
+import { useTimeZone } from "~/lib/timezone-context";
 import { useLocale, useLocalePath, useT } from "~/lib/use-app";
 import { isOnline, PROVIDER_NAMES } from "~/lib/wallets";
 
@@ -35,6 +36,7 @@ export const meta: Route.MetaFunction = ({ loaderData }) => pageMeta(loaderData?
 export default function Devices({ loaderData }: Route.ComponentProps) {
   const t = useT();
   const locale = useLocale();
+  const timeZone = useTimeZone();
   const lp = useLocalePath();
   const d = t.admin.devices;
   return (
@@ -61,7 +63,7 @@ export default function Devices({ loaderData }: Route.ComponentProps) {
                 {!x.isActive ? <Pill className="ml-xs bg-surface-card text-muted">{t.admin.inactive}</Pill> : null}
               </td>
               <td>{x.paired ? <OnlineDot online={x.online} label={x.online ? d.online : d.offline} /> : <Pill className="bg-accent-soft text-ink">{d.notPaired}</Pill>}</td>
-              <td className="whitespace-nowrap">{x.lastSeenAt ? formatDateTime(x.lastSeenAt, locale) : "—"}</td>
+              <td className="whitespace-nowrap">{x.lastSeenAt ? formatDateTime(x.lastSeenAt, locale, timeZone) : "—"}</td>
               <td>{x.battery != null ? `${formatNumber(x.battery, locale)}%` : "—"}</td>
               <td className="text-caption">{x.wallets.length ? x.wallets.join(", ") : <span className="text-accent">{d.noWallets}</span>}</td>
               <td>

@@ -6,6 +6,7 @@ import { getDictionary, interpolate } from "./i18n";
 import { queueEmail } from "./mail.server";
 import { formatPhone } from "./phone";
 import { readSetting } from "./setting-store.server";
+import { systemTimeZone } from "./settings.server";
 import { publicOrigin } from "./site.server";
 import { walletName } from "./wallets";
 
@@ -118,5 +119,5 @@ async function message(event: AlertEvent, id: string): Promise<string | null> {
   }
   const d = await db.device.findUnique({ where: { id } });
   if (!d) return null;
-  return lines(interpolate(t.offline, { name: d.name, time: d.lastSeenAt ? formatDateTime(d.lastSeenAt, "bn") : "—" }), link(`/admin/devices/${d.id}`));
+  return lines(interpolate(t.offline, { name: d.name, time: d.lastSeenAt ? formatDateTime(d.lastSeenAt, "bn", await systemTimeZone()) : "—" }), link(`/admin/devices/${d.id}`));
 }

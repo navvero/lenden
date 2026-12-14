@@ -9,6 +9,7 @@ import { formatDate, formatPrice } from "~/lib/format";
 import { getDictionary } from "~/lib/i18n";
 import { pageMeta } from "~/lib/meta";
 import { requireLocale } from "~/lib/route.server";
+import { useSystemTimeZone } from "~/lib/timezone-context";
 import { useLocale, useLocalePath, useT } from "~/lib/use-app";
 
 const PAGE_SIZE = 50;
@@ -60,6 +61,7 @@ export const meta: Route.MetaFunction = ({ loaderData }) => pageMeta(loaderData?
 export default function Invoices({ loaderData }: Route.ComponentProps) {
   const t = useT();
   const locale = useLocale();
+  const calendarZone = useSystemTimeZone();
   const lp = useLocalePath();
   const v = t.admin.invoices;
   const [params] = useSearchParams();
@@ -103,8 +105,8 @@ export default function Invoices({ loaderData }: Route.ComponentProps) {
                 </Link>
               </td>
               <td>{x.customer}</td>
-              <td className="whitespace-nowrap">{formatDate(x.issueDate, locale)}</td>
-              <td className={clsx("whitespace-nowrap", x.overdue && "text-error")}>{x.dueDate ? formatDate(x.dueDate, locale) : "—"}</td>
+              <td className="whitespace-nowrap">{formatDate(x.issueDate, locale, calendarZone)}</td>
+              <td className={clsx("whitespace-nowrap", x.overdue && "text-error")}>{x.dueDate ? formatDate(x.dueDate, locale, calendarZone) : "—"}</td>
               <td className="whitespace-nowrap font-semibold text-ink">{formatPrice(x.totalMinor, locale)}</td>
               <td>
                 <Pill className={x.overdue ? "bg-error-soft text-error" : invoiceTone[x.status]}>{x.overdue ? v.overdue : v.statuses[x.status]}</Pill>

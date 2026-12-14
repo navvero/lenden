@@ -16,6 +16,7 @@ import { publicOrigin } from "~/lib/site.server";
 import { pageMeta } from "~/lib/meta";
 import { formatPhone } from "~/lib/phone";
 import { requireLocale } from "~/lib/route.server";
+import { useTimeZone } from "~/lib/timezone-context";
 import { useLocale, useLocalePath, useT } from "~/lib/use-app";
 import { isOnline } from "~/lib/wallets";
 
@@ -145,16 +146,17 @@ function PairingPanel({ pairedAt }: { pairedAt: string | null }) {
 export default function DeviceEdit({ loaderData, actionData }: Route.ComponentProps) {
   const t = useT();
   const locale = useLocale();
+  const timeZone = useTimeZone();
   const lp = useLocalePath();
   const d = t.admin.devices;
   const x = loaderData.device;
   const info: [string, string][] = x
     ? [
         [d.status, x.paired ? (x.online ? d.online : d.offline) : d.notPaired],
-        [d.lastSeen, x.lastSeenAt ? formatDateTime(x.lastSeenAt, locale) : "—"],
+        [d.lastSeen, x.lastSeenAt ? formatDateTime(x.lastSeenAt, locale, timeZone) : "—"],
         [d.battery, x.battery != null ? `${formatNumber(x.battery, locale)}%` : "—"],
         [d.appVersion, x.appVersion ?? "—"],
-        [d.pairedAt, x.pairedAt ? formatDateTime(x.pairedAt, locale) : "—"],
+        [d.pairedAt, x.pairedAt ? formatDateTime(x.pairedAt, locale, timeZone) : "—"],
         [d.key, x.keyPrefix ? `${x.keyPrefix}…` : "—"],
       ]
     : [];

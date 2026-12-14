@@ -3,6 +3,7 @@ import { requireStaff } from "~/lib/admin.server";
 import { db } from "~/lib/db.server";
 import { paidWhere, readFilters, sourceOf, toCsv } from "~/lib/reports.server";
 import { requireLocale } from "~/lib/route.server";
+import { systemTimeZone } from "~/lib/settings.server";
 import { nationalPart } from "~/lib/phone";
 import { providerSlug } from "~/lib/wallets";
 
@@ -21,7 +22,7 @@ const phone = (value: string | null | undefined) => {
 export async function loader({ request, params, url }: Route.LoaderArgs) {
   requireLocale(params);
   await requireStaff(request);
-  const f = readFilters(url);
+  const f = readFilters(url, await systemTimeZone());
   const type = url.searchParams.get("type") === "sms" ? "sms" : "payments";
   let csv: string;
   if (type === "payments") {

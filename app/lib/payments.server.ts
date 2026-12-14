@@ -3,9 +3,9 @@ import { Prisma, type Payment, type Wallet, type WalletSms } from "~/generated/p
 import { customerFor } from "./customers.server";
 import { db } from "./db.server";
 import { alertOwner } from "./notify.server";
-import { dhakaDayStart } from "./format";
 import { queueEmail, sendPaymentPaidEmails, sendRefundEmail, sendSmartPaymentEmail } from "./mail.server";
-import { paymentExpiryMinutes } from "./settings.server";
+import { paymentExpiryMinutes, systemTimeZone } from "./settings.server";
+import { dayStart } from "./timezone";
 import { dueMinor, feeFor } from "./wallets";
 import { notifyApp } from "./webhooks.server";
 
@@ -98,12 +98,12 @@ export async function expireStalePayments() {
   for (const id of ids) notifyApp(id, "payment.expired");
 }
 
-/** Money each wallet received today (Bangladesh time), from its money-received SMS. */
+/** Money each wallet received today (system timezone), from its money-received SMS. */
 async function receivedToday(walletIds: string[]) {
   if (!walletIds.length) return new Map<string, number>();
   const rows = await db.walletSms.groupBy({
     by: ["walletId"],
-    where: { walletId: { in: walletIds }, status: "PARSED", receivedAt: { gte: dhakaDayStart(new Date()) } },
+    where: { walletId: { in: walletIds }, status: "PARSED", receivedAt: { gte: dayStart(new Date(), await systemTimeZone()) } },
     _sum: { amountMinor: true },
   });
   return new Map(rows.map((r) => [r.walletId!, r._sum.amountMinor ?? 0]));

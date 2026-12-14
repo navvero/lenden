@@ -15,6 +15,7 @@ import { requireLocale } from "~/lib/route.server";
 import { getGeneralSettings } from "~/lib/settings.server";
 import { dashboardStats } from "~/lib/stats.server";
 import { storageConfigured } from "~/lib/storage.server";
+import { useTimeZone } from "~/lib/timezone-context";
 import { useLocale, useLocalePath, useT } from "~/lib/use-app";
 
 /** Money in (today, 7 and 30 days), what needs a look, wallets, phones and setup. */
@@ -83,6 +84,7 @@ function Alert({ tone, icon, to, children }: { tone: "accent" | "error"; icon: R
 export default function Dashboard({ loaderData }: Route.ComponentProps) {
   const t = useT();
   const locale = useLocale();
+  const timeZone = useTimeZone();
   const lp = useLocalePath();
   const d = t.admin.dashboard;
   const { checks, stats } = loaderData;
@@ -214,7 +216,7 @@ export default function Dashboard({ loaderData }: Route.ComponentProps) {
                   <OnlineDot online={x.online} label={x.name} />
                   <span className="text-caption text-muted">
                     {x.battery != null ? `${formatNumber(x.battery, locale)}% · ` : ""}
-                    {x.lastSeenAt ? formatDateTime(x.lastSeenAt, locale) : "—"}
+                    {x.lastSeenAt ? formatDateTime(x.lastSeenAt, locale, timeZone) : "—"}
                   </span>
                 </li>
               ))}
@@ -232,7 +234,7 @@ export default function Dashboard({ loaderData }: Route.ComponentProps) {
               <tr key={p.id} className="hover:bg-surface-soft">
                 <td className="whitespace-nowrap">
                   <Link to={lp(`/admin/payments/${p.id}`)} className="font-semibold text-ink hover:underline">
-                    {formatDateTime(p.paidAt, locale)}
+                    {formatDateTime(p.paidAt, locale, timeZone)}
                   </Link>
                 </td>
                 <td>{p.description || "—"}</td>

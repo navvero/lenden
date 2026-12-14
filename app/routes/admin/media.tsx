@@ -15,6 +15,7 @@ import { createMedia, deleteMedia, MEDIA_ACCEPT, MEDIA_MAX_BYTES, mediaUsageMap,
 import { pageMeta } from "~/lib/meta";
 import { requireLocale } from "~/lib/route.server";
 import { storageConfigured } from "~/lib/storage.server";
+import { useTimeZone } from "~/lib/timezone-context";
 import { useLocale, useLocalePath, useT } from "~/lib/use-app";
 
 const PAGE_SIZE = 48;
@@ -99,6 +100,7 @@ export const meta: Route.MetaFunction = ({ loaderData }) => pageMeta(loaderData?
 export default function AdminMedia({ loaderData, actionData }: Route.ComponentProps) {
   const t = useT();
   const locale = useLocale();
+  const timeZone = useTimeZone();
   const lp = useLocalePath();
   const ask = useConfirm();
   const submit = useSubmit();
@@ -211,7 +213,7 @@ export default function AdminMedia({ loaderData, actionData }: Route.ComponentPr
                     {m.fileName}
                   </p>
                   <p className="text-caption text-muted">
-                    {formatBytes(m.sizeBytes, locale)} · {formatDate(m.createdAt, locale)}
+                    {formatBytes(m.sizeBytes, locale)} · {formatDate(m.createdAt, locale, timeZone)}
                   </p>
                   <div className="mt-auto flex items-center justify-between gap-xxs pt-xxs">
                     {m.usedIn.length ? (

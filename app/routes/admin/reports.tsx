@@ -6,19 +6,22 @@ import { EmptyRow, Field, PageHeader, Panel, Select, smallBtn, smallPrimary, Tab
 import { ProviderBadge } from "~/components/wallet/ProviderBadge";
 import { requireStaff } from "~/lib/admin.server";
 import { db } from "~/lib/db.server";
-import { formatDate, formatNumber, formatPrice } from "~/lib/format";
+import { formatDay, formatNumber, formatPrice } from "~/lib/format";
 import { getDictionary, interpolate } from "~/lib/i18n";
 import { pageMeta } from "~/lib/meta";
 import { SOURCES, sourceOf, type Source } from "~/lib/reports";
 import { paidWhere, readFilters } from "~/lib/reports.server";
 import { requireLocale } from "~/lib/route.server";
+import { useSystemTimeZone } from "~/lib/timezone-context";
+import { systemTimeZone } from "~/lib/settings.server";
 import { byDay, dayKeys, received } from "~/lib/stats.server";
 import { useLocale, useLocalePath, useT } from "~/lib/use-app";
 
 export async function loader({ request, params, url }: Route.LoaderArgs) {
   const locale = requireLocale(params);
   await requireStaff(request);
-  const f = readFilters(url);
+  const zone = await systemTimeZone();
+  const f = readFilters(url, zone);
   const [payments, wallets, smsIn, smsUnmatched, refunds] = await Promise.all([
     db.payment.findMany({
       where: paidWhere(f),
@@ -52,7 +55,7 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
     summary: { count: payments.length, amountMinor: total, average: payments.length ? Math.round(total / payments.length) : 0 },
     refunds: { count: refunds._count, amountMinor: refunds._sum.amountMinor ?? 0 },
     sms: { count: smsIn._count, amountMinor: smsIn._sum.amountMinor ?? 0, unmatchedCount: smsUnmatched._count, unmatchedMinor: smsUnmatched._sum.amountMinor ?? 0 },
-    days: byDay(payments, dayKeys(f.start, f.end)),
+    days: byDay(payments, dayKeys(f.start, f.end, zone), zone),
     byWallet: wallets.filter((w) => byWallet.has(w.id)).map((w) => ({ ...w, ...byWallet.get(w.id)! })),
     bySource: SOURCES.filter((s) => bySource.has(s)).map((s) => ({ source: s, ...bySource.get(s)! })),
   };
@@ -63,6 +66,7 @@ export const meta: Route.MetaFunction = ({ loaderData }) => pageMeta(loaderData?
 export default function Reports({ loaderData }: Route.ComponentProps) {
   const t = useT();
   const locale = useLocale();
+  const systemZone = useSystemTimeZone().replace(/_/g, " ");
   const lp = useLocalePath();
   const r = t.admin.reports;
   const [params] = useSearchParams();
@@ -118,7 +122,7 @@ export default function Reports({ loaderData }: Route.ComponentProps) {
       </Form>
 
       <div className="grid gap-lg">
-        <p className="text-body-sm text-muted">{interpolate(r.range, { from: formatDate(f.from, locale), to: formatDate(f.to, locale) })}</p>
+        <p className="text-body-sm text-muted">{interpolate(r.range, { from: formatDay(f.from, locale), to: formatDay(f.to, locale), zone: systemZone })}</p>
         <div className="grid gap-md sm:grid-cols-2 lg:grid-cols-4">
           {tiles.map(([label, value, sub]) => (
             <div key={label} className="rounded-xl border border-hairline bg-canvas p-lg">
@@ -179,7 +183,7 @@ export default function Reports({ loaderData }: Route.ComponentProps) {
             <tbody>
               {[...days].reverse().map((d) => (
                 <tr key={d.day} className={d.count ? undefined : "text-muted"}>
-                  <td className="whitespace-nowrap">{formatDate(d.day, locale)}</td>
+                  <td className="whitespace-nowrap">{formatDay(d.day, locale)}</td>
                   <td>{formatNumber(d.count, locale)}</td>
                   <td className="whitespace-nowrap text-right">{formatPrice(d.amountMinor, locale)}</td>
                 </tr>

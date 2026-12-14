@@ -13,11 +13,10 @@ import { getDictionary, localizePath } from "~/lib/i18n";
 import { linkUrl, newSlug, SLUG } from "~/lib/links.server";
 import { pageMeta } from "~/lib/meta";
 import { requireLocale } from "~/lib/route.server";
+import { toLocalInput, zonedTime } from "~/lib/timezone";
+import { viewerTimeZone } from "~/lib/timezone.server";
 import { useT } from "~/lib/use-app";
 
-const DHAKA = "+06:00";
-/** Stored UTC → "YYYY-MM-DDTHH:mm" in Bangladesh time, for datetime-local inputs. */
-const toLocalInput = (d: Date) => new Date(d.getTime() + 6 * 3600_000).toISOString().slice(0, 16);
 
 export async function loader({ request, params }: Route.LoaderArgs) {
   const locale = requireLocale(params);
@@ -27,7 +26,8 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   if (!link) throw data("Not Found", { status: 404 });
   return {
     locale,
-    link: { ...link, expiresAt: link.expiresAt ? toLocalInput(link.expiresAt) : "" },
+    // datetime-local values are in the viewer's timezone, like every time they see.
+    link: { ...link, expiresAt: link.expiresAt ? toLocalInput(link.expiresAt, await viewerTimeZone(request)) : "" },
     url: linkUrl(link.slug, request),
     payments: await db.payment.count({ where: { linkId: link.id } }),
     fields: methodFields(link),
@@ -86,7 +86,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   const slug = v.slug || (id ? "" : newSlug());
   if (slug && !SLUG.test(slug)) return data({ error: l.badSlug }, { status: 400 });
   if (slug && (await db.paymentLink.findFirst({ where: { slug, ...(id ? { id: { not: id } } : {}) } }))) return data({ error: l.slugTaken }, { status: 400 });
-  const expiresAt = v.expiresAt ? new Date(`${v.expiresAt}:00${DHAKA}`) : null;
+  const expiresAt = v.expiresAt ? zonedTime(v.expiresAt, await viewerTimeZone(request)) : null;
   if (expiresAt && Number.isNaN(expiresAt.getTime())) return data({ error: t.errors.invalid }, { status: 400 });
 
   const values = {

@@ -10,6 +10,7 @@ import { formatDateTime, formatNumber, formatPrice } from "~/lib/format";
 import { getDictionary, interpolate, localizePath } from "~/lib/i18n";
 import { pageMeta } from "~/lib/meta";
 import { requireLocale } from "~/lib/route.server";
+import { useTimeZone } from "~/lib/timezone-context";
 import { useLocale, useLocalePath, useT } from "~/lib/use-app";
 import { bdPhone } from "~/lib/validation";
 
@@ -84,6 +85,7 @@ export const meta: Route.MetaFunction = ({ loaderData }) =>
 export default function CustomerEdit({ loaderData, actionData }: Route.ComponentProps) {
   const t = useT();
   const locale = useLocale();
+  const timeZone = useTimeZone();
   const lp = useLocalePath();
   const c = t.admin.customers;
   const x = loaderData.customer;
@@ -118,7 +120,7 @@ export default function CustomerEdit({ loaderData, actionData }: Route.Component
                 <tr key={p.id} className="hover:bg-surface-soft">
                   <td className="whitespace-nowrap">
                     <Link to={lp(`/admin/payments/${p.id}`)} className="text-primary underline underline-offset-4">
-                      {formatDateTime(p.createdAt, locale)}
+                      {formatDateTime(p.createdAt, locale, timeZone)}
                     </Link>
                   </td>
                   <td>{p.description || "—"}</td>

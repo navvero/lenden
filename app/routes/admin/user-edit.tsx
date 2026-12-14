@@ -14,6 +14,7 @@ import { queueEmail, sendAccessEmail, sendPasswordChangedEmail } from "~/lib/mai
 import { pageMeta } from "~/lib/meta";
 import { formatPhone } from "~/lib/phone";
 import { requireLocale } from "~/lib/route.server";
+import { useTimeZone } from "~/lib/timezone-context";
 import { useLocale, useT } from "~/lib/use-app";
 import { bdPhone, password } from "~/lib/validation";
 
@@ -109,13 +110,14 @@ export const meta: Route.MetaFunction = ({ loaderData }) =>
 export default function UserEdit({ loaderData, actionData }: Route.ComponentProps) {
   const t = useT();
   const locale = useLocale();
+  const timeZone = useTimeZone();
   const { user: u, access } = loaderData;
   const readOnly = !access.canEdit;
   return (
     <div>
       <PageHeader
         title={u ? u.name : t.admin.users.new}
-        description={u ? `${formatPhone(u.phone)} · ${t.admin.users.joined} ${formatDate(u.joined, locale)}` : t.admin.users.newHint}
+        description={u ? `${formatPhone(u.phone)} · ${t.admin.users.joined} ${formatDate(u.joined, locale, timeZone)}` : t.admin.users.newHint}
         back={{ to: "/admin/users", label: t.admin.nav.users }}
       />
       {readOnly ? (

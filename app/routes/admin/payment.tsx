@@ -19,6 +19,7 @@ import { checkoutUrl } from "~/lib/site.server";
 import { redeliver } from "~/lib/webhooks.server";
 import { formatPhone } from "~/lib/phone";
 import { requireLocale } from "~/lib/route.server";
+import { useTimeZone } from "~/lib/timezone-context";
 import { useLocale, useLocalePath, useT } from "~/lib/use-app";
 import { PROVIDER_NAMES } from "~/lib/wallets";
 
@@ -171,6 +172,7 @@ export const meta: Route.MetaFunction = ({ loaderData }) => pageMeta(loaderData?
 export default function PaymentDetail({ loaderData, actionData }: Route.ComponentProps) {
   const t = useT();
   const locale = useLocale();
+  const timeZone = useTimeZone();
   const p = t.admin.payments;
   const lp = useLocalePath();
   const { payment: x, events, candidates, link, deliveries } = loaderData;
@@ -181,10 +183,10 @@ export default function PaymentDetail({ loaderData, actionData }: Route.Componen
     [t.auth.name, x.customerName],
     [t.auth.phone, x.customerPhone ? formatPhone(x.customerPhone) : null],
     [t.auth.email, x.customerEmail],
-    [p.created, `${formatDateTime(x.createdAt, locale)}${x.createdBy ? ` · ${x.createdBy}` : x.app ? ` · ${x.app.name}` : ""}`],
+    [p.created, `${formatDateTime(x.createdAt, locale, timeZone)}${x.createdBy ? ` · ${x.createdBy}` : x.app ? ` · ${x.app.name}` : ""}`],
     [p.externalId, x.externalId],
-    [x.status === "PENDING" ? p.expires : p.expired, x.status === "PENDING" || x.status === "EXPIRED" || x.status === "CANCELLED" ? formatDateTime(x.expiresAt, locale) : null],
-    [p.paidAt, x.paidAt ? formatDateTime(x.paidAt, locale) : null],
+    [x.status === "PENDING" ? p.expires : p.expired, x.status === "PENDING" || x.status === "EXPIRED" || x.status === "CANCELLED" ? formatDateTime(x.expiresAt, locale, timeZone) : null],
+    [p.paidAt, x.paidAt ? formatDateTime(x.paidAt, locale, timeZone) : null],
     [p.fee, x.feeMinor ? formatPrice(x.feeMinor, locale) : null],
     [p.paidAmount, x.paidAmountMinor != null ? formatPrice(x.paidAmountMinor, locale) : null],
     [p.refundedAmount, x.refundedMinor ? formatPrice(x.refundedMinor, locale) : null],
@@ -277,7 +279,7 @@ export default function PaymentDetail({ loaderData, actionData }: Route.Componen
           {x.sms ? (
             <div className="mt-md rounded-md bg-surface-soft p-sm">
               <p className="text-caption text-muted">
-                {p.proof} · {formatDateTime(x.sms.receivedAt, locale)}
+                {p.proof} · {formatDateTime(x.sms.receivedAt, locale, timeZone)}
               </p>
               <p className="mt-xxs whitespace-pre-line break-words text-caption text-body">{x.sms.body}</p>
             </div>
@@ -289,7 +291,7 @@ export default function PaymentDetail({ loaderData, actionData }: Route.Componen
             {x.method ? (
               <p className="mb-sm flex items-center gap-xs text-body-sm text-ink">
                 <MethodBadge kind={x.method.kind} logoUrl={x.method.logoUrl} label={x.method.label} size="sm" /> {x.method.label}
-                {x.submittedAt ? <span className="text-caption text-muted">· {formatDateTime(x.submittedAt, locale)}</span> : null}
+                {x.submittedAt ? <span className="text-caption text-muted">· {formatDateTime(x.submittedAt, locale, timeZone)}</span> : null}
               </p>
             ) : null}
             <dl className="grid gap-sm sm:grid-cols-2">
@@ -367,7 +369,7 @@ export default function PaymentDetail({ loaderData, actionData }: Route.Componen
               <tbody>
                 {candidates.map((s) => (
                   <tr key={s.id}>
-                    <td className="whitespace-nowrap">{formatDateTime(s.receivedAt, locale)}</td>
+                    <td className="whitespace-nowrap">{formatDateTime(s.receivedAt, locale, timeZone)}</td>
                     <td>
                       <span className="flex items-center gap-xs">
                         <ProviderBadge provider={s.provider} logoUrl={s.wallet?.logoUrl} size="sm" />
@@ -421,7 +423,7 @@ export default function PaymentDetail({ loaderData, actionData }: Route.Componen
                       <span className="font-semibold text-ink">{formatPrice(r.amountMinor, locale)}</span> <span className="text-muted">“{r.note}”</span>
                     </span>
                     <span className="text-caption text-muted">
-                      {formatDateTime(r.at, locale)}
+                      {formatDateTime(r.at, locale, timeZone)}
                       {r.by ? ` · ${r.by}` : ""}
                     </span>
                   </li>
@@ -449,7 +451,7 @@ export default function PaymentDetail({ loaderData, actionData }: Route.Componen
               <tbody>
                 {deliveries.map((d) => (
                   <tr key={d.id}>
-                    <td className="whitespace-nowrap">{formatDateTime(d.at, locale)}</td>
+                    <td className="whitespace-nowrap">{formatDateTime(d.at, locale, timeZone)}</td>
                     <td className="text-code">{d.event}</td>
                     <td>
                       <Pill className={webhookTone[d.status]}>{t.admin.apps.statuses[d.status]}</Pill>
@@ -475,7 +477,7 @@ export default function PaymentDetail({ loaderData, actionData }: Route.Componen
           <ol className="flex flex-col gap-sm">
             {events.map((e) => (
               <li key={e.id} className="flex flex-col gap-xxs border-l-2 border-hairline pl-sm sm:flex-row sm:items-baseline sm:gap-sm">
-                <span className="whitespace-nowrap text-caption text-muted">{formatDateTime(e.at, locale)}</span>
+                <span className="whitespace-nowrap text-caption text-muted">{formatDateTime(e.at, locale, timeZone)}</span>
                 <span className="text-body-sm text-ink">
                   {p.events[e.type]}
                   {e.trxId ? <span className="ml-xs text-code text-muted">{e.trxId}</span> : null}

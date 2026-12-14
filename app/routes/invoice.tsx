@@ -14,6 +14,7 @@ import { formatPhone } from "~/lib/phone";
 import { clientIp, hit, isLimited } from "~/lib/rate-limit.server";
 import { requireLocale } from "~/lib/route.server";
 import { checkoutBusiness, getGeneralSettings } from "~/lib/settings.server";
+import { useTimeZone, useSystemTimeZone } from "~/lib/timezone-context";
 import { useLocale, useT } from "~/lib/use-app";
 
 /** The public invoice: what's owed, a "Pay now" button while open, and a print view. Drafts are not public. */
@@ -68,6 +69,8 @@ export default function InvoicePage({ loaderData, actionData }: Route.ComponentP
   const t = useT();
   const v = t.invoice;
   const locale = useLocale();
+  const timeZone = useTimeZone();
+  const calendarZone = useSystemTimeZone();
   const busy = useNavigation().state !== "idle";
   const { business, invoice: x } = loaderData;
   const stamp = x.status === "PAID" ? v.paidStamp : x.status === "VOID" ? v.voidStamp : x.overdue ? v.overdue : null;
@@ -107,17 +110,17 @@ export default function InvoicePage({ loaderData, actionData }: Route.ComponentP
           </div>
           <dl className="grid grid-cols-[auto_1fr] content-start gap-x-md gap-y-xxs self-start text-body-sm sm:justify-self-end">
             <dt className="text-muted">{v.issued}</dt>
-            <dd className="text-ink">{formatDate(x.issueDate, locale)}</dd>
+            <dd className="text-ink">{formatDate(x.issueDate, locale, calendarZone)}</dd>
             {x.dueDate ? (
               <>
                 <dt className="text-muted">{v.due}</dt>
-                <dd className={x.overdue ? "text-error" : "text-ink"}>{formatDate(x.dueDate, locale)}</dd>
+                <dd className={x.overdue ? "text-error" : "text-ink"}>{formatDate(x.dueDate, locale, calendarZone)}</dd>
               </>
             ) : null}
             {x.paidAt ? (
               <>
                 <dt className="text-muted">{v.paid}</dt>
-                <dd className="text-ink">{formatDateTime(x.paidAt, locale)}</dd>
+                <dd className="text-ink">{formatDateTime(x.paidAt, locale, timeZone)}</dd>
               </>
             ) : null}
           </dl>

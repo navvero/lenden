@@ -5,6 +5,9 @@ import { Toast } from "~/components/ui/Toast";
 import { getUser } from "~/lib/auth.server";
 import { localeFromPath } from "~/lib/i18n";
 import { getSession, sessionStorage } from "~/lib/session.server";
+import { systemTimeZone } from "~/lib/settings.server";
+import { TimeZoneProvider } from "~/lib/timezone-context";
+import { viewerTimeZone } from "~/lib/timezone.server";
 import "./styles/app.css";
 
 export const links: Route.LinksFunction = () => [
@@ -22,8 +25,9 @@ export async function loader({ request, url }: Route.LoaderArgs) {
   const session = await getSession(request);
   const toast = session.get("toast") ?? null;
   const user = await getUser(request);
+  const [system, viewer] = await Promise.all([systemTimeZone(), viewerTimeZone(request)]);
   return data(
-    { locale, user, toast },
+    { locale, user, toast, timeZone: { system, viewer } },
     toast ? { headers: { "Set-Cookie": await sessionStorage.commitSession(session) } } : undefined,
   );
 }
@@ -60,11 +64,13 @@ export function Layout({ children }: { children: React.ReactNode }) {
   );
 }
 
-export default function App() {
+export default function App({ loaderData }: Route.ComponentProps) {
   return (
-    <ConfirmProvider>
-      <Outlet />
-    </ConfirmProvider>
+    <TimeZoneProvider viewer={loaderData.timeZone.viewer} system={loaderData.timeZone.system}>
+      <ConfirmProvider>
+        <Outlet />
+      </ConfirmProvider>
+    </TimeZoneProvider>
   );
 }
 

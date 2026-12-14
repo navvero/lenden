@@ -10,6 +10,7 @@ import { getDictionary } from "~/lib/i18n";
 import { pageMeta } from "~/lib/meta";
 import { formatPhone } from "~/lib/phone";
 import { requireLocale } from "~/lib/route.server";
+import { useTimeZone } from "~/lib/timezone-context";
 import { useLocale, useLocalePath, useT } from "~/lib/use-app";
 
 const TABS = ["", "ADMIN", "STAFF"] as const;
@@ -38,6 +39,7 @@ export const meta: Route.MetaFunction = ({ loaderData }) => pageMeta(loaderData?
 export default function AdminUsers({ loaderData }: Route.ComponentProps) {
   const t = useT();
   const locale = useLocale();
+  const timeZone = useTimeZone();
   const lp = useLocalePath();
   const [params] = useSearchParams();
   const type = params.get("type") ?? "";
@@ -89,7 +91,7 @@ export default function AdminUsers({ loaderData }: Route.ComponentProps) {
               <td>
                 <Pill className={roleTone[u.role]}>{t.admin.roles[u.role]}</Pill>
               </td>
-              <td className="whitespace-nowrap">{formatDate(u.joined, locale)}</td>
+              <td className="whitespace-nowrap">{formatDate(u.joined, locale, timeZone)}</td>
               <td>
                 <StatusPill active={u.isActive} />
               </td>

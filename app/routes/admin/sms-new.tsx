@@ -7,6 +7,8 @@ import { db } from "~/lib/db.server";
 import { getDictionary, interpolate, localizePath } from "~/lib/i18n";
 import { pageMeta } from "~/lib/meta";
 import { requireLocale } from "~/lib/route.server";
+import { zonedTime } from "~/lib/timezone";
+import { viewerTimeZone } from "~/lib/timezone.server";
 import { PROVIDER_SENDERS } from "~/lib/sms-parser";
 import { recordSms, sanitizeReceivedAt } from "~/lib/sms.server";
 import { useT } from "~/lib/use-app";
@@ -23,7 +25,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 const schema = z.object({
   walletId: z.string().min(1),
   body: z.string().trim().min(10).max(1000),
-  /** datetime-local in Bangladesh time; empty = now. */
+  /** datetime-local in the viewer's timezone; empty = now. */
   receivedAt: z.string().trim().max(20),
 });
 
@@ -35,7 +37,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   if (!parsed.success) return data({ error: t.admin.sms.pasteError }, { status: 400 });
   const wallet = await db.wallet.findUnique({ where: { id: parsed.data.walletId } });
   if (!wallet) return data({ error: t.errors.invalid }, { status: 400 });
-  const at = parsed.data.receivedAt ? new Date(`${parsed.data.receivedAt}:00+06:00`) : null;
+  const at = parsed.data.receivedAt ? zonedTime(parsed.data.receivedAt, await viewerTimeZone(request)) : null;
   const saved = await recordSms({
     sender: PROVIDER_SENDERS[wallet.provider][0],
     provider: wallet.provider,

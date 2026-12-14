@@ -18,20 +18,25 @@ import { sendInvoiceEmail } from "~/lib/mail.server";
 import { pageMeta } from "~/lib/meta";
 import { createPayment, markPaidWithoutSms } from "~/lib/payments.server";
 import { requireLocale } from "~/lib/route.server";
+import { systemTimeZone } from "~/lib/settings.server";
+import { dateKey, zonedTime } from "~/lib/timezone";
+import { useTimeZone } from "~/lib/timezone-context";
 import { useLocale, useLocalePath, useT } from "~/lib/use-app";
 import { bdPhone } from "~/lib/validation";
 
-/** Stored UTC → YYYY-MM-DD in Bangladesh time, for date inputs. */
-const toDateInput = (d: Date) => new Date(d.getTime() + 6 * 3600_000).toISOString().slice(0, 10);
 
 export async function loader({ request, params }: Route.LoaderArgs) {
   const locale = requireLocale(params);
   const user = await requireStaff(request);
-  if (params.id === "new") return { locale, isAdmin: user.role === "ADMIN", invoice: null, items: [], payments: [], url: null };
+  // Invoice dates are calendar days in the system timezone.
+  const zone = await systemTimeZone();
+  const today = dateKey(new Date(), zone);
+  if (params.id === "new") return { locale, today, isAdmin: user.role === "ADMIN", invoice: null, items: [], payments: [], url: null };
   const invoice = await db.invoice.findUnique({ where: { id: params.id }, include: { items: { orderBy: { sortOrder: "asc" } }, payments: { orderBy: { createdAt: "desc" } } } });
   if (!invoice) throw data("Not Found", { status: 404 });
   return {
     locale,
+    today,
     isAdmin: user.role === "ADMIN",
     invoice: {
       id: invoice.id,
@@ -42,8 +47,8 @@ export async function loader({ request, params }: Route.LoaderArgs) {
       customerEmail: invoice.customerEmail,
       customerAddress: invoice.customerAddress,
       locale: invoice.locale,
-      issueDate: toDateInput(invoice.issueDate),
-      dueDate: invoice.dueDate ? toDateInput(invoice.dueDate) : "",
+      issueDate: dateKey(invoice.issueDate, zone),
+      dueDate: invoice.dueDate ? dateKey(invoice.dueDate, zone) : "",
       discountMinor: invoice.discountMinor,
       totalMinor: invoice.totalMinor,
       note: invoice.note,
@@ -68,14 +73,12 @@ const schema = z.object({
   note: z.string().max(20000),
 });
 
-/** YYYY-MM-DD as the start of that day in Bangladesh. */
-const dhakaDate = (value: string) => new Date(`${value}T00:00:00+06:00`);
-
 export async function action({ request, params }: Route.ActionArgs) {
   const locale = requireLocale(params);
   const t = getDictionary(locale);
   const v = t.admin.invoices;
   const user = await requireStaff(request);
+  const zone = await systemTimeZone();
   const form = await request.formData();
   const intent = String(form.get("intent") ?? "");
   const id = params.id === "new" ? null : params.id;
@@ -127,8 +130,8 @@ export async function action({ request, params }: Route.ActionArgs) {
     customerEmail: f.customerEmail,
     customerAddress: f.customerAddress,
     locale: f.locale,
-    issueDate: dhakaDate(f.issueDate),
-    dueDate: f.dueDate ? dhakaDate(f.dueDate) : null,
+    issueDate: zonedTime(f.issueDate, zone),
+    dueDate: f.dueDate ? zonedTime(f.dueDate, zone) : null,
     discountMinor: f.discountMinor,
     note: sanitizeRichText(f.note),
   };
@@ -150,11 +153,11 @@ export const meta: Route.MetaFunction = ({ loaderData }) => pageMeta(loaderData?
 export default function InvoiceEdit({ loaderData, actionData }: Route.ComponentProps) {
   const t = useT();
   const locale = useLocale();
+  const timeZone = useTimeZone();
   const lp = useLocalePath();
   const v = t.admin.invoices;
   const { invoice: x, items, payments, url } = loaderData;
   const editable = !x || x.status === "DRAFT" || x.status === "OPEN";
-  const today = new Date(Date.now() + 6 * 3600_000).toISOString().slice(0, 10);
   return (
     <div>
       <PageHeader title={x ? x.number : v.new} description={x ? undefined : v.newHint} back={{ to: "/admin/invoices", label: t.admin.nav.invoices }}>
@@ -162,7 +165,7 @@ export default function InvoiceEdit({ loaderData, actionData }: Route.ComponentP
           <div className="mt-xs flex items-center gap-xs">
             <Pill className={invoiceTone[x.status]}>{v.statuses[x.status]}</Pill>
             <span className="text-body-sm text-ink">{formatPrice(x.totalMinor, locale)}</span>
-            {x.paidAt ? <span className="text-caption text-muted">· {formatDateTime(x.paidAt, locale)}</span> : null}
+            {x.paidAt ? <span className="text-caption text-muted">· {formatDateTime(x.paidAt, locale, timeZone)}</span> : null}
           </div>
         ) : null}
       </PageHeader>
@@ -204,7 +207,7 @@ export default function InvoiceEdit({ loaderData, actionData }: Route.ComponentP
               <TextArea label={v.address} name="customerAddress" defaultValue={x?.customerAddress} rows={2} maxLength={300} className="sm:col-span-2" />
             </FormSection>
             <FormSection title={v.dates}>
-              <Field label={v.issued} name="issueDate" type="date" defaultValue={x?.issueDate ?? today} required />
+              <Field label={v.issued} name="issueDate" type="date" defaultValue={x?.issueDate ?? loaderData.today} required />
               <Field label={v.due} name="dueDate" type="date" defaultValue={x?.dueDate} />
             </FormSection>
             <FormSection title={v.items} description={v.itemsHint}>
@@ -241,7 +244,7 @@ export default function InvoiceEdit({ loaderData, actionData }: Route.ComponentP
                   <tr key={p.id}>
                     <td className="whitespace-nowrap">
                       <Link to={lp(`/admin/payments/${p.id}`)} className="font-semibold text-ink hover:underline">
-                        {formatDateTime(p.at, locale)}
+                        {formatDateTime(p.at, locale, timeZone)}
                       </Link>
                     </td>
                     <td>{formatPrice(p.amountMinor, locale)}</td>

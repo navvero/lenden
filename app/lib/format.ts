@@ -19,43 +19,22 @@ export function formatPrice(minor: number, locale: Locale): string {
   return `৳${locale === "bn" ? toBanglaDigits(formatted) : formatted}`;
 }
 
-export function formatDate(date: Date | string, locale: Locale): string {
-  return new Intl.DateTimeFormat(locale === "bn" ? "bn-BD" : "en-GB", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  }).format(new Date(date));
+/** A moment's calendar date in a timezone ("14 December 2026"). */
+export function formatDate(date: Date | string, locale: Locale, timeZone: string): string {
+  return new Intl.DateTimeFormat(locale === "bn" ? "bn-BD" : "en-GB", { day: "numeric", month: "long", year: "numeric", timeZone }).format(new Date(date));
 }
 
-/** Date and time, e.g. "13 Dec 2026, 10:20" (Bangladesh time). */
-export function formatDateTime(date: Date | string, locale: Locale): string {
-  return new Intl.DateTimeFormat(locale === "bn" ? "bn-BD" : "en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    timeZone: "Asia/Dhaka",
-  }).format(new Date(date));
+/** A day key ("2026-12-14") as a date; keys are already calendar days, so no timezone applies. */
+export const formatDay = (key: string, locale: Locale) => formatDate(`${key}T00:00:00Z`, locale, "UTC");
+
+/** A moment's date and time in a timezone. */
+export function formatDateTime(date: Date | string, locale: Locale, timeZone: string): string {
+  return new Intl.DateTimeFormat(locale === "bn" ? "bn-BD" : "en-GB", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", timeZone }).format(new Date(date));
 }
 
 /** Show digits in a free-form string (e.g. "2-3") in the locale's numerals. */
 export function localizeDigits(value: string, locale: Locale): string {
   return locale === "bn" ? toBanglaDigits(value) : value;
-}
-
-const DHAKA_OFFSET_MS = 6 * 60 * 60 * 1000;
-
-/** Start of the given day in Bangladesh time (UTC+6, no DST), as a UTC Date. */
-export function dhakaDayStart(date: Date, daysAgo = 0): Date {
-  const local = new Date(date.getTime() + DHAKA_OFFSET_MS);
-  local.setUTCHours(0, 0, 0, 0);
-  return new Date(local.getTime() - DHAKA_OFFSET_MS - daysAgo * 86400000);
-}
-
-/** YYYY-MM-DD key of a date in Bangladesh time. */
-export function dhakaDateKey(date: Date): string {
-  return new Date(date.getTime() + DHAKA_OFFSET_MS).toISOString().slice(0, 10);
 }
 
 /** File size for people: "240 KB", "1.4 MB" (Bangla digits in bn). */

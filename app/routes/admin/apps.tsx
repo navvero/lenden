@@ -8,6 +8,7 @@ import { formatDateTime, formatNumber } from "~/lib/format";
 import { getDictionary } from "~/lib/i18n";
 import { pageMeta } from "~/lib/meta";
 import { requireLocale } from "~/lib/route.server";
+import { useTimeZone } from "~/lib/timezone-context";
 import { useLocale, useLocalePath, useT } from "~/lib/use-app";
 
 export async function loader({ request, params }: Route.LoaderArgs) {
@@ -39,6 +40,7 @@ export const meta: Route.MetaFunction = ({ loaderData }) => pageMeta(loaderData?
 export default function Apps({ loaderData }: Route.ComponentProps) {
   const t = useT();
   const locale = useLocale();
+  const timeZone = useTimeZone();
   const lp = useLocalePath();
   const a = t.admin.apps;
   return (
@@ -81,7 +83,7 @@ export default function Apps({ loaderData }: Route.ComponentProps) {
                 {x.webhookHost ? <span className="text-caption">{x.webhookHost}</span> : <span className="text-caption text-muted">—</span>}
                 {x.failed ? <Pill className="ml-xs bg-error-soft text-error">{formatNumber(x.failed, locale)} {a.failed}</Pill> : null}
               </td>
-              <td className="whitespace-nowrap">{x.lastUsedAt ? formatDateTime(x.lastUsedAt, locale) : "—"}</td>
+              <td className="whitespace-nowrap">{x.lastUsedAt ? formatDateTime(x.lastUsedAt, locale, timeZone) : "—"}</td>
               <td>{formatNumber(x.payments, locale)}</td>
               <td>
                 <StatusPill active={x.isActive} />

@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { WalletProvider } from "~/generated/prisma/enums";
 import { brandShades, HEX } from "./color";
 import { readSetting } from "./setting-store.server";
+import { DEFAULT_TIME_ZONE, isTimeZone } from "./timezone";
 import { PROVIDER_SENDERS } from "./sms-parser";
 import { bdPhone } from "./validation";
 
@@ -16,6 +17,8 @@ export const generalSettingsSchema = z.object({
   /** Support phone with country code (+8801XXXXXXXXX). */
   phone: z.union([z.literal(""), bdPhone]).default(""),
   website: z.union([z.literal(""), z.url()]).default(""),
+  /** System timezone: where days start for the server's own work (see app/lib/timezone.ts). */
+  timeZone: z.string().trim().refine(isTimeZone).default(DEFAULT_TIME_ZONE),
   /** Minutes a payer has to pay before a payment expires. */
   paymentExpiryMinutes: z.union([z.literal(""), z.string().trim().regex(/^\d{1,4}$/)]).default("30"),
   /** Email the owner a summary of yesterday each morning; anything but "off" (also "") means on. */
@@ -44,6 +47,12 @@ const lenientSchema = z.object(
 
 export async function getGeneralSettings(): Promise<GeneralSettings> {
   return lenientSchema.parse(await readSetting("general")) as GeneralSettings;
+}
+
+/** The system timezone from Settings (Asia/Dhaka until changed). */
+export async function systemTimeZone() {
+  const zone = (await getGeneralSettings()).timeZone;
+  return isTimeZone(zone) ? zone : DEFAULT_TIME_ZONE;
 }
 
 const DEFAULT_EXPIRY_MINUTES = 30;

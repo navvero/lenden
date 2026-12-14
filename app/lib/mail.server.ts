@@ -5,7 +5,7 @@ import { waitingWhere } from "./payment-state";
 import { formatDate, formatDateTime, formatNumber, formatPrice } from "./format";
 import { getDictionary, interpolate, localizePath, type Locale } from "./i18n";
 import { formatPhone } from "./phone";
-import { getGeneralSettings } from "./settings.server";
+import { getGeneralSettings, systemTimeZone } from "./settings.server";
 import { publicOrigin } from "./site.server";
 import { walletName } from "./wallets";
 
@@ -163,7 +163,7 @@ export async function sendDeviceOfflineEmail(deviceId: string) {
   const m = getDictionary("bn").mail.offline;
   const subject = interpolate(m.subject, { name: device.name });
   const body =
-    p(interpolate(m.body, { name: device.name, time: device.lastSeenAt ? formatDateTime(device.lastSeenAt, "bn") : "—" })) +
+    p(interpolate(m.body, { name: device.name, time: device.lastSeenAt ? formatDateTime(device.lastSeenAt, "bn", await systemTimeZone()) : "—" })) +
     (device.wallets.length ? rowsTable(device.wallets.map((w) => [m.wallet, walletName(w)])) : "") +
     p(m.fix) +
     button(`${siteUrl()}/admin/devices/${device.id}`, m.open);
@@ -199,7 +199,7 @@ export async function sendSmartPaymentEmail(paymentId: string, reason: "late" | 
     ...(payment.paidAmountMinor != null && reason === "short" ? [[m.received, formatPrice(payment.paidAmountMinor, "bn")] as [string, string]] : []),
     ...(payment.wallet ? [[m.wallet, walletName(payment.wallet)] as [string, string]] : []),
     [m.trxId, payment.trxId ?? "—"],
-    ...(payment.paidAt ? [[m.paidAt, formatDateTime(payment.paidAt, "bn")] as [string, string]] : []),
+    ...(payment.paidAt ? [[m.paidAt, formatDateTime(payment.paidAt, "bn", await systemTimeZone())] as [string, string]] : []),
   ];
   const body = p(reason === "late" ? m.lateBody : m.shortBody) + rowsTable(rows) + button(`${siteUrl()}/admin/payments/${payment.id}`, m.open);
   await send(await ownerRecipient(), subject, await layout("bn", subject, body));
@@ -264,7 +264,7 @@ export async function sendInvoiceEmail(invoiceId: string, link: string) {
   const rows: [string, string][] = [
     [m.number, invoice.number],
     [m.total, formatPrice(invoice.totalMinor, locale)],
-    ...(invoice.dueDate ? [[m.due, formatDate(invoice.dueDate, locale)] as [string, string]] : []),
+    ...(invoice.dueDate ? [[m.due, formatDate(invoice.dueDate, locale, await systemTimeZone())] as [string, string]] : []),
   ];
   await send(invoice.customerEmail, subject, await layout(locale, subject, p(interpolate(m.body, { name: invoice.customerName.split(" ")[0] })) + rowsTable(rows) + button(link, m.cta)));
   return true;
@@ -281,7 +281,7 @@ export async function sendInvoiceReminderEmail(invoiceId: string, overdue: boole
   const rows: [string, string][] = [
     [m.number, invoice.number],
     [m.total, formatPrice(invoice.totalMinor, locale)],
-    ...(invoice.dueDate ? [[m.due, formatDate(invoice.dueDate, locale)] as [string, string]] : []),
+    ...(invoice.dueDate ? [[m.due, formatDate(invoice.dueDate, locale, await systemTimeZone())] as [string, string]] : []),
   ];
   const link = `${siteUrl()}${localizePath(`/invoice/${invoice.publicId}`, locale)}`;
   const body = p(interpolate(overdue ? m.overdueBody : m.dueBody, { name: invoice.customerName.split(" ")[0] })) + rowsTable(rows) + button(link, m.cta);
@@ -310,7 +310,7 @@ export async function sendDailySummaryEmail(from: Date, to: Date) {
     const key = p.wallet ? walletName(p.wallet) : m.noWallet;
     wallets.set(key, [key, (wallets.get(key)?.[1] ?? 0) + amount(p)]);
   }
-  const day = formatDate(from, "bn");
+  const day = formatDate(from, "bn", await systemTimeZone());
   const subject = interpolate(m.subject, { day, amount: formatPrice(total, "bn") });
   const notes = [
     unmatched._count ? interpolate(m.unmatched, { count: formatNumber(unmatched._count, "bn"), amount: formatPrice(unmatched._sum.amountMinor ?? 0, "bn") }) : "",

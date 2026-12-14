@@ -1,7 +1,7 @@
 import { data, Form } from "react-router";
 import type { Route } from "./+types/settings";
 import { MediaUrlField } from "~/components/admin/MediaUrlField";
-import { Check, Field, FormError, FormFooter, FormSection, PageHeader, Panel, smallBtn, smallPrimary } from "~/components/admin/ui";
+import { Check, Field, FormError, FormFooter, FormSection, PageHeader, Panel, Select, smallBtn, smallPrimary } from "~/components/admin/ui";
 import { PhoneField } from "~/components/ui/PhoneField";
 import { okToast, requireAdmin } from "~/lib/admin.server";
 import { getDictionary, interpolate } from "~/lib/i18n";
@@ -10,6 +10,7 @@ import { requireLocale } from "~/lib/route.server";
 import { saveSettings } from "~/lib/setting-store.server";
 import { whiteContrast } from "~/lib/color";
 import { ALERT_EVENTS } from "~/lib/alerts";
+import { timeZoneOptions } from "~/lib/timezone";
 import { getNotifySettings, notifySchema, sendToChannel } from "~/lib/notify.server";
 import { generalSettingsSchema, getExtraSenders, getGeneralSettings, splitSenders } from "~/lib/settings.server";
 import { PROVIDER_SENDERS } from "~/lib/sms-parser";
@@ -22,6 +23,8 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const notify = await getNotifySettings();
   return {
     locale,
+    // Built on the server so the list (and its offsets) matches between server and browser.
+    timeZones: timeZoneOptions(),
     general: await getGeneralSettings(),
     senders: await getExtraSenders(),
     // The bot token is a secret: only say whether one is saved.
@@ -59,7 +62,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   if (!parsed.success) {
     const field = String(parsed.error.issues[0]?.path[0] ?? "");
     const error =
-      field === "phone" ? t.errors.phone : field === "email" ? t.errors.email : field === "website" ? t.errors.url : field === "paymentExpiryMinutes" ? t.admin.payments.badExpiry : field === "invoicePrefix" ? t.admin.settings.badPrefix : t.errors.invalid;
+      field === "phone" ? t.errors.phone : field === "email" ? t.errors.email : field === "website" ? t.errors.url : field === "paymentExpiryMinutes" ? t.admin.payments.badExpiry : field === "invoicePrefix" ? t.admin.settings.badPrefix : field === "timeZone" ? t.admin.settings.badTimeZone : t.errors.invalid;
     return data({ error }, { status: 400 });
   }
   // Extra SMS sender ids per provider, tidied to a comma-separated list.
@@ -94,6 +97,15 @@ export default function AdminSettings({ loaderData, actionData }: Route.Componen
             <Field label={st.email} name="email" type="email" defaultValue={g.email} />
             <PhoneField label={st.phone} name="phone" defaultValue={g.phone} size="sm" />
             <Field label={st.website} name="website" type="url" defaultValue={g.website} placeholder="https://" className="sm:col-span-2" />
+          </FormSection>
+          <FormSection title={st.timeZone} description={st.timeZoneHint}>
+            <Select label={st.timeZone} name="timeZone" defaultValue={g.timeZone}>
+              {loaderData.timeZones.map((z) => (
+                <option key={z.value} value={z.value}>
+                  {z.label}
+                </option>
+              ))}
+            </Select>
           </FormSection>
           <FormSection title={st.payments} description={st.paymentsHint}>
             <Field label={st.expiry} name="paymentExpiryMinutes" type="number" min={5} max={10080} defaultValue={g.paymentExpiryMinutes} />

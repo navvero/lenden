@@ -13,6 +13,7 @@ import { getDictionary, interpolate } from "~/lib/i18n";
 import { pageMeta } from "~/lib/meta";
 import { formatPhone } from "~/lib/phone";
 import { requireLocale } from "~/lib/route.server";
+import { useTimeZone } from "~/lib/timezone-context";
 import { useLocale, useLocalePath, useT } from "~/lib/use-app";
 import { PROVIDER_NAMES, PROVIDERS } from "~/lib/wallets";
 
@@ -118,6 +119,7 @@ export const meta: Route.MetaFunction = ({ loaderData }) => pageMeta(loaderData?
 export default function SmsInbox({ loaderData, actionData }: Route.ComponentProps) {
   const t = useT();
   const locale = useLocale();
+  const timeZone = useTimeZone();
   const lp = useLocalePath();
   const s = t.admin.sms;
   const [params] = useSearchParams();
@@ -177,7 +179,7 @@ export default function SmsInbox({ loaderData, actionData }: Route.ComponentProp
           {loaderData.sms.map((x) => (
             <tr key={x.id} className="align-top hover:bg-surface-soft">
               <td className="whitespace-nowrap">
-                {formatDateTime(x.receivedAt, locale)}
+                {formatDateTime(x.receivedAt, locale, timeZone)}
                 <div className="text-caption text-muted">{x.source ? (x.byStaff ? `${s.byStaff}: ${x.source}` : x.source) : x.sender}</div>
               </td>
               <td>

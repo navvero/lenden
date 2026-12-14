@@ -23,6 +23,7 @@ import { PhoneField } from "~/components/ui/PhoneField";
 import { clientIp, hit, isLimited } from "~/lib/rate-limit.server";
 import { requireLocale } from "~/lib/route.server";
 import { checkoutBusiness, getGeneralSettings } from "~/lib/settings.server";
+import { useTimeZone } from "~/lib/timezone-context";
 import { useLocale, useT } from "~/lib/use-app";
 import { feeFor, PROVIDER_NAMES, walletName } from "~/lib/wallets";
 
@@ -181,6 +182,7 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
   const t = useT();
   const c = t.checkout;
   const locale = useLocale();
+  const timeZone = useTimeZone();
   const { business, payment, wallets, chosen, backUrl, payableMinor, methods, method, proofAccept } = loaderData;
   const busy = useNavigation().state !== "idle";
   const revalidator = useRevalidator();
@@ -219,7 +221,7 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
             {payment.wallet ? <Row label={c.paidTo} value={walletName(payment.wallet)} /> : null}
             {payment.method ? <Row label={c.paidTo} value={payment.method.label} /> : null}
             {payment.trxId ? <Row label="TrxID" value={payment.trxId} code /> : null}
-            {payment.paidAt ? <Row label={c.paidAt} value={formatDateTime(payment.paidAt, locale)} /> : null}
+            {payment.paidAt ? <Row label={c.paidAt} value={formatDateTime(payment.paidAt, locale, timeZone)} /> : null}
             <Row label={c.paymentId} value={payment.publicId} code />
           </dl>
           {backUrl ? (
@@ -245,7 +247,7 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
             <Row label={c.amount} value={formatPrice(payment.amountMinor + payment.feeMinor, locale)} />
             {payment.description ? <Row label={c.for} value={payment.description} /> : null}
             {payment.method ? <Row label={c.paidTo} value={payment.method.label} /> : null}
-            {payment.submittedAt ? <Row label={c.sentAt} value={formatDateTime(payment.submittedAt, locale)} /> : null}
+            {payment.submittedAt ? <Row label={c.sentAt} value={formatDateTime(payment.submittedAt, locale, timeZone)} /> : null}
           </dl>
           <CheckoutContact business={business} />
         </section>

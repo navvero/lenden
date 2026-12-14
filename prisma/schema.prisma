@@ -136,7 +136,7 @@ model Wallet {
   instructionsEn  String         @default("")
   minAmountMinor  Int?
   maxAmountMinor  Int?
-  /// Money this wallet may receive per Bangladesh day; the wallet is hidden once reached.
+  /// Money this wallet may receive per day in the system timezone; the wallet is hidden once reached.
   dailyLimitMinor Int?
   /// Fee added to the payer's total when they pick this: fixed poisha plus basis points (185 = 1.85%) of the amount.
   feeFixedMinor   Int            @default(0)

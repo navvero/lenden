@@ -13,7 +13,9 @@ Self-hosted payment automation (লেনদেন) for one owner: payers send m
 - Zod validates every action and form. Cookie sessions + argon2 password hashing.
 
 ## Conventions
-- Bangla (`bn`) is the default locale at `/`; English lives under `/en`. Every user-facing string comes from `app/locales/{bn,en}.ts`; never hard-code copy in components.
+- Bangla (`bn`) is the default locale at `/`; English lives under `/en`. Every user-facing string comes from `app/locales/{bn,en}.ts` (same keys and `{placeholders}` in both); never hard-code copy in components, and never show raw error text (map it to a dictionary message).
+- Everything shown goes through the locale: `formatNumber` / `formatPrice` / `localizeDigits` (Bangla digits in bn), `formatPhone` / `formatLocalPhone` (copy buttons and `tel:` links keep ASCII), `formatDate` / `formatDateTime` (Bangla uses day-period words such as সকাল or সন্ধ্যা, never AM/PM). Machine values stay as they are: TrxIDs, invoice numbers, API fields, CSV columns.
+- Payers get emails in their payment's `locale`, team members in their own, and the owner (emails, daily summary, chat alerts, the links in them) in Settings' notification language (`ownerLocale()`).
 - Money is BDT only, stored as integer poisha (`...Minor`). Format with `formatPrice()`; parse form input with `takaToMinor()`.
 - Server-only code lives in `*.server.ts` files. Never import Prisma into components.
 - Only the team signs in (roles `STAFF`, `ADMIN`); payers never have accounts. Guard routes with `requireStaff` / `requireAdmin` (`app/lib/admin.server.ts`). Admins manage the team and settings; staff edit only themselves. Nobody changes their own role or active flag.

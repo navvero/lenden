@@ -81,11 +81,11 @@ export async function action({ request, params }: Route.ActionArgs) {
       else failed.push(`${file.name}: ${uploadErrors[result.error]}`);
     }
     if (!uploaded.length) return data<MediaActionData>({ error: failed.join(" · ") }, { status: 400 });
-    return okToast(request, interpolate(t.admin.media.uploaded, { count: String(uploaded.length) }), { error: failed.length ? failed.join(" · ") : null, uploaded });
+    return okToast(request, interpolate(t.admin.media.uploaded, { count: formatNumber(uploaded.length, locale) }), { error: failed.length ? failed.join(" · ") : null, uploaded });
   }
 
   if (intent === "delete") {
-    const result = await deleteMedia(String(form.get("id")), form.get("force") === "1");
+    const result = await deleteMedia(String(form.get("id")), form.get("force") === "1", locale);
     if (!result.ok) {
       if ("usage" in result && result.usage) return data<MediaActionData>({ error: t.admin.media.inUse }, { status: 409 });
       return data<MediaActionData>({ error: t.admin.media.storageError }, { status: 502 });

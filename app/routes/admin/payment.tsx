@@ -181,7 +181,7 @@ export default function PaymentDetail({ loaderData, actionData }: Route.Componen
   const rows: [string, string | null][] = [
     [p.for, x.description || null],
     [t.auth.name, x.customerName],
-    [t.auth.phone, x.customerPhone ? formatPhone(x.customerPhone) : null],
+    [t.auth.phone, x.customerPhone ? formatPhone(x.customerPhone, locale) : null],
     [t.auth.email, x.customerEmail],
     [p.created, `${formatDateTime(x.createdAt, locale, timeZone)}${x.createdBy ? ` · ${x.createdBy}` : x.app ? ` · ${x.app.name}` : ""}`],
     [p.externalId, x.externalId],
@@ -193,8 +193,8 @@ export default function PaymentDetail({ loaderData, actionData }: Route.Componen
     [p.payable, x.payableMinor != null && x.status !== "PAID" ? formatPrice(x.payableMinor, locale) : null],
     ["TrxID", x.trxId],
     [p.submittedTrx, x.submittedTrxId],
-    [p.submittedPayer, x.submittedPayer ? formatPhone(x.submittedPayer) : null],
-    [p.payer, x.payerNumber ? formatPhone(x.payerNumber) : null],
+    [p.submittedPayer, x.submittedPayer ? formatPhone(x.submittedPayer, locale) : null],
+    [p.payer, x.payerNumber ? formatPhone(x.payerNumber, locale) : null],
   ];
   return (
     <div>
@@ -245,7 +245,7 @@ export default function PaymentDetail({ loaderData, actionData }: Route.Componen
                 <dt className="text-caption text-muted">{p.customerRecord}</dt>
                 <dd>
                   <Link to={lp(`/admin/customers/${x.customer.id}`)} className="text-body-sm text-primary underline underline-offset-4">
-                    {x.customer.name || (x.customer.phone ? formatPhone(x.customer.phone) : x.customer.email)}
+                    {x.customer.name || (x.customer.phone ? formatPhone(x.customer.phone, locale) : x.customer.email)}
                   </Link>
                 </dd>
               </div>
@@ -255,7 +255,7 @@ export default function PaymentDetail({ loaderData, actionData }: Route.Componen
                 <dt className="text-caption text-muted">{p.wallet}</dt>
                 <dd className="mt-xxs flex items-center gap-xs text-body-sm text-ink">
                   <ProviderBadge provider={x.wallet.provider} logoUrl={x.wallet.logoUrl} size="sm" /> {x.wallet.label}
-                  <span className="text-code text-muted">{formatPhone(x.wallet.number)}</span>
+                  <span className="text-code text-muted">{formatPhone(x.wallet.number, locale)}</span>
                 </dd>
               </div>
             ) : null}
@@ -378,7 +378,7 @@ export default function PaymentDetail({ loaderData, actionData }: Route.Componen
                     </td>
                     <td className="whitespace-nowrap font-semibold">{formatPrice(s.amountMinor, locale)}</td>
                     <td className="text-code">{s.trxId}</td>
-                    <td className="whitespace-nowrap text-code">{s.payerNumber ? formatPhone(s.payerNumber) : "—"}</td>
+                    <td className="whitespace-nowrap text-code">{s.payerNumber ? formatPhone(s.payerNumber, locale) : "—"}</td>
                     <td>
                       <Form method="post" className="flex justify-end">
                         <input type="hidden" name="intent" value="match" />

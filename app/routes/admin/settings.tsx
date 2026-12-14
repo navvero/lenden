@@ -54,6 +54,8 @@ export async function action({ request, params }: Route.ActionArgs) {
     await saveSettings({ notify: parsed.data });
     if (intent === "notify") return okToast(request, t.admin.saved, { error: null as string | null });
     const channel = intent.slice(5) as "telegram" | "discord" | "slack";
+    const ready = channel === "telegram" ? Boolean(parsed.data.telegramToken && parsed.data.telegramChatId) : Boolean(channel === "discord" ? parsed.data.discordUrl : parsed.data.slackUrl);
+    if (!ready) return data({ error: t.admin.settings.alertsNotSet }, { status: 400 });
     try {
       await sendToChannel(parsed.data, channel, t.alerts.test);
       return okToast(request, t.admin.settings.alertsTestSent, { error: null as string | null });
@@ -117,6 +119,10 @@ export default function AdminSettings({ loaderData, actionData }: Route.Componen
             <Field label={st.email} name="email" type="email" defaultValue={g.email} />
             <PhoneField label={st.phone} name="phone" defaultValue={g.phone} size="sm" />
             <Field label={st.website} name="website" type="url" defaultValue={g.website} placeholder="https://" className="sm:col-span-2" />
+            <Select label={st.ownerLocale} name="ownerLocale" defaultValue={g.ownerLocale} hint={st.ownerLocaleHint}>
+              <option value="bn">বাংলা</option>
+              <option value="en">English</option>
+            </Select>
           </FormSection>
           <FormSection title={st.timeZone} description={st.timeZoneHint}>
             <Select label={st.timeZone} name="timeZone" defaultValue={g.timeZone}>

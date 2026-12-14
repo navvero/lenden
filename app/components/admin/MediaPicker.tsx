@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { useFetcher } from "react-router";
 import { interpolate } from "~/lib/i18n";
 import { PhoneUploadButton } from "./PhoneUploadButton";
-import { useLocalePath, useT } from "~/lib/use-app";
+import { useLocale, useLocalePath, useT } from "~/lib/use-app";
+import { formatNumber } from "~/lib/format";
 
 type MediaItem = { id: string; url: string; fileName: string };
 type MediaList = { media: MediaItem[]; accept: string; configured: boolean };
@@ -28,6 +29,7 @@ export function MediaPicker({
 }) {
   const t = useT();
   const lp = useLocalePath();
+  const locale = useLocale();
   const ref = useRef<HTMLDialogElement>(null);
   const list = useFetcher<MediaList>();
   const uploader = useFetcher<UploadResult>();
@@ -177,7 +179,7 @@ export function MediaPicker({
               }}
               className="inline-flex h-10 items-center rounded-md bg-primary px-lg text-button text-on-primary active:bg-primary-active disabled:opacity-50"
             >
-              {interpolate(t.admin.media.addSelected, { count: String(selected.length) })}
+              {interpolate(t.admin.media.addSelected, { count: formatNumber(selected.length, locale) })}
             </button>
             )}
           </div>

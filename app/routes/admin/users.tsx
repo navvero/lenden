@@ -86,7 +86,7 @@ export default function AdminUsers({ loaderData }: Route.ComponentProps) {
                 {u.id === loaderData.meId ? <Pill className="ml-xs bg-primary-soft text-primary">{t.admin.crud.you}</Pill> : null}
                 {u.email ? <div className="text-caption text-muted">{u.email}</div> : null}
               </td>
-              <td className="whitespace-nowrap">{formatPhone(u.phone)}</td>
+              <td className="whitespace-nowrap">{formatPhone(u.phone, locale)}</td>
               <td>
                 <Pill className={roleTone[u.role]}>{t.admin.roles[u.role]}</Pill>
               </td>

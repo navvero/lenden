@@ -1,5 +1,6 @@
 import { db } from "./db.server";
 import { getDictionary, type Locale } from "./i18n";
+import { getBrandingSettings } from "./branding.server";
 import { getGeneralSettings } from "./settings.server";
 import { deleteObject, putObject, StorageError } from "./storage.server";
 
@@ -38,18 +39,24 @@ export async function createMedia(file: File, uploadedById: string | null, phone
 type MediaPlace = { key: string; label: string };
 
 /**
- * Where each file (by URL) is used: the settings logo, wallet and app logos, and images inside
- * wallet instructions. When something new starts using media, add it here so deleting warns first.
+ * Where each file (by URL) is used: the business logo and branding images in Settings, wallet,
+ * bank/QR and app logos, QR images and images inside instructions. When something new starts
+ * using media, add it here so deleting warns first.
  */
 export async function mediaUsageMap(urls: string[], locale: Locale): Promise<Map<string, MediaPlace[]>> {
   const out = new Map<string, MediaPlace[]>(urls.map((u) => [u, []]));
   if (!urls.length) return out;
   const t = getDictionary(locale);
-  const [general, wallets, apps] = await Promise.all([
+  const [general, branding, wallets, methods, apps] = await Promise.all([
     getGeneralSettings(),
+    getBrandingSettings(),
     db.wallet.findMany({
       where: { OR: urls.flatMap((u) => [{ logoUrl: u }, { instructionsBn: { contains: u } }, { instructionsEn: { contains: u } }]) },
       select: { id: true, label: true, logoUrl: true, instructionsBn: true, instructionsEn: true },
+    }),
+    db.payMethod.findMany({
+      where: { OR: urls.flatMap((u) => [{ logoUrl: u }, { qrUrl: u }, { instructionsBn: { contains: u } }, { instructionsEn: { contains: u } }]) },
+      select: { id: true, label: true, logoUrl: true, qrUrl: true, instructionsBn: true, instructionsEn: true },
     }),
     db.app.findMany({ where: { logoUrl: { in: urls } }, select: { id: true, name: true, logoUrl: true } }),
   ]);
@@ -59,8 +66,12 @@ export async function mediaUsageMap(urls: string[], locale: Locale): Promise<Map
   };
   for (const u of urls) {
     if (general.logoUrl === u) add(u, { key: "settings", label: t.admin.media.where.settings });
+    if ([branding.iconUrl, branding.logoUrl, branding.logoDarkUrl].includes(u)) add(u, { key: "branding", label: t.admin.media.where.branding });
     for (const w of wallets) {
       if (w.logoUrl === u || w.instructionsBn.includes(u) || w.instructionsEn.includes(u)) add(u, { key: `w:${w.id}`, label: `${t.admin.media.where.wallet}: ${w.label}` });
+    }
+    for (const m of methods) {
+      if (m.logoUrl === u || m.qrUrl === u || m.instructionsBn.includes(u) || m.instructionsEn.includes(u)) add(u, { key: `m:${m.id}`, label: `${t.admin.media.where.method}: ${m.label}` });
     }
     for (const a of apps) if (a.logoUrl === u) add(u, { key: `a:${a.id}`, label: `${t.admin.media.where.app}: ${a.name}` });
   }
@@ -72,10 +83,10 @@ export async function mediaUsageMap(urls: string[], locale: Locale): Promise<Map
  * is left alone and its usage is returned; with `force`, whatever showed it is left with a
  * missing image.
  */
-export async function deleteMedia(mediaId: string, force: boolean) {
+export async function deleteMedia(mediaId: string, force: boolean, locale: Locale) {
   const media = await db.media.findUnique({ where: { id: mediaId } });
   if (!media) return { ok: true as const };
-  const usage = (await mediaUsageMap([media.url], "bn")).get(media.url) ?? [];
+  const usage = (await mediaUsageMap([media.url], locale)).get(media.url) ?? [];
   if (usage.length && !force) return { ok: false as const, usage };
   try {
     await deleteObject(media.key);

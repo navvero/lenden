@@ -72,7 +72,7 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
   return new Response(csv, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="lenden-${type}-${f.from}-to-${f.to}.csv"`,
+      "Content-Disposition": `attachment; filename="${type}-${f.from}-to-${f.to}.csv"`,
       "Cache-Control": "no-store",
     },
   });

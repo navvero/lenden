@@ -83,7 +83,7 @@ export default function InvoicePage({ loaderData, actionData }: Route.ComponentP
             {business.logoUrl ? <img src={business.logoUrl} alt="" className="size-12 rounded-md object-contain" /> : null}
             <div>
               <p className="text-title-md text-ink">{business.name || t.brand.name}</p>
-              <p className="text-caption text-muted">{[business.phone ? formatPhone(business.phone) : "", business.email, loaderData.website].filter(Boolean).join(" · ")}</p>
+              <p className="text-caption text-muted">{[business.phone ? formatPhone(business.phone, locale) : "", business.email, loaderData.website].filter(Boolean).join(" · ")}</p>
             </div>
           </div>
           <div className="sm:text-right">
@@ -107,7 +107,7 @@ export default function InvoicePage({ loaderData, actionData }: Route.ComponentP
             <p className="text-caption-uppercase text-muted">{v.billTo}</p>
             <p className="mt-xxs text-title-sm text-ink">{x.customerName}</p>
             {x.customerAddress ? <p className="whitespace-pre-line text-body-sm text-body">{x.customerAddress}</p> : null}
-            <p className="text-body-sm text-body">{[x.customerPhone ? formatPhone(x.customerPhone) : "", x.customerEmail].filter(Boolean).join(" · ")}</p>
+            <p className="text-body-sm text-body">{[x.customerPhone ? formatPhone(x.customerPhone, locale) : "", x.customerEmail].filter(Boolean).join(" · ")}</p>
           </div>
           <dl className="grid grid-cols-[auto_1fr] content-start gap-x-md gap-y-xxs self-start text-body-sm sm:justify-self-end">
             <dt className="text-muted">{v.issued}</dt>

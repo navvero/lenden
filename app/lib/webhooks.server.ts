@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 import type { Prisma } from "~/generated/prisma/client";
 import { serializePayment } from "./apps.server";
+import { siteBranding } from "./branding.server";
 import { db } from "./db.server";
 
 /**
@@ -40,7 +41,7 @@ async function paymentEvent(paymentId: string, event: Exclude<WebhookEvent, "pin
 
 /** A test event so the owner can check the app's endpoint and signature code. */
 export async function sendPing(appId: string) {
-  const delivery = await db.webhookDelivery.create({ data: { appId, event: "ping", payload: { message: "Hello from Lenden" } } });
+  const delivery = await db.webhookDelivery.create({ data: { appId, event: "ping", payload: { message: `Hello from ${(await siteBranding("en")).name}` } } });
   await deliver(delivery.id);
   return db.webhookDelivery.findUniqueOrThrow({ where: { id: delivery.id } });
 }

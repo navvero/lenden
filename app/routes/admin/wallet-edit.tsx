@@ -12,7 +12,8 @@ import { balanceUpdated } from "~/lib/sms.server";
 import { getDictionary, interpolate, localizePath } from "~/lib/i18n";
 import { metaT, pageMeta } from "~/lib/meta";
 import { requireLocale } from "~/lib/route.server";
-import { useT } from "~/lib/use-app";
+import { formatNumber } from "~/lib/format";
+import { useLocale, useT } from "~/lib/use-app";
 import { bdPhone } from "~/lib/validation";
 import { PROVIDER_NAMES, PROVIDERS, WALLET_TYPES } from "~/lib/wallets";
 
@@ -121,6 +122,7 @@ const taka = (minor: number | null | undefined) => (minor == null ? "" : String(
 
 export default function WalletEdit({ loaderData, actionData }: Route.ComponentProps) {
   const t = useT();
+  const locale = useLocale();
   const w = t.admin.wallets;
   const x = loaderData.wallet;
   return (
@@ -166,7 +168,7 @@ export default function WalletEdit({ loaderData, actionData }: Route.ComponentPr
             <div className="sm:col-span-2">
               <Check label={w.balanceCheck} name="balanceCheck" defaultChecked={x?.balanceCheck ?? false} hint={w.balanceCheckHint} />
             </div>
-            <Field label={w.balance} name="balance" type="number" min={0} step="0.01" defaultValue={taka(x?.balanceMinor)} hint={loaderData.heldCount ? interpolate(w.balanceHeld, { n: String(loaderData.heldCount) }) : w.balanceHint} />
+            <Field label={w.balance} name="balance" type="number" min={0} step="0.01" defaultValue={taka(x?.balanceMinor)} hint={loaderData.heldCount ? interpolate(w.balanceHeld, { n: formatNumber(loaderData.heldCount, locale) }) : w.balanceHint} />
             <div className="hidden sm:block" />
             <div className="sm:col-span-2">
               <Check label={w.smartVerify} name="smartVerify" defaultChecked={x?.smartVerify ?? false} hint={w.smartVerifyHint} />

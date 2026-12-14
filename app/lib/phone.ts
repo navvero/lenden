@@ -1,3 +1,5 @@
+import { localizeDigits } from "./format";
+import type { Locale } from "./i18n";
 /** Wallets and accounts are Bangladeshi, so the country is fixed. */
 export const PHONE_COUNTRY = { code: "BD", dial: "+880" } as const;
 
@@ -21,10 +23,16 @@ export function joinPhone(national: string): string {
   return digits ? `${PHONE_COUNTRY.dial}${digits}` : "";
 }
 
-/** Readable form of a stored number: "+8801712345678" → "+880 1712-345678". Always English digits. */
-export function formatPhone(value: string): string {
+/** Readable form of a stored number in the page's numerals: "+8801712345678" → "+880 1712-345678" (Bangla digits in bn). */
+export function formatPhone(value: string, locale: Locale): string {
   const n = nationalPart(value);
-  return n.length === 10 ? `${PHONE_COUNTRY.dial} ${n.slice(0, 4)}-${n.slice(4)}` : `${PHONE_COUNTRY.dial} ${n}`;
+  return localizeDigits(n.length === 10 ? `${PHONE_COUNTRY.dial} ${n.slice(0, 4)}-${n.slice(4)}` : `${PHONE_COUNTRY.dial} ${n}`, locale);
+}
+
+/** The number as typed in a wallet app: "+8801712345678" → "01712-345678" (Bangla digits in bn). */
+export function formatLocalPhone(value: string, locale: Locale): string {
+  const n = nationalPart(value);
+  return localizeDigits(n.length === 10 ? `0${n.slice(0, 4)}-${n.slice(4)}` : `0${n}`, locale);
 }
 
 /** tel: href for a stored number. */

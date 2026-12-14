@@ -41,13 +41,14 @@ export function CheckoutShell({ business, wide, children }: { business: Checkout
 /** "Need help?" with the owner's phone and email, when set. */
 export function CheckoutContact({ business }: { business: CheckoutBusiness }) {
   const t = useT();
+  const locale = useLocale();
   if (!business.phone && !business.email) return null;
   return (
     <p className="mt-md text-body-sm text-muted">
       {t.checkout.contact}{" "}
       {business.phone ? (
         <a href={telHref(business.phone)} className="text-primary underline underline-offset-4">
-          {formatPhone(business.phone)}
+          {formatPhone(business.phone, locale)}
         </a>
       ) : null}
       {business.phone && business.email ? " · " : null}

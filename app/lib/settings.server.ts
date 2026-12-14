@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Locale } from "./i18n";
 import type { WalletProvider } from "~/generated/prisma/enums";
 import { readSetting } from "./setting-store.server";
 import { DEFAULT_TIME_ZONE, isTimeZone } from "./timezone";
@@ -20,6 +21,8 @@ export const generalSettingsSchema = z.object({
   timeZone: z.string().trim().refine(isTimeZone).default(DEFAULT_TIME_ZONE),
   /** Minutes a payer has to pay before a payment expires. */
   paymentExpiryMinutes: z.union([z.literal(""), z.string().trim().regex(/^\d{1,4}$/)]).default("30"),
+  /** Language of the owner's emails and chat alerts. */
+  ownerLocale: z.union([z.literal(""), z.literal("bn"), z.literal("en")]).default("bn"),
   /** Email the owner a summary of yesterday each morning; anything but "off" (also "") means on. */
   dailySummary: z.union([z.literal(""), z.literal("on"), z.literal("off")]).default("on"),
   /** Email open invoices' customers before and after the due date; anything but "off" means on. */
@@ -37,7 +40,7 @@ type GeneralSettings = z.infer<typeof generalSettingsSchema>;
 
 /** Read settings field by field, so one bad stored value never blanks the rest. */
 const lenientSchema = z.object(
-  Object.fromEntries(Object.entries(generalSettingsSchema.shape).map(([key, field]) => [key, field.catch("")])) as {
+  Object.fromEntries(Object.entries(generalSettingsSchema.shape).map(([key, field]) => [key, (field as z.ZodType).catch("")])) as {
     [K in keyof typeof generalSettingsSchema.shape]: z.ZodCatch<(typeof generalSettingsSchema.shape)[K]>;
   },
 );
@@ -50,6 +53,11 @@ export async function getGeneralSettings(): Promise<GeneralSettings> {
 export async function systemTimeZone() {
   const zone = (await getGeneralSettings()).timeZone;
   return isTimeZone(zone) ? zone : DEFAULT_TIME_ZONE;
+}
+
+/** Language of the owner's emails and chat alerts (Settings), Bangla by default. */
+export async function ownerLocale(): Promise<Locale> {
+  return (await getGeneralSettings()).ownerLocale === "en" ? "en" : "bn";
 }
 
 const DEFAULT_EXPIRY_MINUTES = 30;

@@ -18,7 +18,7 @@ import { getDictionary, interpolate, localizePath, pick } from "~/lib/i18n";
 import { methodFields, methodsFor, PROOF_ACCEPT, submitProof } from "~/lib/methods.server";
 import { isWaiting } from "~/lib/payment-state";
 import { expireStalePayments, normalizeTrxId, reserveExactAmount, submitPayer, submitTrxId, TRX_ID, walletsFor } from "~/lib/payments.server";
-import { formatPhone } from "~/lib/phone";
+import { formatLocalPhone } from "~/lib/phone";
 import { bdPhone } from "~/lib/validation";
 import { PhoneField } from "~/components/ui/PhoneField";
 import { clientIp, hit, isLimited } from "~/lib/rate-limit.server";
@@ -282,7 +282,7 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
   const feeMinor = method ? method.feeMinor : wallet ? wallet.feeMinor : null;
   const dueMinor = payment.amountMinor + (feeMinor ?? 0);
   const sendDisplay = (minor: number) => formatPrice(minor, locale);
-  const local = (number: string) => formatPhone(number).replace("+880 ", "0");
+  const local = (number: string) => formatLocalPhone(number, locale);
   const error = actionData?.error ? (
     <p role="alert" className="rounded-md bg-error-soft p-sm text-body-sm text-error">
       {actionData.error}

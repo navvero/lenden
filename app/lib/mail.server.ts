@@ -7,7 +7,7 @@ import { getDictionary, interpolate, localizePath, type Locale } from "./i18n";
 import { formatPhone } from "./phone";
 import { DEFAULT_BRAND_COLOR, DEFAULT_ICONS } from "./branding";
 import { brandDictionary, getBrandingSettings, siteBranding } from "./branding.server";
-import { getGeneralSettings, systemTimeZone } from "./settings.server";
+import { getGeneralSettings, ownerLocale, systemTimeZone } from "./settings.server";
 import { publicOrigin } from "./site.server";
 import { walletName } from "./wallets";
 
@@ -136,6 +136,7 @@ export async function sendAccessEmail(userId: string, role: Role, created: boole
 
 /** A payment was paid: tell the owner, and the payer when they gave an email. */
 export async function sendPaymentPaidEmails(paymentId: string) {
+  const ol = await ownerLocale();
   const payment = await db.payment.findUnique({ where: { id: paymentId }, include: { wallet: true } });
   if (!payment || payment.status !== "PAID") return;
   const amount = payment.paidAmountMinor ?? payment.amountMinor;
@@ -146,12 +147,12 @@ export async function sendPaymentPaidEmails(paymentId: string) {
       ...(payment.description ? [[m.for, payment.description] as [string, string]] : []),
       ...(payment.wallet ? [[m.wallet, walletName(payment.wallet)] as [string, string]] : []),
       ...(payment.trxId ? [[m.trxId, payment.trxId] as [string, string]] : []),
-      ...(payment.payerNumber ? [[m.from, formatPhone(payment.payerNumber)] as [string, string]] : []),
+      ...(payment.payerNumber ? [[m.from, formatPhone(payment.payerNumber, l)] as [string, string]] : []),
     ];
   };
-  const a = getDictionary("bn").mail.paid;
-  const ownerSubject = interpolate(a.ownerSubject, { amount: formatPrice(amount, "bn") });
-  await send(await ownerRecipient(), ownerSubject, await layout("bn", ownerSubject, rowsTable(rows("bn")) + button(`${siteUrl()}/admin/payments/${payment.id}`, a.open)));
+  const a = getDictionary(ol).mail.paid;
+  const ownerSubject = interpolate(a.ownerSubject, { amount: formatPrice(amount, ol) });
+  await send(await ownerRecipient(), ownerSubject, await layout(ol, ownerSubject, rowsTable(rows(ol)) + button(`${siteUrl()}${localizePath(`/admin/payments/${payment.id}`, ol)}`, a.open)));
   if (payment.customerEmail) {
     const locale = payment.locale as Locale;
     const c = getDictionary(locale).mail.paid;
@@ -165,51 +166,54 @@ export async function sendPaymentPaidEmails(paymentId: string) {
 
 /** A paired phone stopped checking in: payments to its wallets won't be confirmed until it's back. */
 export async function sendDeviceOfflineEmail(deviceId: string) {
+  const ol = await ownerLocale();
   const device = await db.device.findUnique({ where: { id: deviceId }, include: { wallets: { select: { provider: true, label: true } } } });
   if (!device) return;
-  const m = getDictionary("bn").mail.offline;
+  const m = getDictionary(ol).mail.offline;
   const subject = interpolate(m.subject, { name: device.name });
   const body =
-    p(interpolate(m.body, { name: device.name, time: device.lastSeenAt ? formatDateTime(device.lastSeenAt, "bn", await systemTimeZone()) : "—" })) +
+    p(interpolate(m.body, { name: device.name, time: device.lastSeenAt ? formatDateTime(device.lastSeenAt, ol, await systemTimeZone()) : "—" })) +
     (device.wallets.length ? rowsTable(device.wallets.map((w) => [m.wallet, walletName(w)])) : "") +
     p(m.fix) +
-    button(`${siteUrl()}/admin/devices/${device.id}`, m.open);
-  await send(await ownerRecipient(), subject, await layout("bn", subject, body));
+    button(`${siteUrl()}${localizePath(`/admin/devices/${device.id}`, ol)}`, m.open);
+  await send(await ownerRecipient(), subject, await layout(ol, subject, body));
 }
 
 // ---------- verification emails ----------
 
 /** The balance check held an SMS: payments it would pay wait until the owner approves it. */
 export async function sendSmsHeldEmail(smsId: string) {
+  const ol = await ownerLocale();
   const sms = await db.walletSms.findUnique({ where: { id: smsId }, include: { wallet: true } });
   if (!sms?.needsReview) return;
-  const m = getDictionary("bn").mail.held;
-  const subject = interpolate(m.subject, { amount: sms.amountMinor != null ? formatPrice(sms.amountMinor, "bn") : "—" });
+  const m = getDictionary(ol).mail.held;
+  const subject = interpolate(m.subject, { amount: sms.amountMinor != null ? formatPrice(sms.amountMinor, ol) : "—" });
   const rows: [string, string][] = [
     ...(sms.wallet ? [[m.wallet, walletName(sms.wallet)] as [string, string]] : []),
-    [m.amount, sms.amountMinor != null ? formatPrice(sms.amountMinor, "bn") : "—"],
+    [m.amount, sms.amountMinor != null ? formatPrice(sms.amountMinor, ol) : "—"],
     [m.trxId, sms.trxId ?? "—"],
-    [m.smsBalance, sms.balanceMinor != null ? formatPrice(sms.balanceMinor, "bn") : "—"],
-    [m.expected, sms.expectedBalanceMinor != null ? formatPrice(sms.expectedBalanceMinor, "bn") : m.unknown],
+    [m.smsBalance, sms.balanceMinor != null ? formatPrice(sms.balanceMinor, ol) : "—"],
+    [m.expected, sms.expectedBalanceMinor != null ? formatPrice(sms.expectedBalanceMinor, ol) : m.unknown],
   ];
-  await send(await ownerRecipient(), subject, await layout("bn", subject, p(m.body) + rowsTable(rows) + p(m.fix) + button(`${siteUrl()}/admin/sms?status=held`, m.open)));
+  await send(await ownerRecipient(), subject, await layout(ol, subject, p(m.body) + rowsTable(rows) + p(m.fix) + button(`${siteUrl()}${localizePath(`/admin/sms?status=held`, ol)}`, m.open)));
 }
 
 /** A smart-paid payment needs a look: its SMS is late, or it brought less money than asked. */
 export async function sendSmartPaymentEmail(paymentId: string, reason: "late" | "short") {
+  const ol = await ownerLocale();
   const payment = await db.payment.findUnique({ where: { id: paymentId }, include: { wallet: true } });
   if (!payment) return;
-  const m = getDictionary("bn").mail.smart;
-  const subject = interpolate(reason === "late" ? m.lateSubject : m.shortSubject, { amount: formatPrice(payment.amountMinor, "bn") });
+  const m = getDictionary(ol).mail.smart;
+  const subject = interpolate(reason === "late" ? m.lateSubject : m.shortSubject, { amount: formatPrice(payment.amountMinor, ol) });
   const rows: [string, string][] = [
-    [m.amount, formatPrice(payment.amountMinor, "bn")],
-    ...(payment.paidAmountMinor != null && reason === "short" ? [[m.received, formatPrice(payment.paidAmountMinor, "bn")] as [string, string]] : []),
+    [m.amount, formatPrice(payment.amountMinor, ol)],
+    ...(payment.paidAmountMinor != null && reason === "short" ? [[m.received, formatPrice(payment.paidAmountMinor, ol)] as [string, string]] : []),
     ...(payment.wallet ? [[m.wallet, walletName(payment.wallet)] as [string, string]] : []),
     [m.trxId, payment.trxId ?? "—"],
-    ...(payment.paidAt ? [[m.paidAt, formatDateTime(payment.paidAt, "bn", await systemTimeZone())] as [string, string]] : []),
+    ...(payment.paidAt ? [[m.paidAt, formatDateTime(payment.paidAt, ol, await systemTimeZone())] as [string, string]] : []),
   ];
-  const body = p(reason === "late" ? m.lateBody : m.shortBody) + rowsTable(rows) + button(`${siteUrl()}/admin/payments/${payment.id}`, m.open);
-  await send(await ownerRecipient(), subject, await layout("bn", subject, body));
+  const body = p(reason === "late" ? m.lateBody : m.shortBody) + rowsTable(rows) + button(`${siteUrl()}${localizePath(`/admin/payments/${payment.id}`, ol)}`, m.open);
+  await send(await ownerRecipient(), subject, await layout(ol, subject, body));
 }
 
 // ---------- refund emails ----------
@@ -234,17 +238,18 @@ export async function sendRefundEmail(refundId: string) {
 
 /** A payer sent bank/QR proof: the owner checks the account and approves or rejects it. */
 export async function sendProofSubmittedEmail(paymentId: string) {
+  const ol = await ownerLocale();
   const payment = await db.payment.findUnique({ where: { id: paymentId }, include: { method: true } });
   if (!payment || payment.status !== "REVIEW") return;
-  const m = getDictionary("bn").mail.proof;
-  const subject = interpolate(m.subject, { amount: formatPrice(payment.amountMinor, "bn") });
+  const m = getDictionary(ol).mail.proof;
+  const subject = interpolate(m.subject, { amount: formatPrice(payment.amountMinor, ol) });
   const rows: [string, string][] = [
-    [m.amount, formatPrice(payment.amountMinor, "bn")],
+    [m.amount, formatPrice(payment.amountMinor, ol)],
     ...(payment.method ? [[m.method, payment.method.label] as [string, string]] : []),
     ...(payment.description ? [[m.for, payment.description] as [string, string]] : []),
     ...(payment.customerName ? [[m.payer, payment.customerName] as [string, string]] : []),
   ];
-  await send(await ownerRecipient(), subject, await layout("bn", subject, p(m.body) + rowsTable(rows) + button(`${siteUrl()}/admin/payments/${payment.id}`, m.open)));
+  await send(await ownerRecipient(), subject, await layout(ol, subject, p(m.body) + rowsTable(rows) + button(`${siteUrl()}${localizePath(`/admin/payments/${payment.id}`, ol)}`, m.open)));
 }
 
 /** Staff rejected the payer's proof: tell them why and send them back to the payment page. */
@@ -299,6 +304,7 @@ export async function sendInvoiceReminderEmail(invoiceId: string, overdue: boole
 
 /** Yesterday at a glance for the owner: money in, per wallet, what still needs a look. */
 export async function sendDailySummaryEmail(from: Date, to: Date) {
+  const ol = await ownerLocale();
   const [paid, sms, unmatched, waiting, phones] = await Promise.all([
     db.payment.findMany({ where: { status: "PAID", paidAt: { gte: from, lt: to } }, include: { wallet: true } }),
     db.walletSms.count({ where: { status: "PARSED", receivedAt: { gte: from, lt: to } } }),
@@ -309,7 +315,7 @@ export async function sendDailySummaryEmail(from: Date, to: Date) {
   const offline = phones.filter((d) => !d.lastSeenAt || Date.now() - d.lastSeenAt.getTime() > 15 * 60 * 1000);
   // A quiet day with nothing to look at isn't worth an email.
   if (!paid.length && !sms && !waiting && !offline.length) return;
-  const m = getDictionary("bn").mail.summary;
+  const m = getDictionary(ol).mail.summary;
   const amount = (p: { paidAmountMinor: number | null; amountMinor: number }) => p.paidAmountMinor ?? p.amountMinor;
   const total = paid.reduce((s, p) => s + amount(p), 0);
   const wallets = new Map<string, [string, number]>();
@@ -317,20 +323,20 @@ export async function sendDailySummaryEmail(from: Date, to: Date) {
     const key = p.wallet ? walletName(p.wallet) : m.noWallet;
     wallets.set(key, [key, (wallets.get(key)?.[1] ?? 0) + amount(p)]);
   }
-  const day = formatDate(from, "bn", await systemTimeZone());
-  const subject = interpolate(m.subject, { day, amount: formatPrice(total, "bn") });
+  const day = formatDate(from, ol, await systemTimeZone());
+  const subject = interpolate(m.subject, { day, amount: formatPrice(total, ol) });
   const notes = [
-    unmatched._count ? interpolate(m.unmatched, { count: formatNumber(unmatched._count, "bn"), amount: formatPrice(unmatched._sum.amountMinor ?? 0, "bn") }) : "",
-    waiting ? interpolate(m.waiting, { count: formatNumber(waiting, "bn") }) : "",
+    unmatched._count ? interpolate(m.unmatched, { count: formatNumber(unmatched._count, ol), amount: formatPrice(unmatched._sum.amountMinor ?? 0, ol) }) : "",
+    waiting ? interpolate(m.waiting, { count: formatNumber(waiting, ol) }) : "",
     offline.length ? interpolate(m.offline, { names: offline.map((d) => d.name).join(", ") }) : "",
   ].filter(Boolean);
   const body =
     rowsTable([
-      [m.paid, `${formatPrice(total, "bn")} · ${interpolate(m.count, { count: formatNumber(paid.length, "bn") })}`],
-      [m.sms, formatNumber(sms, "bn")],
-      ...[...wallets.values()].map(([name, minor]) => [name, formatPrice(minor, "bn")] as [string, string]),
+      [m.paid, `${formatPrice(total, ol)} · ${interpolate(m.count, { count: formatNumber(paid.length, ol) })}`],
+      [m.sms, formatNumber(sms, ol)],
+      ...[...wallets.values()].map(([name, minor]) => [name, formatPrice(minor, ol)] as [string, string]),
     ]) +
     notes.map(p).join("") +
-    button(`${siteUrl()}/admin`, m.open);
-  await send(await ownerRecipient(), subject, await layout("bn", subject, body));
+    button(`${siteUrl()}${localizePath(`/admin`, ol)}`, m.open);
+  await send(await ownerRecipient(), subject, await layout(ol, subject, body));
 }

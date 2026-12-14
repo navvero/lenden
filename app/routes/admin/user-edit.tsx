@@ -117,7 +117,7 @@ export default function UserEdit({ loaderData, actionData }: Route.ComponentProp
     <div>
       <PageHeader
         title={u ? u.name : t.admin.users.new}
-        description={u ? `${formatPhone(u.phone)} · ${t.admin.users.joined} ${formatDate(u.joined, locale, timeZone)}` : t.admin.users.newHint}
+        description={u ? `${formatPhone(u.phone, locale)} · ${t.admin.users.joined} ${formatDate(u.joined, locale, timeZone)}` : t.admin.users.newHint}
         back={{ to: "/admin/users", label: t.admin.nav.users }}
       />
       {readOnly ? (

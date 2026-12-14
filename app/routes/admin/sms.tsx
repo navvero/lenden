@@ -198,7 +198,7 @@ export default function SmsInbox({ loaderData, actionData }: Route.ComponentProp
               </td>
               <td className="whitespace-nowrap font-semibold text-ink">{x.amountMinor != null ? formatPrice(x.amountMinor, locale) : "—"}</td>
               <td className="text-code">{x.trxId ?? "—"}</td>
-              <td className="whitespace-nowrap text-code">{x.payerNumber ? formatPhone(x.payerNumber) : "—"}</td>
+              <td className="whitespace-nowrap text-code">{x.payerNumber ? formatPhone(x.payerNumber, locale) : "—"}</td>
               <td>
                 {x.paymentId ? (
                   <Link to={lp(`/admin/payments/${x.paymentId}`)} className="inline-flex">

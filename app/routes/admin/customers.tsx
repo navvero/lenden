@@ -98,7 +98,7 @@ export default function Customers({ loaderData, actionData }: Route.ComponentPro
                   {x.name || <span className="font-normal text-muted">{c.noName}</span>}
                 </Link>
               </td>
-              <td className="whitespace-nowrap text-code">{x.phone ? formatPhone(x.phone) : "—"}</td>
+              <td className="whitespace-nowrap text-code">{x.phone ? formatPhone(x.phone, locale) : "—"}</td>
               <td className="text-body-sm">{x.email ?? "—"}</td>
               <td className="whitespace-nowrap">
                 {formatPrice(x.paid.amountMinor, locale)}

@@ -19,6 +19,6 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     }),
   );
   return new Response(csv, {
-    headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="lenden-customers.csv"`, "Cache-Control": "no-store" },
+    headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="customers.csv"`, "Cache-Control": "no-store" },
   });
 }

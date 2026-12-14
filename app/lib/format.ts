@@ -27,9 +27,18 @@ export function formatDate(date: Date | string, locale: Locale, timeZone: string
 /** A day key ("2026-12-14") as a date; keys are already calendar days, so no timezone applies. */
 export const formatDay = (key: string, locale: Locale) => formatDate(`${key}T00:00:00Z`, locale, "UTC");
 
-/** A moment's date and time in a timezone. */
+/**
+ * A moment's date and time in a timezone: "14 Dec 2026, 19:05" in English, and in Bangla the
+ * time of day as a word before the time ("১৪ ডিসে, ২০২৬, সন্ধ্যা ৭:০৫"), never AM/PM.
+ */
 export function formatDateTime(date: Date | string, locale: Locale, timeZone: string): string {
-  return new Intl.DateTimeFormat(locale === "bn" ? "bn-BD" : "en-GB", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", timeZone }).format(new Date(date));
+  const moment = new Date(date);
+  if (locale === "en") return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone }).format(moment);
+  const day = new Intl.DateTimeFormat("bn-BD", { day: "numeric", month: "short", year: "numeric", timeZone }).format(moment);
+  const parts = new Intl.DateTimeFormat("bn-BD", { hour: "numeric", minute: "2-digit", hourCycle: "h12", dayPeriod: "short", timeZone }).formatToParts(moment);
+  const value = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? "";
+  // Everyday Bangla says রাত, not the formal রাত্রি.
+  return `${day}, ${value("dayPeriod").replace("রাত্রি", "রাত")} ${value("hour")}:${value("minute")}`;
 }
 
 /** Show digits in a free-form string (e.g. "2-3") in the locale's numerals. */

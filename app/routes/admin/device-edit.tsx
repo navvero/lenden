@@ -214,7 +214,7 @@ export default function DeviceEdit({ loaderData, actionData }: Route.ComponentPr
                     <Link to={lp(`/admin/wallets/${w.id}`)} className="flex items-center gap-sm hover:underline">
                       <ProviderBadge provider={w.provider} logoUrl={w.logoUrl} size="sm" />
                       <span className="text-body-sm text-ink">{w.label}</span>
-                      <span className="text-code text-muted">{formatPhone(w.number)}</span>
+                      <span className="text-code text-muted">{formatPhone(w.number, locale)}</span>
                     </Link>
                   </li>
                 ))}

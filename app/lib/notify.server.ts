@@ -3,11 +3,11 @@ import { ALERT_EVENTS, type AlertEvent } from "./alerts";
 import { db } from "./db.server";
 import { formatDateTime, formatPrice } from "./format";
 import { brandDictionary } from "./branding.server";
-import { interpolate } from "./i18n";
+import { interpolate, localizePath, type Locale } from "./i18n";
 import { queueEmail } from "./mail.server";
 import { formatPhone } from "./phone";
 import { readSetting } from "./setting-store.server";
-import { systemTimeZone } from "./settings.server";
+import { ownerLocale, systemTimeZone } from "./settings.server";
 import { publicOrigin } from "./site.server";
 import { walletName } from "./wallets";
 
@@ -77,8 +77,7 @@ async function broadcast(event: AlertEvent, text: string) {
   }
 }
 
-const a = async () => (await brandDictionary("bn")).alerts;
-const link = (path: string) => `${publicOrigin()}${path}`;
+const link = (path: string, locale: Locale) => `${publicOrigin()}${localizePath(path, locale)}`;
 const lines = (...parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join("\n");
 
 /** Queue an owner alert; it is built and sent after the response. */
@@ -91,12 +90,14 @@ async function buildAndSend(event: AlertEvent, id: string) {
   if (text) await broadcast(event, text);
 }
 
+/** The alert text, in the owner's language from Settings. */
 async function message(event: AlertEvent, id: string): Promise<string | null> {
-  const t = await a();
+  const locale = await ownerLocale();
+  const t = (await brandDictionary(locale)).alerts;
   if (event === "paid" || event === "review" || event === "smart") {
     const p = await db.payment.findUnique({ where: { id }, include: { wallet: true, method: true } });
     if (!p) return null;
-    const amount = formatPrice(p.paidAmountMinor ?? p.amountMinor + p.feeMinor, "bn");
+    const amount = formatPrice(p.paidAmountMinor ?? p.amountMinor + p.feeMinor, locale);
     const title = event === "paid" ? interpolate(t.paid, { amount }) : event === "review" ? interpolate(t.review, { amount }) : interpolate(t.smart, { amount });
     return lines(
       title,
@@ -104,21 +105,21 @@ async function message(event: AlertEvent, id: string): Promise<string | null> {
       p.wallet && `${t.wallet}: ${walletName(p.wallet)}`,
       p.method && `${t.method}: ${p.method.label}`,
       p.trxId && `TrxID: ${p.trxId}`,
-      p.payerNumber && `${t.from}: ${formatPhone(p.payerNumber)}`,
-      link(`/admin/payments/${p.id}`),
+      p.payerNumber && `${t.from}: ${formatPhone(p.payerNumber, locale)}`,
+      link(`/admin/payments/${p.id}`, locale),
     );
   }
   if (event === "held") {
     const s = await db.walletSms.findUnique({ where: { id }, include: { wallet: true } });
     if (!s) return null;
     return lines(
-      interpolate(t.held, { amount: s.amountMinor != null ? formatPrice(s.amountMinor, "bn") : "—" }),
+      interpolate(t.held, { amount: s.amountMinor != null ? formatPrice(s.amountMinor, locale) : "—" }),
       s.wallet && `${t.wallet}: ${walletName(s.wallet)}`,
       s.trxId && `TrxID: ${s.trxId}`,
-      link("/admin/sms?status=held"),
+      link("/admin/sms?status=held", locale),
     );
   }
   const d = await db.device.findUnique({ where: { id } });
   if (!d) return null;
-  return lines(interpolate(t.offline, { name: d.name, time: d.lastSeenAt ? formatDateTime(d.lastSeenAt, "bn", await systemTimeZone()) : "—" }), link(`/admin/devices/${d.id}`));
+  return lines(interpolate(t.offline, { name: d.name, time: d.lastSeenAt ? formatDateTime(d.lastSeenAt, locale, await systemTimeZone()) : "—" }), link(`/admin/devices/${d.id}`, locale));
 }

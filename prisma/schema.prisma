@@ -170,7 +170,7 @@ model Wallet {
   @@index([deviceId])
 }
 
-/// An Android phone running the SMS forwarder app.
+/// An Android phone running the Lenden app.
 model Device {
   id               String    @id @default(cuid())
   name             String

@@ -1,6 +1,6 @@
 # Lenden
 
-Self-hosted payment automation (লেনদেন) for one owner: payers send money to the owner's personal/agent bKash, Nagad, Rocket, Upay, CellFin, Tap, OK Wallet, iPay or Pathao Pay wallets, an Android SMS forwarder reports incoming-money SMS, and Lenden matches TrxID + amount and notifies the owner's sites. Not a SaaS: there are no merchants, plans or subscriptions.
+Self-hosted payment automation (লেনদেন) for one owner: payers send money to the owner's personal/agent bKash, Nagad, Rocket, Upay, CellFin, Tap, OK Wallet, iPay or Pathao Pay wallets, the Lenden Android app reports incoming-money SMS, and Lenden matches TrxID + amount and notifies the owner's sites. Not a SaaS: there are no merchants, plans or subscriptions.
 
 1. DESIGN SYSTEM GROUNDING:
    * Always read `./DESIGN.md` before creating or modifying any UI component.
@@ -32,7 +32,7 @@ Self-hosted payment automation (লেনদেন) for one owner: payers send m
 
 ## Wallets, devices & SMS
 - `Wallet`: a wallet number of one of the `WalletProvider`s (`PROVIDERS` in `app/lib/wallets.ts`; the API names them by `providerSlug`) (personal, agent or merchant) payers send money to, with checkout instructions (rich text, bn/en), optional min/max/daily limits and the `Device` whose phone holds its SIM. Provider names come from `PROVIDER_NAMES` (`app/lib/wallets.ts`); show providers with `ProviderBadge` (provider colour + initial, or the wallet's own logo), never third-party logos.
-- `Device`: an Android phone running the SMS forwarder. Admin creates it, then shows a one-time QR (`createPairCode`, 10 minutes) holding `lenden://pair?server=…&code=…`; the app trades the code for a long-lived key (`ldk_…`). Only SHA-256 hashes of codes and keys are stored (`app/lib/devices.server.ts`). Online = seen within `DEVICE_ONLINE_MS`.
+- `Device`: an Android phone running the Lenden app. Admin creates it, then shows a one-time QR (`createPairCode`, 10 minutes) holding `lenden://pair?server=…&code=…`; the app trades the code for a long-lived key (`ldk_…`). Only SHA-256 hashes of codes and keys are stored (`app/lib/devices.server.ts`). Online = seen within `DEVICE_ONLINE_MS`.
 - Device API (JSON, outside `:lang`, errors as `{ error: { code, message } }` via `app/lib/api.server.ts`):
   - `POST /api/device/pair` `{ code, appVersion? }` → `{ key, device }` (rate-limited per IP).
   - `POST /api/device/sms` (Bearer key) `{ messages: [{ sender, body, receivedAt }] }` (1–50) → `{ results: [{ result: "created" | "duplicate", parsed }] }`.
@@ -73,7 +73,7 @@ Self-hosted payment automation (লেনদেন) for one owner: payers send m
 ## Branding
 - Lenden is white-label. Settings → Branding (the "branding" setting row, `brandingSchema` / `siteBranding()` in `app/lib/branding.server.ts`) holds the product name (+ Bangla name), square icon, logos for light and dark backgrounds and the primary colour; anything empty falls back to Lenden's own (mark in `app/components/brand/Brand.tsx`, icons in `public/`, green from DESIGN.md).
 - The root loader puts `branding` in root data. Components show the brand only through `BrandMark` / `BrandLogo` and `useBranding()`, never a hard-coded name or logo. The colour is set on `<html>` (`brandStyle()`), so it reaches every page; white text on it needs 4.5:1 contrast (`whiteContrast`).
-- Copy says `{brand}` wherever it names the product; `getDictionary(locale, brandName)` fills it in. `useT()` does that from root data, meta functions use `pageMeta(matches, …)` / `metaT(matches)`, and server code that writes branded copy (emails, alerts) uses `brandDictionary(locale)`. "Lenden app" (the Android forwarder's real name) and the API's `X-Lenden-*` headers stay as they are.
+- Copy says `{brand}` wherever it names the product; `getDictionary(locale, brandName)` fills it in. `useT()` does that from root data, meta functions use `pageMeta(matches, …)` / `metaT(matches)`, and server code that writes branded copy (emails, alerts) uses `brandDictionary(locale)`. "Lenden app" (the Android app's name) and the API's `X-Lenden-*` headers stay as they are.
 - Favicon, apple-touch icon and `/manifest.webmanifest` follow the branding. Emails show the business logo, else the brand icon, and colour their buttons with the brand colour (`button()` leaves a slot that `layout()` fills).
 
 ## Apps, REST API & webhooks

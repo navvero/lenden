@@ -159,7 +159,7 @@ export default function AppEdit({ loaderData }: Route.ComponentProps) {
             <MediaUrlField label={a.logo} name="logoUrl" defaultValue={x?.logoUrl} className="sm:col-span-2" />
           </FormSection>
           <FormSection title={a.webhook} description={a.webhookHint}>
-            <Field label={a.webhookUrl} name="webhookUrl" type="url" defaultValue={x?.webhookUrl ?? ""} placeholder="https://example.com/lenden/webhook" className="sm:col-span-2" />
+            <Field label={a.webhookUrl} name="webhookUrl" type="url" defaultValue={x?.webhookUrl ?? ""} placeholder="https://example.com/payments/webhook" className="sm:col-span-2" />
           </FormSection>
           <FormSection title={a.returns} description={a.returnsHint}>
             <Field label={a.successUrl} name="successUrl" type="url" defaultValue={x?.successUrl ?? ""} placeholder="https://example.com/thank-you" />

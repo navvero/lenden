@@ -5,7 +5,7 @@ import { Field, FormError, FormFooter, FormSection, PageHeader, Panel } from "~/
 import { PhoneField } from "~/components/ui/PhoneField";
 import { redirectToast, requireStaff, takaToMinor } from "~/lib/admin.server";
 import { getDictionary, localizePath } from "~/lib/i18n";
-import { pageMeta } from "~/lib/meta";
+import { metaT, pageMeta } from "~/lib/meta";
 import { createPayment } from "~/lib/payments.server";
 import { requireLocale } from "~/lib/route.server";
 import { paymentExpiryMinutes } from "~/lib/settings.server";
@@ -54,7 +54,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   return redirectToast(request, localizePath(`/admin/payments/${payment.id}`, locale), t.admin.payments.createdToast);
 }
 
-export const meta: Route.MetaFunction = ({ loaderData }) => pageMeta(loaderData?.locale, getDictionary(loaderData?.locale ?? "bn").admin.payments.new);
+export const meta: Route.MetaFunction = ({ matches }) => pageMeta(matches, metaT(matches).admin.payments.new);
 
 export default function PaymentNew({ loaderData, actionData }: Route.ComponentProps) {
   const t = useT();

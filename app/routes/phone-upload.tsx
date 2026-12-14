@@ -1,8 +1,9 @@
 import { CircleCheck, ImageUp, Smartphone } from "lucide-react";
+import { metaT } from "~/lib/meta";
 import { useEffect, useRef, useState } from "react";
 import { data, useFetcher } from "react-router";
 import type { Route } from "./+types/phone-upload";
-import { Wordmark } from "~/components/brand/Wordmark";
+import { BrandLogo } from "~/components/brand/Brand";
 import { formatNumber } from "~/lib/format";
 import { getDictionary, interpolate } from "~/lib/i18n";
 import { createMedia, MEDIA_ACCEPT, MEDIA_MAX_BYTES } from "~/lib/media.server";
@@ -46,8 +47,8 @@ export async function action({ request, params }: Route.ActionArgs) {
   return data<Result>({ ok: uploaded.length > 0, error, uploaded }, { status: uploaded.length ? 200 : 400 });
 }
 
-export const meta: Route.MetaFunction = ({ loaderData }) => [
-  { title: getDictionary(loaderData?.locale ?? "bn").phoneUpload.pageTitle },
+export const meta: Route.MetaFunction = ({ matches }) => [
+  { title: metaT(matches).phoneUpload.pageTitle },
   { name: "robots", content: "noindex" },
 ];
 
@@ -79,7 +80,7 @@ export default function PhoneUpload({ loaderData }: Route.ComponentProps) {
   return (
     <div className="flex min-h-dvh flex-col bg-surface-soft">
       <header className="flex h-16 items-center px-md">
-        <Wordmark />
+        <BrandLogo />
       </header>
       <main className="flex flex-1 justify-center px-md pb-xxl pt-md">
         <section className="w-full max-w-[28rem] rounded-xl border border-hairline bg-canvas p-lg">

@@ -4,14 +4,16 @@ import { MediaUrlField } from "~/components/admin/MediaUrlField";
 import { Check, Field, FormError, FormFooter, FormSection, PageHeader, Panel, Select, smallBtn, smallPrimary } from "~/components/admin/ui";
 import { PhoneField } from "~/components/ui/PhoneField";
 import { okToast, requireAdmin } from "~/lib/admin.server";
-import { getDictionary, interpolate } from "~/lib/i18n";
-import { pageMeta } from "~/lib/meta";
+import { DEFAULT_BRAND_NAME, interpolate } from "~/lib/i18n";
+import { metaT, pageMeta } from "~/lib/meta";
 import { requireLocale } from "~/lib/route.server";
 import { saveSettings } from "~/lib/setting-store.server";
 import { whiteContrast } from "~/lib/color";
 import { ALERT_EVENTS } from "~/lib/alerts";
 import { timeZoneOptions } from "~/lib/timezone";
 import { getNotifySettings, notifySchema, sendToChannel } from "~/lib/notify.server";
+import { brandDictionary, brandingSchema, getBrandingSettings } from "~/lib/branding.server";
+import { DEFAULT_BRAND_COLOR } from "~/lib/branding";
 import { generalSettingsSchema, getExtraSenders, getGeneralSettings, splitSenders } from "~/lib/settings.server";
 import { PROVIDER_SENDERS } from "~/lib/sms-parser";
 import { PROVIDER_NAMES, PROVIDERS } from "~/lib/wallets";
@@ -26,6 +28,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     // Built on the server so the list (and its offsets) matches between server and browser.
     timeZones: timeZoneOptions(),
     general: await getGeneralSettings(),
+    branding: await getBrandingSettings(),
     senders: await getExtraSenders(),
     // The bot token is a secret: only say whether one is saved.
     notify: { hasTelegramToken: Boolean(notify.telegramToken), telegramChatId: notify.telegramChatId, discordUrl: notify.discordUrl, slackUrl: notify.slackUrl, events: notify.events },
@@ -33,7 +36,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 }
 
 export async function action({ request, params }: Route.ActionArgs) {
-  const t = getDictionary(requireLocale(params));
+  const t = await brandDictionary(requireLocale(params));
   await requireAdmin(request);
   const form = await request.formData();
   const intent = String(form.get("intent") ?? "");
@@ -58,27 +61,37 @@ export async function action({ request, params }: Route.ActionArgs) {
       return data({ error: interpolate(t.admin.settings.alertsTestFailed, { reason: error instanceof Error ? error.message : "?" }) }, { status: 400 });
     }
   }
-  const parsed = generalSettingsSchema.safeParse({ ...Object.fromEntries(form), brandColor: String(form.get("brandColorOn") ?? "") === "on" ? form.get("brandColor") : "" });
+  const parsed = generalSettingsSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) {
     const field = String(parsed.error.issues[0]?.path[0] ?? "");
     const error =
       field === "phone" ? t.errors.phone : field === "email" ? t.errors.email : field === "website" ? t.errors.url : field === "paymentExpiryMinutes" ? t.admin.payments.badExpiry : field === "invoicePrefix" ? t.admin.settings.badPrefix : field === "timeZone" ? t.admin.settings.badTimeZone : t.errors.invalid;
     return data({ error }, { status: 400 });
   }
+  const branding = brandingSchema.safeParse({
+    name: form.get("brandName"),
+    nameBn: form.get("brandNameBn"),
+    iconUrl: form.get("brandIconUrl"),
+    logoUrl: form.get("brandLogoUrl"),
+    logoDarkUrl: form.get("brandLogoDarkUrl"),
+    color: String(form.get("brandColorOn") ?? "") === "on" ? form.get("brandColor") : "",
+  });
+  if (!branding.success) return data({ error: t.errors.invalid }, { status: 400 });
+  // White text on buttons must stay readable.
+  if (branding.data.color && whiteContrast(branding.data.color) < 4.5) return data({ error: t.admin.settings.brandColorLowContrast }, { status: 400 });
   // Extra SMS sender ids per provider, tidied to a comma-separated list.
   const senders = Object.fromEntries(PROVIDERS.map((provider) => [provider, splitSenders(String(form.get(`sender_${provider}`) ?? "")).join(", ")]));
-  // Payers must be able to read white text on the buttons.
-  if (parsed.data.brandColor && whiteContrast(parsed.data.brandColor) < 4.5) return data({ error: t.admin.settings.brandColorLowContrast }, { status: 400 });
-  await saveSettings({ general: parsed.data, senders });
+  await saveSettings({ general: parsed.data, branding: branding.data, senders });
   return okToast(request, t.admin.saved, { error: null as string | null });
 }
 
-export const meta: Route.MetaFunction = ({ loaderData }) => pageMeta(loaderData?.locale, getDictionary(loaderData?.locale ?? "bn").admin.nav.settings);
+export const meta: Route.MetaFunction = ({ matches }) => pageMeta(matches, metaT(matches).admin.nav.settings);
 
 export default function AdminSettings({ loaderData, actionData }: Route.ComponentProps) {
   const t = useT();
   const st = t.admin.settings;
   const g = loaderData.general;
+  const b = loaderData.branding;
   return (
     <div>
       <PageHeader title={t.admin.nav.settings} description={st.hint} />
@@ -88,9 +101,16 @@ export default function AdminSettings({ loaderData, actionData }: Route.Componen
           <FormSection title={st.business} description={st.businessHint}>
             <Field label={st.businessName} name="businessName" defaultValue={g.businessName} maxLength={80} className="sm:col-span-2" />
             <MediaUrlField label={st.logo} name="logoUrl" defaultValue={g.logoUrl} hint={st.logoHint} className="sm:col-span-2" />
+          </FormSection>
+          <FormSection title={st.branding} description={st.brandingHint}>
+            <Field label={st.brandName} name="brandName" defaultValue={b.name} maxLength={40} placeholder={DEFAULT_BRAND_NAME.en} hint={st.brandNameHint} />
+            <Field label={st.brandNameBn} name="brandNameBn" defaultValue={b.nameBn} maxLength={40} placeholder={DEFAULT_BRAND_NAME.bn} />
+            <MediaUrlField label={st.brandIcon} name="brandIconUrl" defaultValue={b.iconUrl} hint={st.brandIconHint} className="sm:col-span-2" />
+            <MediaUrlField label={st.brandLogo} name="brandLogoUrl" defaultValue={b.logoUrl} hint={st.brandLogoHint} className="sm:col-span-2" />
+            <MediaUrlField label={st.brandLogoDark} name="brandLogoDarkUrl" defaultValue={b.logoDarkUrl} hint={st.brandLogoDarkHint} className="sm:col-span-2" />
             <div className="flex flex-col gap-xxs sm:col-span-2">
-              <Check label={st.brandColorOn} name="brandColorOn" defaultChecked={Boolean(g.brandColor)} hint={st.brandColorHint} />
-              <input type="color" name="brandColor" defaultValue={g.brandColor || "#12805C"} aria-label={st.brandColor} className="h-10 w-20 cursor-pointer rounded-md border border-hairline bg-canvas p-1" />
+              <Check label={st.brandColorOn} name="brandColorOn" defaultChecked={Boolean(b.color)} hint={st.brandColorHint} />
+              <input type="color" name="brandColor" defaultValue={b.color || DEFAULT_BRAND_COLOR} aria-label={st.brandColor} className="h-10 w-20 cursor-pointer rounded-md border border-hairline bg-canvas p-1" />
             </div>
           </FormSection>
           <FormSection title={st.contact} description={st.contactHint}>

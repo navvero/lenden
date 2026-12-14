@@ -1,4 +1,5 @@
 import { clsx } from "clsx";
+import { metaT } from "~/lib/meta";
 import { Printer } from "lucide-react";
 import { data, Form, redirect, useNavigation } from "react-router";
 import type { Route } from "./+types/invoice";
@@ -60,8 +61,8 @@ export async function action({ request, params }: Route.ActionArgs) {
   throw redirect(localizePath(`/pay/${payment.publicId}`, locale));
 }
 
-export const meta: Route.MetaFunction = ({ loaderData }) => {
-  const t = getDictionary(loaderData?.locale ?? "bn");
+export const meta: Route.MetaFunction = ({ loaderData, matches }) => {
+  const t = metaT(matches);
   return [{ title: `${loaderData?.invoice.number ?? t.invoice.title} · ${loaderData?.business.name || t.brand.name}` }, { name: "robots", content: "noindex, nofollow" }];
 };
 

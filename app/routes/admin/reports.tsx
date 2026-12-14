@@ -7,8 +7,8 @@ import { ProviderBadge } from "~/components/wallet/ProviderBadge";
 import { requireStaff } from "~/lib/admin.server";
 import { db } from "~/lib/db.server";
 import { formatDay, formatNumber, formatPrice } from "~/lib/format";
-import { getDictionary, interpolate } from "~/lib/i18n";
-import { pageMeta } from "~/lib/meta";
+import { interpolate } from "~/lib/i18n";
+import { metaT, pageMeta } from "~/lib/meta";
 import { SOURCES, sourceOf, type Source } from "~/lib/reports";
 import { paidWhere, readFilters } from "~/lib/reports.server";
 import { requireLocale } from "~/lib/route.server";
@@ -61,7 +61,7 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
   };
 }
 
-export const meta: Route.MetaFunction = ({ loaderData }) => pageMeta(loaderData?.locale, getDictionary(loaderData?.locale ?? "bn").admin.nav.reports);
+export const meta: Route.MetaFunction = ({ matches }) => pageMeta(matches, metaT(matches).admin.nav.reports);
 
 export default function Reports({ loaderData }: Route.ComponentProps) {
   const t = useT();

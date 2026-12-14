@@ -13,7 +13,7 @@ import { createPairCode, pairingUri, revokeDevice } from "~/lib/devices.server";
 import { formatDateTime, formatNumber } from "~/lib/format";
 import { getDictionary, localizePath } from "~/lib/i18n";
 import { publicOrigin } from "~/lib/site.server";
-import { pageMeta } from "~/lib/meta";
+import { metaT, pageMeta } from "~/lib/meta";
 import { formatPhone } from "~/lib/phone";
 import { requireLocale } from "~/lib/route.server";
 import { useTimeZone } from "~/lib/timezone-context";
@@ -79,8 +79,8 @@ export async function action({ request, params }: Route.ActionArgs) {
   return redirectToast(request, localizePath(`/admin/devices/${device.id}`, locale), t.admin.devices.createdPairNow);
 }
 
-export const meta: Route.MetaFunction = ({ loaderData }) =>
-  pageMeta(loaderData?.locale, loaderData?.device?.name ?? getDictionary(loaderData?.locale ?? "bn").admin.devices.new);
+export const meta: Route.MetaFunction = ({ loaderData, matches }) =>
+  pageMeta(matches, loaderData?.device?.name ?? metaT(matches).admin.devices.new);
 
 type Pairing = { uri: string; code: string; server: string; expiresAt: string };
 

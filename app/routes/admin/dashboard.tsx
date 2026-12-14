@@ -9,8 +9,8 @@ import { OnlineDot, ProviderBadge } from "~/components/wallet/ProviderBadge";
 import { formatDateTime, formatNumber, formatPrice } from "~/lib/format";
 import { requireStaff } from "~/lib/admin.server";
 import { db } from "~/lib/db.server";
-import { getDictionary, interpolate } from "~/lib/i18n";
-import { pageMeta } from "~/lib/meta";
+import { interpolate } from "~/lib/i18n";
+import { metaT, pageMeta } from "~/lib/meta";
 import { requireLocale } from "~/lib/route.server";
 import { getGeneralSettings } from "~/lib/settings.server";
 import { dashboardStats } from "~/lib/stats.server";
@@ -45,7 +45,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   };
 }
 
-export const meta: Route.MetaFunction = ({ loaderData }) => pageMeta(loaderData?.locale, getDictionary(loaderData?.locale ?? "bn").admin.nav.dashboard);
+export const meta: Route.MetaFunction = ({ matches }) => pageMeta(matches, metaT(matches).admin.nav.dashboard);
 
 /** "1 payment" / "5 payments" (Bangla uses one form). */
 function paymentCount(t: ReturnType<typeof useT>, n: number, locale: ReturnType<typeof useLocale>) {

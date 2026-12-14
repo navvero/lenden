@@ -2,7 +2,8 @@ import { z } from "zod";
 import { ALERT_EVENTS, type AlertEvent } from "./alerts";
 import { db } from "./db.server";
 import { formatDateTime, formatPrice } from "./format";
-import { getDictionary, interpolate } from "./i18n";
+import { brandDictionary } from "./branding.server";
+import { interpolate } from "./i18n";
 import { queueEmail } from "./mail.server";
 import { formatPhone } from "./phone";
 import { readSetting } from "./setting-store.server";
@@ -76,7 +77,7 @@ async function broadcast(event: AlertEvent, text: string) {
   }
 }
 
-const a = () => getDictionary("bn").alerts;
+const a = async () => (await brandDictionary("bn")).alerts;
 const link = (path: string) => `${publicOrigin()}${path}`;
 const lines = (...parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join("\n");
 
@@ -91,7 +92,7 @@ async function buildAndSend(event: AlertEvent, id: string) {
 }
 
 async function message(event: AlertEvent, id: string): Promise<string | null> {
-  const t = a();
+  const t = await a();
   if (event === "paid" || event === "review" || event === "smart") {
     const p = await db.payment.findUnique({ where: { id }, include: { wallet: true, method: true } });
     if (!p) return null;

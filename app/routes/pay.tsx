@@ -1,4 +1,5 @@
 import { clsx } from "clsx";
+import { metaT } from "~/lib/meta";
 import { Check, CircleAlert, FileClock, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { data, Form, redirect, useNavigation, useRevalidator } from "react-router";
@@ -155,8 +156,8 @@ export async function action({ request, params }: Route.ActionArgs) {
   throw redirect(localizePath(`/pay/${payment.publicId}`, locale));
 }
 
-export const meta: Route.MetaFunction = ({ loaderData }) => {
-  const t = getDictionary(loaderData?.locale ?? "bn");
+export const meta: Route.MetaFunction = ({ loaderData, matches }) => {
+  const t = metaT(matches);
   const name = loaderData?.business.name || t.brand.name;
   return [{ title: `${t.checkout.title} · ${name}` }, { name: "robots", content: "noindex, nofollow" }];
 };

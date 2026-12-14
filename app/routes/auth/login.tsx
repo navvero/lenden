@@ -7,7 +7,7 @@ import { Input } from "~/components/ui/Input";
 import { createUserSession, getUser, safeNext, verifyPassword } from "~/lib/auth.server";
 import { db } from "~/lib/db.server";
 import { getDictionary, interpolate, localizePath } from "~/lib/i18n";
-import { pageMeta } from "~/lib/meta";
+import { metaT, pageMeta } from "~/lib/meta";
 import { requireLocale } from "~/lib/route.server";
 import { clientIp, hit, isLimited, reset } from "~/lib/rate-limit.server";
 import { getSession } from "~/lib/session.server";
@@ -48,8 +48,8 @@ export async function action({ request, params }: Route.ActionArgs) {
   return createUserSession(request, user.id, next, session);
 }
 
-export const meta: Route.MetaFunction = ({ loaderData }) =>
-  pageMeta(loaderData?.locale, getDictionary(loaderData?.locale ?? "bn").auth.loginSubmit);
+export const meta: Route.MetaFunction = ({ matches }) =>
+  pageMeta(matches, metaT(matches).auth.loginSubmit);
 
 export default function Login({ actionData }: Route.ComponentProps) {
   const t = useT();

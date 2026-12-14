@@ -2,8 +2,7 @@ import type { Route } from "./+types/api-docs";
 import { PageHeader, Panel } from "~/components/admin/ui";
 import { CopyButton } from "~/components/ui/CopyButton";
 import { requireAdmin } from "~/lib/admin.server";
-import { getDictionary } from "~/lib/i18n";
-import { pageMeta } from "~/lib/meta";
+import { metaT, pageMeta } from "~/lib/meta";
 import { requireLocale } from "~/lib/route.server";
 import { publicOrigin } from "~/lib/site.server";
 import { useT } from "~/lib/use-app";
@@ -14,7 +13,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   return { locale, base: publicOrigin(request) };
 }
 
-export const meta: Route.MetaFunction = ({ loaderData }) => pageMeta(loaderData?.locale, getDictionary(loaderData?.locale ?? "bn").admin.apps.docs);
+export const meta: Route.MetaFunction = ({ matches }) => pageMeta(matches, metaT(matches).admin.apps.docs);
 
 function Code({ children }: { children: string }) {
   return (

@@ -1,4 +1,5 @@
 import { CircleAlert } from "lucide-react";
+import { metaT } from "~/lib/meta";
 import { data, Form, redirect, useNavigation } from "react-router";
 import { z } from "zod";
 import type { Route } from "./+types/link";
@@ -85,8 +86,8 @@ export async function action({ request, params }: Route.ActionArgs) {
   throw redirect(localizePath(`/pay/${payment.publicId}`, locale));
 }
 
-export const meta: Route.MetaFunction = ({ loaderData }) => {
-  const t = getDictionary(loaderData?.locale ?? "bn");
+export const meta: Route.MetaFunction = ({ loaderData, matches }) => {
+  const t = metaT(matches);
   return [{ title: `${loaderData?.link.title ?? t.checkout.title} · ${loaderData?.business.name || t.brand.name}` }, { name: "robots", content: "noindex, nofollow" }];
 };
 

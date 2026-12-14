@@ -165,7 +165,7 @@ CREATE DATABASE lenden OWNER lenden;
 | `S3_PUBLIC_URL` | Public base URL for files (required for R2) |
 | `S3_FOLDER`, `S3_PUBLIC_ACL` | Key prefix; `S3_PUBLIC_ACL=true` only for buckets that use ACLs |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE` | SMTP server |
-| `MAIL_FROM_NAME`, `MAIL_FROM_EMAIL` | Sender; email stays off until `MAIL_FROM_EMAIL` is set |
+| `MAIL_FROM_NAME`, `MAIL_FROM_EMAIL` | Sender (the name defaults to the product name from Settings → Branding); email stays off until `MAIL_FROM_EMAIL` is set |
 | `ADMIN_NOTIFY_EMAIL` | Where owner notifications go; falls back to the email in Admin → Settings |
 
 A new setting needs a line in `.env.example` and an entry in the workflow's **Generate .env** step. Values may not contain a single quote (`'`).

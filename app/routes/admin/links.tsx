@@ -5,9 +5,8 @@ import { CopyButton } from "~/components/ui/CopyButton";
 import { requireStaff } from "~/lib/admin.server";
 import { db } from "~/lib/db.server";
 import { formatNumber, formatPrice } from "~/lib/format";
-import { getDictionary } from "~/lib/i18n";
 import { linkState, linkUrl } from "~/lib/links.server";
-import { pageMeta } from "~/lib/meta";
+import { metaT, pageMeta } from "~/lib/meta";
 import { requireLocale } from "~/lib/route.server";
 import { useLocale, useLocalePath, useT } from "~/lib/use-app";
 
@@ -33,7 +32,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   };
 }
 
-export const meta: Route.MetaFunction = ({ loaderData }) => pageMeta(loaderData?.locale, getDictionary(loaderData?.locale ?? "bn").admin.nav.links);
+export const meta: Route.MetaFunction = ({ matches }) => pageMeta(matches, metaT(matches).admin.nav.links);
 
 export default function Links({ loaderData }: Route.ComponentProps) {
   const t = useT();

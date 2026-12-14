@@ -3,6 +3,8 @@ import type { Route } from "./+types/root";
 import { ConfirmProvider } from "~/components/ui/Confirm";
 import { Toast } from "~/components/ui/Toast";
 import { getUser } from "~/lib/auth.server";
+import { brandStyle, DEFAULT_ICONS } from "~/lib/branding";
+import { siteBranding } from "~/lib/branding.server";
 import { localeFromPath } from "~/lib/i18n";
 import { getSession, sessionStorage } from "~/lib/session.server";
 import { systemTimeZone } from "~/lib/settings.server";
@@ -11,7 +13,6 @@ import { viewerTimeZone } from "~/lib/timezone.server";
 import "./styles/app.css";
 
 export const links: Route.LinksFunction = () => [
-  { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
   { rel: "preconnect", href: "https://fonts.googleapis.com" },
   { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
   {
@@ -25,9 +26,9 @@ export async function loader({ request, url }: Route.LoaderArgs) {
   const session = await getSession(request);
   const toast = session.get("toast") ?? null;
   const user = await getUser(request);
-  const [system, viewer] = await Promise.all([systemTimeZone(), viewerTimeZone(request)]);
+  const [system, viewer, branding] = await Promise.all([systemTimeZone(), viewerTimeZone(request), siteBranding(locale)]);
   return data(
-    { locale, user, toast, timeZone: { system, viewer } },
+    { locale, user, toast, timeZone: { system, viewer }, branding },
     toast ? { headers: { "Set-Cookie": await sessionStorage.commitSession(session) } } : undefined,
   );
 }
@@ -44,12 +45,26 @@ export const headers: Route.HeadersFunction = () => ({
 
 export function Layout({ children }: { children: React.ReactNode }) {
   const rootData = useRouteLoaderData<typeof loader>("root");
+  const branding = rootData?.branding;
+  // Branding from Settings recolours the primary tokens and replaces the icons site-wide.
   return (
-    <html lang={rootData?.locale ?? "bn"}>
+    <html lang={rootData?.locale ?? "bn"} style={branding ? brandStyle(branding) : undefined}>
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="theme-color" content="#0E1A16" />
+        {branding?.iconUrl ? (
+          <>
+            <link rel="icon" href={branding.iconUrl} />
+            <link rel="apple-touch-icon" href={branding.iconUrl} />
+          </>
+        ) : (
+          <>
+            <link rel="icon" href={DEFAULT_ICONS.svg} type="image/svg+xml" />
+            <link rel="apple-touch-icon" href={DEFAULT_ICONS.apple} />
+          </>
+        )}
+        <link rel="manifest" href="/manifest.webmanifest" />
         <meta name="robots" content="noindex, nofollow" />
         <Meta />
         <Links />

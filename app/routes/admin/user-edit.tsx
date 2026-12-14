@@ -11,7 +11,7 @@ import { db } from "~/lib/db.server";
 import { formatDate } from "~/lib/format";
 import { getDictionary, localizePath } from "~/lib/i18n";
 import { queueEmail, sendAccessEmail, sendPasswordChangedEmail } from "~/lib/mail.server";
-import { pageMeta } from "~/lib/meta";
+import { metaT, pageMeta } from "~/lib/meta";
 import { formatPhone } from "~/lib/phone";
 import { requireLocale } from "~/lib/route.server";
 import { useTimeZone } from "~/lib/timezone-context";
@@ -104,8 +104,8 @@ export async function action({ request, params }: Route.ActionArgs) {
   return redirectToast(request, list, t.admin.saved);
 }
 
-export const meta: Route.MetaFunction = ({ loaderData }) =>
-  pageMeta(loaderData?.locale, loaderData?.user?.name ?? getDictionary(loaderData?.locale ?? "bn").admin.users.new);
+export const meta: Route.MetaFunction = ({ loaderData, matches }) =>
+  pageMeta(matches, loaderData?.user?.name ?? metaT(matches).admin.users.new);
 
 export default function UserEdit({ loaderData, actionData }: Route.ComponentProps) {
   const t = useT();

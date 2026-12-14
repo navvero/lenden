@@ -11,7 +11,7 @@ import { okToast, requireStaff, takaToMinor } from "~/lib/admin.server";
 import { db } from "~/lib/db.server";
 import { formatDateTime, formatPrice } from "~/lib/format";
 import { getDictionary, interpolate } from "~/lib/i18n";
-import { pageMeta } from "~/lib/meta";
+import { metaT, pageMeta } from "~/lib/meta";
 import { approveProof, rejectProof, submissionFields } from "~/lib/methods.server";
 import { isWaiting } from "~/lib/payment-state";
 import { cancelPayment, confirmSmartManually, expireStalePayments, markPaidWithoutSms, matchManually, refundableMinor, refundPayment, reverseSmartPayment } from "~/lib/payments.server";
@@ -167,7 +167,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   return data({ error: t.errors.invalid }, { status: 400 });
 }
 
-export const meta: Route.MetaFunction = ({ loaderData }) => pageMeta(loaderData?.locale, getDictionary(loaderData?.locale ?? "bn").admin.payments.title);
+export const meta: Route.MetaFunction = ({ matches }) => pageMeta(matches, metaT(matches).admin.payments.title);
 
 export default function PaymentDetail({ loaderData, actionData }: Route.ComponentProps) {
   const t = useT();

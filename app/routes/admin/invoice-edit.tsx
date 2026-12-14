@@ -15,7 +15,7 @@ import { sanitizeRichText } from "~/lib/html.server";
 import { getDictionary, localizePath } from "~/lib/i18n";
 import { cancelOpenPayments, createInvoice, invoiceUrl, readLines, updateInvoice } from "~/lib/invoices.server";
 import { sendInvoiceEmail } from "~/lib/mail.server";
-import { pageMeta } from "~/lib/meta";
+import { metaT, pageMeta } from "~/lib/meta";
 import { createPayment, markPaidWithoutSms } from "~/lib/payments.server";
 import { requireLocale } from "~/lib/route.server";
 import { systemTimeZone } from "~/lib/settings.server";
@@ -148,7 +148,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   return redirectToast(request, here(`/admin/invoices/${invoice.id}`), issue && invoice.status === "DRAFT" ? v.issuedToast : t.admin.saved);
 }
 
-export const meta: Route.MetaFunction = ({ loaderData }) => pageMeta(loaderData?.locale, loaderData?.invoice?.number ?? getDictionary(loaderData?.locale ?? "bn").admin.invoices.new);
+export const meta: Route.MetaFunction = ({ loaderData, matches }) => pageMeta(matches, loaderData?.invoice?.number ?? metaT(matches).admin.invoices.new);
 
 export default function InvoiceEdit({ loaderData, actionData }: Route.ComponentProps) {
   const t = useT();

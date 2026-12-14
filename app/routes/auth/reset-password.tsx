@@ -7,7 +7,7 @@ import { hashPassword } from "~/lib/auth.server";
 import { db } from "~/lib/db.server";
 import { getDictionary, localizePath } from "~/lib/i18n";
 import { queueEmail, sendPasswordChangedEmail } from "~/lib/mail.server";
-import { pageMeta } from "~/lib/meta";
+import { metaT, pageMeta } from "~/lib/meta";
 import { findResetToken } from "~/lib/password-reset.server";
 import { requireLocale } from "~/lib/route.server";
 import { getSession, sessionStorage } from "~/lib/session.server";
@@ -37,10 +37,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   throw redirect(localizePath("/login", locale), { headers: { "Set-Cookie": await sessionStorage.commitSession(session) } });
 }
 
-export const meta: Route.MetaFunction = ({ loaderData }) => [
-  ...pageMeta(loaderData?.locale, getDictionary(loaderData?.locale ?? "bn").auth.resetTitle),
-  { name: "robots", content: "noindex" },
-];
+export const meta: Route.MetaFunction = ({ matches }) => pageMeta(matches, metaT(matches).auth.resetTitle);
 
 export default function ResetPassword({ loaderData, actionData }: Route.ComponentProps) {
   const t = useT();

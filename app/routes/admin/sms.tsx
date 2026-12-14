@@ -10,7 +10,7 @@ import { approveHeldSms, rereadSms } from "~/lib/sms.server";
 import { db } from "~/lib/db.server";
 import { formatDateTime, formatPrice } from "~/lib/format";
 import { getDictionary, interpolate } from "~/lib/i18n";
-import { pageMeta } from "~/lib/meta";
+import { metaT, pageMeta } from "~/lib/meta";
 import { formatPhone } from "~/lib/phone";
 import { requireLocale } from "~/lib/route.server";
 import { useTimeZone } from "~/lib/timezone-context";
@@ -114,7 +114,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   return { ok: false };
 }
 
-export const meta: Route.MetaFunction = ({ loaderData }) => pageMeta(loaderData?.locale, getDictionary(loaderData?.locale ?? "bn").admin.nav.sms);
+export const meta: Route.MetaFunction = ({ matches }) => pageMeta(matches, metaT(matches).admin.nav.sms);
 
 export default function SmsInbox({ loaderData, actionData }: Route.ComponentProps) {
   const t = useT();

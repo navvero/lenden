@@ -3,7 +3,7 @@ import { Banknote, Blocks, Contact, ChartColumn, FileText, Images, Landmark, Lin
 import { useEffect, useState } from "react";
 import { Form, Link, NavLink, Outlet, useLocation } from "react-router";
 import type { Route } from "./+types/layout";
-import { Wordmark } from "~/components/brand/Wordmark";
+import { BrandLogo } from "~/components/brand/Brand";
 import { requireStaff } from "~/lib/admin.server";
 import { db } from "~/lib/db.server";
 import { waitingWhere } from "~/lib/payment-state";
@@ -63,7 +63,7 @@ export default function AdminLayout({ loaderData }: Route.ComponentProps) {
   const sidebar = (
     <nav className="flex h-full flex-col gap-lg overflow-y-auto p-md">
       <Link to={lp("/admin")} className="px-xs py-xs">
-        <Wordmark tone="dark" />
+        <BrandLogo tone="dark" />
       </Link>
       {groups.map((items, i) => (
         <ul key={i} className="flex flex-col gap-[2px]">

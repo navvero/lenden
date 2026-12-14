@@ -6,8 +6,7 @@ import type { Prisma } from "~/generated/prisma/client";
 import { requireStaff } from "~/lib/admin.server";
 import { db } from "~/lib/db.server";
 import { formatDate } from "~/lib/format";
-import { getDictionary } from "~/lib/i18n";
-import { pageMeta } from "~/lib/meta";
+import { metaT, pageMeta } from "~/lib/meta";
 import { formatPhone } from "~/lib/phone";
 import { requireLocale } from "~/lib/route.server";
 import { useTimeZone } from "~/lib/timezone-context";
@@ -34,7 +33,7 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
   };
 }
 
-export const meta: Route.MetaFunction = ({ loaderData }) => pageMeta(loaderData?.locale, getDictionary(loaderData?.locale ?? "bn").admin.nav.users);
+export const meta: Route.MetaFunction = ({ matches }) => pageMeta(matches, metaT(matches).admin.nav.users);
 
 export default function AdminUsers({ loaderData }: Route.ComponentProps) {
   const t = useT();

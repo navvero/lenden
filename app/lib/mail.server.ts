@@ -5,6 +5,8 @@ import { waitingWhere } from "./payment-state";
 import { formatDate, formatDateTime, formatNumber, formatPrice } from "./format";
 import { getDictionary, interpolate, localizePath, type Locale } from "./i18n";
 import { formatPhone } from "./phone";
+import { DEFAULT_BRAND_COLOR, DEFAULT_ICONS } from "./branding";
+import { brandDictionary, getBrandingSettings, siteBranding } from "./branding.server";
 import { getGeneralSettings, systemTimeZone } from "./settings.server";
 import { publicOrigin } from "./site.server";
 import { walletName } from "./wallets";
@@ -36,17 +38,17 @@ function getTransporter(): Transporter | null {
   return transporter;
 }
 
-/** `"Name" <address>` from MAIL_FROM_*; null when no sender address is set (email stays off). */
-function sender() {
+/** `"Name" <address>` from MAIL_FROM_* (the name defaults to the product name); null when no sender address is set (email stays off). */
+async function sender() {
   const email = process.env.MAIL_FROM_EMAIL?.trim();
   if (!email) return null;
-  const name = process.env.MAIL_FROM_NAME?.trim() || "Lenden";
+  const name = process.env.MAIL_FROM_NAME?.trim() || (await siteBranding("en")).name;
   return `"${name.replace(/"/g, "")}" <${email}>`;
 }
 
 export async function send(to: string | null | undefined, subject: string, html: string) {
   const tx = getTransporter();
-  const from = sender();
+  const from = await sender();
   if (!tx || !from || !to) return;
   try {
     await tx.sendMail({ from, to, subject, html });
@@ -71,16 +73,21 @@ const siteUrl = () => publicOrigin();
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
+/** Stands in for the brand colour in `button()`; `layout()` fills it in. */
+const BRAND_COLOR = "{{brandColor}}";
+
 export async function layout(locale: Locale, title: string, bodyHtml: string) {
-  const t = getDictionary(locale);
-  const name = (await getGeneralSettings()).businessName || t.brand.name;
+  const [t, general, branding] = await Promise.all([brandDictionary(locale), getGeneralSettings(), getBrandingSettings()]);
+  // Payers see the business; the team's own emails carry the product name.
+  const name = general.businessName || t.brand.name;
+  const icon = general.logoUrl || branding.iconUrl || `${siteUrl()}${DEFAULT_ICONS.png192}`;
   return `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head>
 <body style="margin:0;background:#F4F7F5;font-family:Manrope,'Hind Siliguri',Arial,sans-serif;color:#33413C">
 <div style="max-width:560px;margin:0 auto;padding:24px">
-<div style="background:#0E1A16;color:#F2F6F4;border-radius:12px 12px 0 0;padding:18px 24px;font-size:18px;font-weight:700">${esc(name)}</div>
+<div style="background:#ffffff;border-bottom:1px solid #E9EEEB;border-radius:12px 12px 0 0;padding:16px 24px;font-size:18px;font-weight:700;color:#0E1A16"><img src="${esc(icon)}" width="32" height="32" alt="" style="width:32px;height:32px;border-radius:8px;object-fit:contain;vertical-align:middle;margin-right:10px">${esc(name)}</div>
 <div style="background:#ffffff;border-radius:0 0 12px 12px;padding:24px;font-size:15px;line-height:1.6">
 <h1 style="font-size:20px;color:#0E1A16;margin:0 0 12px">${esc(title)}</h1>
-${bodyHtml}
+${bodyHtml.replaceAll(BRAND_COLOR, branding.color || DEFAULT_BRAND_COLOR)}
 </div>
 <p style="font-size:12px;color:#85918C;text-align:center;margin-top:16px">${esc(t.mail.footer)}</p>
 </div></body></html>`;
@@ -88,7 +95,7 @@ ${bodyHtml}
 
 export const p = (text: string) => `<p style="margin:0 0 12px">${esc(text)}</p>`;
 export const button = (href: string, label: string) =>
-  `<p style="margin:20px 0 4px"><a href="${esc(href)}" style="background:#12805C;color:#ffffff;padding:12px 18px;border-radius:8px;text-decoration:none;font-weight:bold;display:inline-block">${esc(label)}</a></p>`;
+  `<p style="margin:20px 0 4px"><a href="${esc(href)}" style="background:${BRAND_COLOR};color:#ffffff;padding:12px 18px;border-radius:8px;text-decoration:none;font-weight:bold;display:inline-block">${esc(label)}</a></p>`;
 const rowsTable = (rows: [string, string][]) =>
   `<table style="width:100%;border-collapse:collapse;font-size:14px;margin:8px 0">${rows
     .map(([a, b]) => `<tr><td style="padding:6px 0;border-bottom:1px solid #E9EEEB">${esc(a)}</td><td style="padding:6px 0;border-bottom:1px solid #E9EEEB;text-align:right">${esc(b)}</td></tr>`)
@@ -101,7 +108,7 @@ export async function sendPasswordChangedEmail(userId: string) {
   const user = await db.user.findUnique({ where: { id: userId } });
   if (!user?.email) return;
   const locale = user.locale as Locale;
-  const t = getDictionary(locale);
+  const t = await brandDictionary(locale);
   await send(user.email, t.mail.passwordChanged.subject, await layout(locale, t.mail.passwordChanged.subject, p(t.mail.passwordChanged.body)));
 }
 
@@ -109,7 +116,7 @@ export async function sendPasswordResetEmail(userId: string, link: string) {
   const user = await db.user.findUnique({ where: { id: userId } });
   if (!user?.email) return;
   const locale = user.locale as Locale;
-  const t = getDictionary(locale);
+  const t = await brandDictionary(locale);
   await send(user.email, t.mail.reset.subject, await layout(locale, t.mail.reset.subject, p(t.mail.reset.body) + button(link, t.mail.reset.cta)));
 }
 
@@ -118,7 +125,7 @@ export async function sendAccessEmail(userId: string, role: Role, created: boole
   const user = await db.user.findUnique({ where: { id: userId } });
   if (!user?.email) return;
   const locale = user.locale as Locale;
-  const t = getDictionary(locale);
+  const t = await brandDictionary(locale);
   const body =
     p(interpolate(created ? t.mail.access.created : t.mail.access.changed, { name: user.name.split(" ")[0], role: t.admin.roles[role] })) +
     button(`${siteUrl()}${localizePath("/login", locale)}`, t.mail.access.cta);
@@ -259,7 +266,7 @@ export async function sendInvoiceEmail(invoiceId: string, link: string) {
   if (!invoice?.customerEmail) return false;
   const locale = invoice.locale as Locale;
   const m = getDictionary(locale).mail.invoice;
-  const business = (await getGeneralSettings()).businessName || getDictionary(locale).brand.name;
+  const business = (await getGeneralSettings()).businessName || (await siteBranding(locale)).name;
   const subject = interpolate(m.subject, { number: invoice.number, business });
   const rows: [string, string][] = [
     [m.number, invoice.number],
@@ -276,7 +283,7 @@ export async function sendInvoiceReminderEmail(invoiceId: string, overdue: boole
   if (!invoice?.customerEmail || invoice.status !== "OPEN") return;
   const locale = invoice.locale as Locale;
   const m = getDictionary(locale).mail.reminder;
-  const business = (await getGeneralSettings()).businessName || getDictionary(locale).brand.name;
+  const business = (await getGeneralSettings()).businessName || (await siteBranding(locale)).name;
   const subject = interpolate(overdue ? m.overdueSubject : m.dueSubject, { number: invoice.number, business });
   const rows: [string, string][] = [
     [m.number, invoice.number],

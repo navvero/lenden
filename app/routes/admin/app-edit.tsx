@@ -12,7 +12,7 @@ import { newWebhookSecret, parseDomains, returnUrlAllowed, revokeApiKey, rotateA
 import { db } from "~/lib/db.server";
 import { formatDateTime, formatNumber } from "~/lib/format";
 import { getDictionary, interpolate, localizePath } from "~/lib/i18n";
-import { pageMeta } from "~/lib/meta";
+import { metaT, pageMeta } from "~/lib/meta";
 import { requireLocale } from "~/lib/route.server";
 import { useTimeZone } from "~/lib/timezone-context";
 import { useLocale, useLocalePath, useT } from "~/lib/use-app";
@@ -119,7 +119,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   return redirectToast(request, localizePath(`/admin/apps/${app.id}`, locale), a.createdMakeKey);
 }
 
-export const meta: Route.MetaFunction = ({ loaderData }) => pageMeta(loaderData?.locale, loaderData?.app?.name ?? getDictionary(loaderData?.locale ?? "bn").admin.apps.new);
+export const meta: Route.MetaFunction = ({ loaderData, matches }) => pageMeta(matches, loaderData?.app?.name ?? metaT(matches).admin.apps.new);
 
 function SecretField({ secret }: { secret: string }) {
   const t = useT();

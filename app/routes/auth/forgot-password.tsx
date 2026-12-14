@@ -5,9 +5,9 @@ import { Button } from "~/components/ui/Button";
 import { Input } from "~/components/ui/Input";
 import { getUser } from "~/lib/auth.server";
 import { db } from "~/lib/db.server";
-import { getDictionary, localizePath, type Locale } from "~/lib/i18n";
+import { localizePath, type Locale } from "~/lib/i18n";
 import { queueEmail, sendPasswordResetEmail } from "~/lib/mail.server";
-import { pageMeta } from "~/lib/meta";
+import { metaT, pageMeta } from "~/lib/meta";
 import { createResetToken } from "~/lib/password-reset.server";
 import { asciiDigits } from "~/lib/phone";
 import { clientIp, hit, isLimited } from "~/lib/rate-limit.server";
@@ -44,7 +44,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   return { sent: true, error: null };
 }
 
-export const meta: Route.MetaFunction = ({ loaderData }) => pageMeta(loaderData?.locale, getDictionary(loaderData?.locale ?? "bn").auth.forgotTitle);
+export const meta: Route.MetaFunction = ({ matches }) => pageMeta(matches, metaT(matches).auth.forgotTitle);
 
 export default function ForgotPassword({ actionData }: Route.ComponentProps) {
   const t = useT();

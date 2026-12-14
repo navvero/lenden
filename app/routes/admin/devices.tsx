@@ -5,8 +5,7 @@ import { OnlineDot } from "~/components/wallet/ProviderBadge";
 import { requireAdmin } from "~/lib/admin.server";
 import { db } from "~/lib/db.server";
 import { formatNumber, formatDateTime } from "~/lib/format";
-import { getDictionary } from "~/lib/i18n";
-import { pageMeta } from "~/lib/meta";
+import { metaT, pageMeta } from "~/lib/meta";
 import { requireLocale } from "~/lib/route.server";
 import { useTimeZone } from "~/lib/timezone-context";
 import { useLocale, useLocalePath, useT } from "~/lib/use-app";
@@ -31,7 +30,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   };
 }
 
-export const meta: Route.MetaFunction = ({ loaderData }) => pageMeta(loaderData?.locale, getDictionary(loaderData?.locale ?? "bn").admin.nav.devices);
+export const meta: Route.MetaFunction = ({ matches }) => pageMeta(matches, metaT(matches).admin.nav.devices);
 
 export default function Devices({ loaderData }: Route.ComponentProps) {
   const t = useT();

@@ -98,8 +98,10 @@ layout:
 - **Online dot:** 8px `success` dot for an online device, `muted-soft` when offline.
 - **Toast:** `surface-dark` card at the bottom centre.
 
-## Owner brand colour
-- The owner may set a brand colour in Settings for the public payer pages only (checkout, links, invoices). `CheckoutShell` swaps `primary`, `primary-active` (78% shade) and `primary-soft` (12% tint) for it; the admin always uses the tokens above. White text on it must reach 4.5:1 contrast, or it isn't saved.
+## Brand
+- **Mark:** a white "L" whose foot is an arrow (money moving) with an `accent` coin, on a `primary` tile with 16/64 corner radius (`LendenMark` in `app/components/brand/Brand.tsx`, `public/favicon.svg`, PNG icons `icon-192.png`, `icon-512.png`, `apple-touch-icon.png`). Keep all of them in step when the mark changes.
+- **Logo:** the mark + product name in Manrope 800, 19px, -0.02em (`BrandLogo`); `ink` on light backgrounds, `on-dark` in the sidebar.
+- **White-label (Settings → Branding):** product name (and a Bangla one), square icon, wide logos for light and dark backgrounds and a primary colour replace Lenden's own everywhere: panel, payer pages, emails, alerts, page titles, favicon and the web manifest. The colour swaps `primary`, `primary-active` (78% shade) and `primary-soft` (12% tint) on `<html>`; white text on it must reach 4.5:1 contrast, or it isn't saved. Payer pages still show the owner's business name and logo at the top.
 
 ## Layout
 - Admin: 240px dark sidebar + content with `md` (mobile) / `xl` (desktop) padding.

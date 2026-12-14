@@ -9,7 +9,7 @@ import { percentToBasisPoints, redirectToast, requireAdmin, takaToMinor } from "
 import { db } from "~/lib/db.server";
 import { sanitizeRichText } from "~/lib/html.server";
 import { getDictionary, localizePath } from "~/lib/i18n";
-import { pageMeta } from "~/lib/meta";
+import { metaT, pageMeta } from "~/lib/meta";
 import { defaultFields, methodFields, readFieldRows } from "~/lib/methods.server";
 import { requireLocale } from "~/lib/route.server";
 import { useT } from "~/lib/use-app";
@@ -85,7 +85,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   return redirectToast(request, list, id ? t.admin.saved : t.admin.crud.created);
 }
 
-export const meta: Route.MetaFunction = ({ loaderData }) => pageMeta(loaderData?.locale, loaderData?.method?.label ?? getDictionary(loaderData?.locale ?? "bn").admin.methods.new);
+export const meta: Route.MetaFunction = ({ loaderData, matches }) => pageMeta(matches, loaderData?.method?.label ?? metaT(matches).admin.methods.new);
 
 const taka = (minor: number | null | undefined) => (minor == null ? "" : String(minor / 100));
 

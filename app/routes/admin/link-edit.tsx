@@ -11,7 +11,7 @@ import { db } from "~/lib/db.server";
 import { methodFields, readFieldRows } from "~/lib/methods.server";
 import { getDictionary, localizePath } from "~/lib/i18n";
 import { linkUrl, newSlug, SLUG } from "~/lib/links.server";
-import { pageMeta } from "~/lib/meta";
+import { metaT, pageMeta } from "~/lib/meta";
 import { requireLocale } from "~/lib/route.server";
 import { toLocalInput, zonedTime } from "~/lib/timezone";
 import { viewerTimeZone } from "~/lib/timezone.server";
@@ -110,7 +110,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   return redirectToast(request, list, id ? t.admin.saved : l.created);
 }
 
-export const meta: Route.MetaFunction = ({ loaderData }) => pageMeta(loaderData?.locale, loaderData?.link?.title ?? getDictionary(loaderData?.locale ?? "bn").admin.links.new);
+export const meta: Route.MetaFunction = ({ loaderData, matches }) => pageMeta(matches, loaderData?.link?.title ?? metaT(matches).admin.links.new);
 
 const taka = (m: number | null | undefined) => (m == null ? "" : String(m / 100));
 

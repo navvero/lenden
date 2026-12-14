@@ -8,7 +8,7 @@ import { paidTotals } from "~/lib/customers.server";
 import { db } from "~/lib/db.server";
 import { formatDateTime, formatNumber, formatPrice } from "~/lib/format";
 import { getDictionary, interpolate, localizePath } from "~/lib/i18n";
-import { pageMeta } from "~/lib/meta";
+import { metaT, pageMeta } from "~/lib/meta";
 import { requireLocale } from "~/lib/route.server";
 import { useTimeZone } from "~/lib/timezone-context";
 import { useLocale, useLocalePath, useT } from "~/lib/use-app";
@@ -79,8 +79,8 @@ export async function action({ request, params }: Route.ActionArgs) {
   return redirectToast(request, list, id ? t.admin.saved : t.admin.crud.created);
 }
 
-export const meta: Route.MetaFunction = ({ loaderData }) =>
-  pageMeta(loaderData?.locale, loaderData?.customer?.name || getDictionary(loaderData?.locale ?? "bn").admin.customers.new);
+export const meta: Route.MetaFunction = ({ loaderData, matches }) =>
+  pageMeta(matches, loaderData?.customer?.name || metaT(matches).admin.customers.new);
 
 export default function CustomerEdit({ loaderData, actionData }: Route.ComponentProps) {
   const t = useT();

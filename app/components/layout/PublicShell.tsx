@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router";
-import { Wordmark } from "~/components/brand/Wordmark";
+import { BrandLogo } from "~/components/brand/Brand";
 import { localizePath, stripLocale } from "~/lib/i18n";
 import { useLocale, useT } from "~/lib/use-app";
 
@@ -13,7 +13,7 @@ export function PublicShell({ children }: { children: ReactNode }) {
     <div className="flex min-h-dvh flex-col bg-surface-soft">
       <header className="container-content flex h-16 items-center justify-between">
         <Link to={localizePath("/", locale)} aria-label={t.brand.name}>
-          <Wordmark />
+          <BrandLogo />
         </Link>
         <Link
           to={localizePath(stripLocale(pathname), locale === "bn" ? "en" : "bn")}

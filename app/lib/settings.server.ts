@@ -1,6 +1,5 @@
 import { z } from "zod";
 import type { WalletProvider } from "~/generated/prisma/enums";
-import { brandShades, HEX } from "./color";
 import { readSetting } from "./setting-store.server";
 import { DEFAULT_TIME_ZONE, isTimeZone } from "./timezone";
 import { PROVIDER_SENDERS } from "./sms-parser";
@@ -23,8 +22,6 @@ export const generalSettingsSchema = z.object({
   paymentExpiryMinutes: z.union([z.literal(""), z.string().trim().regex(/^\d{1,4}$/)]).default("30"),
   /** Email the owner a summary of yesterday each morning; anything but "off" (also "") means on. */
   dailySummary: z.union([z.literal(""), z.literal("on"), z.literal("off")]).default("on"),
-  /** Button and accent colour on the public payer pages (#RRGGBB); empty keeps Lenden's green. */
-  brandColor: z.union([z.literal(""), z.string().trim().regex(HEX)]).default(""),
   /** Email open invoices' customers before and after the due date; anything but "off" means on. */
   invoiceReminders: z.union([z.literal(""), z.literal("on"), z.literal("off")]).default("on"),
   /** Days before the due date for the first reminder (0 = on the due date). */
@@ -70,7 +67,6 @@ export function checkoutBusiness(general: GeneralSettings) {
     logoUrl: general.logoUrl || null,
     phone: general.phone,
     email: general.email,
-    brand: general.brandColor ? brandShades(general.brandColor) : null,
   };
 }
 

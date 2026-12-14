@@ -5,7 +5,7 @@ import { Field, FormError, FormFooter, FormSection, PageHeader, Panel, Select, T
 import { redirectToast, requireStaff } from "~/lib/admin.server";
 import { db } from "~/lib/db.server";
 import { getDictionary, interpolate, localizePath } from "~/lib/i18n";
-import { pageMeta } from "~/lib/meta";
+import { metaT, pageMeta } from "~/lib/meta";
 import { requireLocale } from "~/lib/route.server";
 import { zonedTime } from "~/lib/timezone";
 import { viewerTimeZone } from "~/lib/timezone.server";
@@ -51,7 +51,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   return redirectToast(request, localizePath("/admin/sms", locale), saved.parsed ? s.addedParsed : interpolate(s.addedIgnored, { provider: PROVIDER_NAMES[wallet.provider] }));
 }
 
-export const meta: Route.MetaFunction = ({ loaderData }) => pageMeta(loaderData?.locale, getDictionary(loaderData?.locale ?? "bn").admin.sms.add);
+export const meta: Route.MetaFunction = ({ matches }) => pageMeta(matches, metaT(matches).admin.sms.add);
 
 export default function SmsNew({ loaderData, actionData }: Route.ComponentProps) {
   const t = useT();

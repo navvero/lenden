@@ -12,7 +12,7 @@ import { db } from "~/lib/db.server";
 import { formatBytes, formatDate, formatNumber } from "~/lib/format";
 import { getDictionary, interpolate } from "~/lib/i18n";
 import { createMedia, deleteMedia, MEDIA_ACCEPT, MEDIA_MAX_BYTES, mediaUsageMap, type MediaUploadError } from "~/lib/media.server";
-import { pageMeta } from "~/lib/meta";
+import { metaT, pageMeta } from "~/lib/meta";
 import { requireLocale } from "~/lib/route.server";
 import { storageConfigured } from "~/lib/storage.server";
 import { useTimeZone } from "~/lib/timezone-context";
@@ -95,7 +95,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   return data<MediaActionData>({ error: t.errors.invalid }, { status: 400 });
 }
 
-export const meta: Route.MetaFunction = ({ loaderData }) => pageMeta(loaderData?.locale, getDictionary(loaderData?.locale ?? "bn").admin.nav.media);
+export const meta: Route.MetaFunction = ({ matches }) => pageMeta(matches, metaT(matches).admin.nav.media);
 
 export default function AdminMedia({ loaderData, actionData }: Route.ComponentProps) {
   const t = useT();

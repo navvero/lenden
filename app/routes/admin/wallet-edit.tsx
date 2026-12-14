@@ -10,7 +10,7 @@ import { db } from "~/lib/db.server";
 import { sanitizeRichText } from "~/lib/html.server";
 import { balanceUpdated } from "~/lib/sms.server";
 import { getDictionary, interpolate, localizePath } from "~/lib/i18n";
-import { pageMeta } from "~/lib/meta";
+import { metaT, pageMeta } from "~/lib/meta";
 import { requireLocale } from "~/lib/route.server";
 import { useT } from "~/lib/use-app";
 import { bdPhone } from "~/lib/validation";
@@ -114,8 +114,8 @@ export async function action({ request, params }: Route.ActionArgs) {
   return redirectToast(request, list, id ? t.admin.saved : t.admin.crud.created);
 }
 
-export const meta: Route.MetaFunction = ({ loaderData }) =>
-  pageMeta(loaderData?.locale, loaderData?.wallet?.label ?? getDictionary(loaderData?.locale ?? "bn").admin.wallets.new);
+export const meta: Route.MetaFunction = ({ loaderData, matches }) =>
+  pageMeta(matches, loaderData?.wallet?.label ?? metaT(matches).admin.wallets.new);
 
 const taka = (minor: number | null | undefined) => (minor == null ? "" : String(minor / 100));
 

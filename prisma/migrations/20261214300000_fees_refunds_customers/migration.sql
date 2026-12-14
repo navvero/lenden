@@ -68,21 +68,3 @@ ALTER TABLE "Refund" ADD CONSTRAINT "Refund_paymentId_fkey" FOREIGN KEY ("paymen
 
 -- AddForeignKey
 ALTER TABLE "Refund" ADD CONSTRAINT "Refund_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
-
--- Customers from payments made before this migration: one per phone, then one per email
--- that has no phone; then link the payments to them.
-INSERT INTO "Customer" ("id", "name", "phone", "updatedAt")
-SELECT 'cus_' || md5(p."customerPhone"), COALESCE(MAX(p."customerName"), ''), p."customerPhone", CURRENT_TIMESTAMP
-FROM "Payment" p
-WHERE p."customerPhone" IS NOT NULL
-GROUP BY p."customerPhone";
-
-INSERT INTO "Customer" ("id", "name", "email", "updatedAt")
-SELECT 'cus_' || md5(lower(p."customerEmail")), COALESCE(MAX(p."customerName"), ''), lower(p."customerEmail"), CURRENT_TIMESTAMP
-FROM "Payment" p
-WHERE p."customerPhone" IS NULL AND p."customerEmail" IS NOT NULL
-GROUP BY lower(p."customerEmail");
-
-UPDATE "Payment" p SET "customerId" = c."id" FROM "Customer" c WHERE p."customerPhone" IS NOT NULL AND c."phone" = p."customerPhone";
-UPDATE "Payment" p SET "customerId" = c."id" FROM "Customer" c WHERE p."customerId" IS NULL AND p."customerEmail" IS NOT NULL AND c."email" = lower(p."customerEmail");

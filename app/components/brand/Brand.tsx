@@ -2,7 +2,7 @@ import { clsx } from "clsx";
 import { useBranding } from "~/lib/use-app";
 
 /** Lenden's mark: an "L" whose foot is an arrow (money moving) and a coin, on a green tile. Kept in step with `public/favicon.svg`. */
-export function LendenMark({ className }: { className?: string }) {
+function LendenMark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 64 64" aria-hidden className={className}>
       <rect width="64" height="64" rx="16" fill="#12805C" />

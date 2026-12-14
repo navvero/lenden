@@ -1,4 +1,4 @@
-/** Hex colour helpers for the owner's checkout brand colour. */
+/** Hex colour helpers for the brand colour (Settings → Branding): contrast check and the shades the primary tokens need. */
 
 type Rgb = [number, number, number];
 

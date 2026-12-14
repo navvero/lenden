@@ -18,7 +18,7 @@ export const brandingSchema = z.object({
   /** Primary colour (#RRGGBB) for buttons, links and highlights everywhere, emails included. */
   color: z.union([z.literal(""), z.string().trim().regex(HEX)]).default(""),
 });
-export type BrandingSettings = z.infer<typeof brandingSchema>;
+type BrandingSettings = z.infer<typeof brandingSchema>;
 
 /** Read field by field, so one bad stored value never blanks the rest. */
 const lenientSchema = z.object(

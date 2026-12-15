@@ -78,7 +78,7 @@ export const bn = {
       review: "{count}টি ব্যাংক বা QR পেমেন্টের প্রমাণ আপনার যাচাইয়ের অপেক্ষায়।",
       walletsTitle: "ওয়ালেট (৩০ দিন)", walletToday: "আজ {amount}", walletsHint: "ডানে ৩০ দিনের মোট; নিচে আজকের, সীমা থাকলে তার সাথে।", noWallets: "কোনো চালু ওয়ালেট নেই।",
       phonesTitle: "ফোন", noPhones: "কোনো যুক্ত ফোন নেই।", manage: "সব দেখুন",
-      attentionTitle: "নজর দিন", allClear: "সব ঠিক আছে। পেমেন্ট নিজে থেকেই যাচাই হচ্ছে।", todayIn: "আজ জমা হয়েছে", limitFull: "আজকের সীমা পূর্ণ", noLimit: "দৈনিক সীমা নেই",
+      attentionTitle: "নজর দিন", allClear: "সব ঠিক আছে। পেমেন্ট নিজে থেকেই যাচাই হচ্ছে।", todayIn: "আজ জমা হয়েছে", limitFull: "আজকের সীমা পূর্ণ",
       recentTitle: "সাম্প্রতিক পরিশোধ", all: "সব পেমেন্ট", noPayments: "এখনো কোনো পরিশোধিত পেমেন্ট নেই।",
       setupTitle: "সেটআপ",
       setupProgress: "{done}/{total} সম্পন্ন",

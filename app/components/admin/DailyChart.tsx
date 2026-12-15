@@ -60,7 +60,7 @@ export function DailyChart({ days, locale, label, countLabel, tone = "light", he
                 onFocus={() => setActive(i)}
                 onBlur={() => setActive(null)}
                 aria-label={`${dayLabel(d.day, locale, true)}: ${formatPrice(d.amountMinor, locale)}, ${countLabel(d.count)}`}
-                className="group flex h-full flex-1 items-end justify-center outline-none"
+                className="group flex h-full flex-1 items-end justify-center outline-hidden"
               >
                 <span
                   className={clsx(

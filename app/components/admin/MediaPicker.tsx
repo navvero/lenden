@@ -109,7 +109,7 @@ export function MediaPicker({
               }}
               placeholder={t.admin.search}
               aria-label={t.admin.search}
-              className="h-10 min-w-0 flex-1 rounded-md border border-hairline bg-canvas px-3 text-body-sm outline-none focus:border-primary"
+              className="h-10 min-w-0 flex-1 rounded-md border border-hairline bg-canvas px-3 text-body-sm outline-hidden focus:border-primary"
             />
             <label
               className={clsx(

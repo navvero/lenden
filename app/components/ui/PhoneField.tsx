@@ -77,7 +77,7 @@ export function PhoneField({ label, name, defaultValue, error, hint, required, d
             setNational(next);
             onValueChange?.(joinPhone(next));
           }}
-          className={clsx(height, "min-w-0 flex-1 bg-transparent px-3.5 text-body-md text-ink tabular-nums outline-none placeholder:text-muted-soft disabled:cursor-not-allowed")}
+          className={clsx(height, "min-w-0 flex-1 bg-transparent px-3.5 text-body-md text-ink tabular-nums outline-hidden placeholder:text-muted-soft disabled:cursor-not-allowed")}
         />
       </div>
       {name ? <input type="hidden" name={name} value={joinPhone(national)} /> : null}

@@ -15,7 +15,7 @@ export function MethodFields({ initial, types = ["text", "textarea", "select", "
   const [rows, setRows] = useState<Row[]>(() => initial.map((f, key) => ({ ...f, key })));
   const [nextKey, setNextKey] = useState(rows.length);
   const set = (key: number, patch: Partial<Row>) => setRows((list) => list.map((r) => (r.key === key ? { ...r, ...patch } : r)));
-  const input = "h-10 w-full rounded-md border border-hairline bg-canvas px-3 text-body-sm text-ink outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/20";
+  const input = "h-10 w-full rounded-md border border-hairline bg-canvas px-3 text-body-sm text-ink outline-hidden focus:border-primary focus:ring-[3px] focus:ring-primary/20";
 
   return (
     <div className="flex flex-col gap-sm sm:col-span-2">

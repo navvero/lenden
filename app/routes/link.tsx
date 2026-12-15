@@ -138,7 +138,7 @@ export default function LinkPage({ loaderData, actionData }: Route.ComponentProp
               f.type === "select" ? (
                 <label key={f.id} className="flex flex-col gap-xxs">
                   <span className="text-caption font-semibold text-body-strong">{f.label}</span>
-                  <select name={`field_${f.id}`} required={f.required} defaultValue="" className="h-12 rounded-md border border-hairline bg-canvas px-3 text-body-sm text-ink outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/20">
+                  <select name={`field_${f.id}`} required={f.required} defaultValue="" className="h-12 rounded-md border border-hairline bg-canvas px-3 text-body-sm text-ink outline-hidden focus:border-primary focus:ring-[3px] focus:ring-primary/20">
                     <option value="" disabled>
                       {t.checkout.choose}
                     </option>
@@ -153,7 +153,7 @@ export default function LinkPage({ loaderData, actionData }: Route.ComponentProp
               ) : f.type === "textarea" ? (
                 <label key={f.id} className="flex flex-col gap-xxs">
                   <span className="text-caption font-semibold text-body-strong">{f.label}</span>
-                  <textarea name={`field_${f.id}`} required={f.required} rows={3} maxLength={1000} className="rounded-md border border-hairline bg-canvas px-3.5 py-2.5 text-body-sm text-ink outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/20" />
+                  <textarea name={`field_${f.id}`} required={f.required} rows={3} maxLength={1000} className="rounded-md border border-hairline bg-canvas px-3.5 py-2.5 text-body-sm text-ink outline-hidden focus:border-primary focus:ring-[3px] focus:ring-primary/20" />
                   {errors[`field_${f.id}`] ? <span className="text-caption text-error">{errors[`field_${f.id}`]}</span> : null}
                 </label>
               ) : (

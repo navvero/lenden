@@ -1,4 +1,3 @@
-import { clsx } from "clsx";
 import { Link, useSearchParams } from "react-router";
 import type { Route } from "./+types/payments";
 import { AddButton, EmptyRow, PageHeader, Pager, paymentTone, Pill, SearchBox, Table, tabClass, tabsNav, tone } from "~/components/admin/ui";

@@ -80,7 +80,7 @@ export const en: typeof bn = {
       review: "{count} bank or QR payments are waiting for you to check the proof.",
       walletsTitle: "Wallets (30 days)", walletToday: "Today {amount}", walletsHint: "Right: 30-day total; below: today, against the daily limit when set.", noWallets: "No active wallets.",
       phonesTitle: "Phones", noPhones: "No paired phones.", manage: "See all",
-      attentionTitle: "Needs a look", allClear: "All clear. Payments are confirming on their own.", todayIn: "Money in today", limitFull: "Daily limit reached", noLimit: "No daily limit",
+      attentionTitle: "Needs a look", allClear: "All clear. Payments are confirming on their own.", todayIn: "Money in today", limitFull: "Daily limit reached",
       recentTitle: "Recently paid", all: "All payments", noPayments: "No paid payments yet.",
       setupTitle: "Setup",
       setupProgress: "{done} of {total} done",

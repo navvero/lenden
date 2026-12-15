@@ -86,7 +86,7 @@ export function SearchBox({ children }: { children?: ReactNode }) {
           defaultValue={params.get("q") ?? ""}
           placeholder={t.admin.search}
           aria-label={t.admin.search}
-          className="h-10 w-full rounded-md border border-hairline bg-canvas pl-9 pr-3 text-body-sm outline-none focus:border-primary"
+          className="h-10 w-full rounded-md border border-hairline bg-canvas pl-9 pr-3 text-body-sm outline-hidden focus:border-primary"
         />
       </label>
       {children}
@@ -336,7 +336,7 @@ export function Pill({ className, children }: { className?: string; children: Re
 }
 
 const field =
-  "rounded-md border border-hairline bg-canvas px-3 text-body-sm text-ink outline-none transition-shadow hover:border-ink/25 focus:border-primary focus:ring-[3px] focus:ring-primary/20";
+  "rounded-md border border-hairline bg-canvas px-3 text-body-sm text-ink outline-hidden transition-shadow hover:border-ink/25 focus:border-primary focus:ring-[3px] focus:ring-primary/20";
 
 export function Field({ label, error, hint, className, ...props }: ComponentProps<"input"> & { label: string; error?: string; hint?: string }) {
   return (

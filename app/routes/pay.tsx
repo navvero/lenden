@@ -433,7 +433,7 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
                         spellCheck={false}
                         maxLength={24}
                         placeholder="8N7A6D5EE7"
-                        className="h-14 rounded-md border border-hairline bg-canvas px-3.5 text-code text-[18px] uppercase tracking-wider text-ink outline-none transition-shadow hover:border-ink/25 focus:border-primary focus:ring-[3px] focus:ring-primary/20"
+                        className="h-14 rounded-md border border-hairline bg-canvas px-3.5 text-code text-[18px] uppercase tracking-wider text-ink outline-hidden transition-shadow hover:border-ink/25 focus:border-primary focus:ring-[3px] focus:ring-primary/20"
                       />
                       <span className="text-caption text-muted">{c.trxHint}</span>
                     </label>
@@ -493,9 +493,9 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
                         {f.required ? null : <span className="font-normal text-muted"> ({c.optional})</span>}
                       </span>
                       {f.type === "textarea" ? (
-                        <textarea name={`field_${f.id}`} required={f.required} maxLength={1000} rows={3} className="rounded-md border border-hairline bg-canvas px-3.5 py-2.5 text-body-sm text-ink outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/20" />
+                        <textarea name={`field_${f.id}`} required={f.required} maxLength={1000} rows={3} className="rounded-md border border-hairline bg-canvas px-3.5 py-2.5 text-body-sm text-ink outline-hidden focus:border-primary focus:ring-[3px] focus:ring-primary/20" />
                       ) : f.type === "select" ? (
-                        <select name={`field_${f.id}`} required={f.required} defaultValue="" className="h-12 rounded-md border border-hairline bg-canvas px-3 text-body-sm text-ink outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/20">
+                        <select name={`field_${f.id}`} required={f.required} defaultValue="" className="h-12 rounded-md border border-hairline bg-canvas px-3 text-body-sm text-ink outline-hidden focus:border-primary focus:ring-[3px] focus:ring-primary/20">
                           <option value="" disabled>
                             {c.choose}
                           </option>
@@ -514,7 +514,7 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
                           className="rounded-md border border-dashed border-hairline bg-canvas p-sm text-body-sm text-ink file:mr-sm file:rounded-md file:border-0 file:bg-surface-card file:px-sm file:py-xxs file:text-caption file:font-semibold file:text-ink"
                         />
                       ) : (
-                        <input name={`field_${f.id}`} required={f.required} maxLength={200} autoComplete="off" className="h-12 rounded-md border border-hairline bg-canvas px-3.5 text-body-sm text-ink outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/20" />
+                        <input name={`field_${f.id}`} required={f.required} maxLength={200} autoComplete="off" className="h-12 rounded-md border border-hairline bg-canvas px-3.5 text-body-sm text-ink outline-hidden focus:border-primary focus:ring-[3px] focus:ring-primary/20" />
                       )}
                       {f.type === "file" ? <span className="text-caption text-muted">{c.proofHint}</span> : null}
                     </label>

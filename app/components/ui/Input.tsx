@@ -25,7 +25,7 @@ export function Input({ label, error, hint, className, id, type, ...props }: Inp
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
           className={clsx(
-            "h-12 w-full rounded-md border bg-canvas px-3.5 text-body-md text-ink outline-none transition-shadow hover:border-ink/25",
+            "h-12 w-full rounded-md border bg-canvas px-3.5 text-body-md text-ink outline-hidden transition-shadow hover:border-ink/25",
             "placeholder:text-muted-soft focus:border-primary focus:ring-[3px] focus:ring-primary/20",
             error ? "border-error" : "border-hairline",
             secret && "pr-11",
@@ -40,7 +40,7 @@ export function Input({ label, error, hint, className, id, type, ...props }: Inp
             aria-pressed={revealed}
             aria-controls={inputId}
             disabled={props.disabled}
-            className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-md text-muted transition-colors hover:text-ink focus-visible:text-ink focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/20 disabled:opacity-50"
+            className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-md text-muted transition-colors hover:text-ink focus-visible:text-ink focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-primary/20 disabled:opacity-50"
           >
             {revealed ? <EyeOff className="size-[18px]" aria-hidden /> : <Eye className="size-[18px]" aria-hidden />}
           </button>

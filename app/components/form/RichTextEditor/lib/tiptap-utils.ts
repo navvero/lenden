@@ -37,7 +37,7 @@ export function cn(...classes: (string | boolean | undefined | null)[]): string 
  * @returns boolean indicating if the current platform is Mac
  */
 function isMac(): boolean {
-  return typeof navigator !== "undefined" && navigator.platform.toLowerCase().includes("mac");
+  return typeof navigator !== "undefined" && /mac/i.test(navigator.userAgent);
 }
 
 /**

@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 import type { Route } from "./+types/links";
-import { AddButton, EmptyRow, PageHeader, Pill, RowActions, Table } from "~/components/admin/ui";
+import { AddButton, EmptyRow, PageHeader, Pill, RowActions, Table, tone } from "~/components/admin/ui";
 import { CopyButton } from "~/components/ui/CopyButton";
 import { requireStaff } from "~/lib/admin.server";
 import { db } from "~/lib/db.server";
@@ -69,7 +69,7 @@ export default function Links({ loaderData }: Route.ComponentProps) {
                 {formatNumber(x.paidCount, locale)} · {formatPrice(x.paidMinor, locale)}
               </td>
               <td>
-                <Pill className={x.state === "open" ? "bg-primary-soft text-primary" : "bg-surface-card text-muted"}>{l.states[x.state]}</Pill>
+                <Pill className={x.state === "open" ? tone.ok : tone.lapsed}>{l.states[x.state]}</Pill>
               </td>
               <td>
                 <RowActions editTo={`/admin/links/${x.id}`} />

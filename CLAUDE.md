@@ -26,7 +26,7 @@ Self-hosted payment automation (লেনদেন) for one owner: payers send m
 - Long text uses `RichTextField`; sanitize on save with `sanitizeRichText()`, render with `RichContent`.
 - Email: `app/lib/mail.server.ts`; send with `queueEmail(() => sendX(...))` so email never slows down or breaks a request. Owner notifications go to `ownerRecipient()`.
 - Confirm important actions with `ConfirmButton` / `useConfirm()`, never `window.confirm`.
-- Illustrations come from the Liniqo MCP, saved under `public/illustrations/`, accented with `#12805C`.
+- Illustrations come from the Liniqo MCP, saved under `public/illustrations/`, accented with `#0F766E`.
 - Every page is private: `robots.txt` disallows everything and every page is `noindex`.
 - All repository content (code, comments, docs, commit messages) is English. Product copy is bilingual. Never mention other projects anywhere in the repo.
 
@@ -71,7 +71,7 @@ Self-hosted payment automation (লেনদেন) for one owner: payers send m
 - Invoice reminders (`invoiceReminders()` in `jobs.server.ts`, run by the cron, 9 am – 9 pm in the system timezone): open invoices with a due date and customer email get one `reminderDaysBefore` days ahead, then one every `reminderEveryDays` days when overdue, `reminderMax` in all (`remindersSent`, `lastRemindedAt`).
 
 ## Branding
-- Lenden is white-label. Settings → Branding (the "branding" setting row, `brandingSchema` / `siteBranding()` in `app/lib/branding.server.ts`) holds the product name (+ Bangla name), square icon, logos for light and dark backgrounds and the primary colour; anything empty falls back to Lenden's own (mark in `app/components/brand/Brand.tsx`, icons in `public/`, green from DESIGN.md).
+- Lenden is white-label. Settings → Branding (the "branding" setting row, `brandingSchema` / `siteBranding()` in `app/lib/branding.server.ts`) holds the product name (+ Bangla name), square icon, logos for light and dark backgrounds and the primary colour; anything empty falls back to Lenden's own (mark in `app/components/brand/Brand.tsx`, icons in `public/`, teal from DESIGN.md).
 - The root loader puts `branding` in root data. Components show the brand only through `BrandMark` / `BrandLogo` and `useBranding()`, never a hard-coded name or logo. The colour is set on `<html>` (`brandStyle()`), so it reaches every page; white text on it needs 4.5:1 contrast (`whiteContrast`).
 - Copy says `{brand}` wherever it names the product; `getDictionary(locale, brandName)` fills it in. `useT()` does that from root data, meta functions use `pageMeta(matches, …)` / `metaT(matches)`, and server code that writes branded copy (emails, alerts) uses `brandDictionary(locale)`. "Lenden app" (the Android app's name) and the API's `X-Lenden-*` headers stay as they are.
 - Favicon, apple-touch icon and `/manifest.webmanifest` follow the branding. Emails show the business logo, else the brand icon, and colour their buttons with the brand colour (`button()` leaves a slot that `layout()` fills).

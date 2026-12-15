@@ -1,7 +1,7 @@
 import { clsx } from "clsx";
 import { Link, useSearchParams } from "react-router";
 import type { Route } from "./+types/payments";
-import { AddButton, EmptyRow, PageHeader, Pager, paymentTone, Pill, SearchBox, Table } from "~/components/admin/ui";
+import { AddButton, EmptyRow, PageHeader, Pager, paymentTone, Pill, SearchBox, Table, tabClass, tabsNav, tone } from "~/components/admin/ui";
 import { ProviderBadge } from "~/components/wallet/ProviderBadge";
 import type { Prisma } from "~/generated/prisma/client";
 import { requireStaff } from "~/lib/admin.server";
@@ -84,15 +84,12 @@ export default function Payments({ loaderData }: Route.ComponentProps) {
   return (
     <div>
       <PageHeader title={t.admin.nav.payments} description={p.hint} actions={<AddButton to="/admin/payments/new">{p.new}</AddButton>} />
-      <nav className="mb-sm flex flex-wrap gap-xs" aria-label={t.admin.crud.status}>
+      <nav className={tabsNav} aria-label={t.admin.crud.status}>
         {TABS.map((key) => (
           <Link
             key={key}
             to={lp(key ? `/admin/payments?status=${key}` : "/admin/payments")}
-            className={clsx(
-              "inline-flex h-9 items-center rounded-pill border px-md text-caption font-semibold",
-              status === key ? "border-ink bg-ink text-on-dark" : "border-hairline bg-canvas text-ink hover:bg-surface-soft",
-            )}
+            className={tabClass(status === key)}
           >
             {label[key]}
           </Link>
@@ -135,7 +132,7 @@ export default function Payments({ loaderData }: Route.ComponentProps) {
               </td>
               <td className="text-code">{x.trxId ?? "—"}</td>
               <td>
-                <Pill className={x.waiting ? "bg-accent text-ink" : x.awaitingSms ? "bg-accent-soft text-ink" : paymentTone[x.status]}>
+                <Pill className={x.waiting ? tone.wait : x.awaitingSms ? tone.act : paymentTone[x.status]}>
                   {x.waiting ? p.waiting : x.awaitingSms ? p.awaitingSms : p.statuses[x.status]}
                 </Pill>
               </td>

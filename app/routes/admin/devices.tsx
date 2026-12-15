@@ -1,6 +1,7 @@
+import { clsx } from "clsx";
 import { Link } from "react-router";
 import type { Route } from "./+types/devices";
-import { AddButton, EmptyRow, PageHeader, Pill, RowActions, Table } from "~/components/admin/ui";
+import { AddButton, EmptyRow, PageHeader, Pill, RowActions, Table, tone } from "~/components/admin/ui";
 import { OnlineDot } from "~/components/wallet/ProviderBadge";
 import { requireAdmin } from "~/lib/admin.server";
 import { db } from "~/lib/db.server";
@@ -59,12 +60,12 @@ export default function Devices({ loaderData }: Route.ComponentProps) {
                 <Link to={lp(`/admin/devices/${x.id}`)} className="font-semibold text-ink hover:underline">
                   {x.name}
                 </Link>
-                {!x.isActive ? <Pill className="ml-xs bg-surface-card text-muted">{t.admin.inactive}</Pill> : null}
+                {!x.isActive ? <Pill className={clsx("ml-xs", tone.off)}>{t.admin.inactive}</Pill> : null}
               </td>
-              <td>{x.paired ? <OnlineDot online={x.online} label={x.online ? d.online : d.offline} /> : <Pill className="bg-accent-soft text-ink">{d.notPaired}</Pill>}</td>
+              <td>{x.paired ? <OnlineDot online={x.online} label={x.online ? d.online : d.offline} /> : <Pill className={tone.wait}>{d.notPaired}</Pill>}</td>
               <td className="whitespace-nowrap">{x.lastSeenAt ? formatDateTime(x.lastSeenAt, locale, timeZone) : "—"}</td>
               <td>{x.battery != null ? `${formatNumber(x.battery, locale)}%` : "—"}</td>
-              <td className="text-caption">{x.wallets.length ? x.wallets.join(", ") : <span className="text-accent">{d.noWallets}</span>}</td>
+              <td className="text-caption">{x.wallets.length ? x.wallets.join(", ") : <span className="text-accent-ink">{d.noWallets}</span>}</td>
               <td>
                 <RowActions editTo={`/admin/devices/${x.id}`} />
               </td>

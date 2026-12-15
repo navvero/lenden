@@ -1,7 +1,7 @@
 import { clsx } from "clsx";
 import { Link, useSearchParams } from "react-router";
 import type { Route } from "./+types/invoices";
-import { AddButton, EmptyRow, invoiceTone, PageHeader, Pager, Pill, SearchBox, Table } from "~/components/admin/ui";
+import { AddButton, EmptyRow, invoiceTone, PageHeader, Pager, Pill, SearchBox, Table, tabClass, tabsNav } from "~/components/admin/ui";
 import type { Prisma } from "~/generated/prisma/client";
 import { requireStaff } from "~/lib/admin.server";
 import { db } from "~/lib/db.server";
@@ -69,15 +69,12 @@ export default function Invoices({ loaderData }: Route.ComponentProps) {
   return (
     <div>
       <PageHeader title={t.admin.nav.invoices} description={v.hint} actions={<AddButton to="/admin/invoices/new">{v.new}</AddButton>} />
-      <nav className="mb-sm flex flex-wrap gap-xs" aria-label={t.admin.crud.status}>
+      <nav className={tabsNav} aria-label={t.admin.crud.status}>
         {TABS.map((key) => (
           <Link
             key={key}
             to={lp(key ? `/admin/invoices?status=${key}` : "/admin/invoices")}
-            className={clsx(
-              "inline-flex h-9 items-center rounded-pill border px-md text-caption font-semibold",
-              status === key ? "border-ink bg-ink text-on-dark" : "border-hairline bg-canvas text-ink hover:bg-surface-soft",
-            )}
+            className={tabClass(status === key)}
           >
             {label[key]}
           </Link>

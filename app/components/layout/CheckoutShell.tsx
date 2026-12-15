@@ -1,3 +1,4 @@
+import { ShieldCheck } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 import { BrandMark } from "~/components/brand/Brand";
@@ -15,15 +16,24 @@ export function CheckoutShell({ business, wide, children }: { business: Checkout
   const { pathname, search } = useLocation();
   return (
     <div className="flex min-h-dvh flex-col bg-surface-soft print:bg-canvas">
+      <div className="h-1.5 bg-stripe print:hidden" aria-hidden />
       <header className="container-content flex h-16 items-center justify-between gap-md print:hidden">
         <span className="flex min-w-0 items-center gap-sm">
-          {business.logoUrl ? <img src={business.logoUrl} alt="" className="size-9 rounded-md object-contain" /> : business.name ? null : <BrandMark className="size-9 shrink-0" />}
-          <span className="truncate text-title-md text-ink">{business.name || t.brand.name}</span>
+          {business.logoUrl ? (
+            <img src={business.logoUrl} alt="" className="size-10 rounded-md border border-hairline bg-canvas object-contain" />
+          ) : business.name ? (
+            <span className="grid size-10 shrink-0 place-items-center rounded-md bg-surface-dark text-title-md text-accent" aria-hidden>
+              {business.name.trim().charAt(0).toUpperCase()}
+            </span>
+          ) : (
+            <BrandMark className="size-10 shrink-0" />
+          )}
+          <span className="truncate text-title-lg text-ink">{business.name || t.brand.name}</span>
         </span>
         <Link
           to={localizePath(stripLocale(pathname), locale === "bn" ? "en" : "bn") + search}
           reloadDocument
-          className="inline-flex h-9 shrink-0 items-center rounded-pill border border-hairline bg-canvas px-3 text-caption text-ink hover:bg-surface-soft"
+          className="inline-flex h-9 shrink-0 items-center rounded-pill border border-hairline bg-canvas px-3 text-caption font-semibold text-ink transition-colors hover:border-ink/25"
         >
           {t.nav.switchLanguage}
         </Link>
@@ -32,7 +42,9 @@ export function CheckoutShell({ business, wide, children }: { business: Checkout
         <div className={wide ? "w-full max-w-[48rem]" : "w-full max-w-[32rem]"}>{children}</div>
       </main>
       <footer className="container-content flex items-center justify-center gap-xs pb-lg text-caption text-muted print:hidden">
-        <BrandMark className="size-4" /> {t.checkout.securedBy}
+        <ShieldCheck className="size-4 text-success" aria-hidden />
+        <span>{t.checkout.securedBy}</span>
+        <BrandMark className="size-5" />
       </footer>
     </div>
   );
@@ -44,7 +56,7 @@ export function CheckoutContact({ business }: { business: CheckoutBusiness }) {
   const locale = useLocale();
   if (!business.phone && !business.email) return null;
   return (
-    <p className="mt-md text-body-sm text-muted">
+    <p className="mt-md text-center text-body-sm text-muted">
       {t.checkout.contact}{" "}
       {business.phone ? (
         <a href={telHref(business.phone)} className="text-primary underline underline-offset-4">

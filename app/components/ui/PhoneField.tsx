@@ -29,17 +29,17 @@ export function PhoneField({ label, name, defaultValue, error, hint, required, d
   const t = useT();
   const [national, setNational] = useState(() => nationalPart(defaultValue));
   const describedBy = error ? `${id}-error` : hint ? `${id}-hint` : undefined;
-  const height = size === "md" ? "h-11" : "h-10";
+  const height = size === "md" ? "h-12" : "h-10";
 
   return (
     <div className={clsx("flex flex-col gap-xxs", className)}>
-      <label htmlFor={`${id}-number`} className="text-caption text-body-strong">
+      <label htmlFor={`${id}-number`} className="text-caption font-semibold text-body-strong">
         {label}
       </label>
       <div
         className={clsx(
           "flex overflow-hidden rounded-md border bg-canvas transition-shadow",
-          "focus-within:border-primary focus-within:ring-[3px] focus-within:ring-primary/25",
+          "focus-within:border-primary focus-within:ring-[3px] focus-within:ring-primary/20",
           error ? "border-error" : "border-hairline",
           disabled && "opacity-60",
         )}

@@ -12,12 +12,12 @@ export type Branding = {
   logoUrl: string | null;
   /** Wide logo for dark backgrounds (the admin sidebar); falls back to the mark + name. */
   logoDarkUrl: string | null;
-  /** Primary colour and its shades, or null for Lenden's green. */
+  /** Primary colour and its shades, or null for Lenden's teal. */
   color: { primary: string; active: string; soft: string } | null;
 };
 
-/** Lenden's green (DESIGN.md `primary`). */
-export const DEFAULT_BRAND_COLOR = "#12805C";
+/** Lenden's teal (DESIGN.md `primary`). */
+export const DEFAULT_BRAND_COLOR = "#0F766E";
 
 /** Lenden's own icons, served from `public/`. */
 export const DEFAULT_ICONS = { svg: "/favicon.svg", png192: "/icon-192.png", png512: "/icon-512.png", apple: "/apple-touch-icon.png" } as const;

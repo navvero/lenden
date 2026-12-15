@@ -73,7 +73,7 @@ export default function Wallets({ loaderData }: Route.ComponentProps) {
                 </Link>
               </td>
               <td className="whitespace-nowrap text-code">{formatPhone(x.number, locale)}</td>
-              <td>{x.device ? <OnlineDot online={x.device.online} label={x.device.name} /> : <span className="text-caption text-accent">{w.noDevice}</span>}</td>
+              <td>{x.device ? <OnlineDot online={x.device.online} label={x.device.name} /> : <span className="text-caption text-accent-ink">{w.noDevice}</span>}</td>
               <td className="whitespace-nowrap">{formatPrice(x.todayMinor, locale)}</td>
               <td>
                 <StatusPill active={x.isActive} />

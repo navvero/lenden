@@ -1,7 +1,8 @@
+import { clsx } from "clsx";
 import { BookOpen } from "lucide-react";
 import { Link } from "react-router";
 import type { Route } from "./+types/apps";
-import { AddButton, EmptyRow, PageHeader, Pill, RowActions, smallBtn, StatusPill, Table } from "~/components/admin/ui";
+import { AddButton, EmptyRow, PageHeader, Pill, RowActions, smallBtn, StatusPill, Table, tone } from "~/components/admin/ui";
 import { requireAdmin } from "~/lib/admin.server";
 import { db } from "~/lib/db.server";
 import { formatDateTime, formatNumber } from "~/lib/format";
@@ -77,10 +78,10 @@ export default function Apps({ loaderData }: Route.ComponentProps) {
                   {x.name}
                 </Link>
               </td>
-              <td className="text-code">{x.keyPrefix ? `${x.keyPrefix}…` : <span className="font-sans text-caption text-accent">{a.noKey}</span>}</td>
+              <td className="text-code">{x.keyPrefix ? `${x.keyPrefix}…` : <span className="font-sans text-caption text-accent-ink">{a.noKey}</span>}</td>
               <td>
                 {x.webhookHost ? <span className="text-caption">{x.webhookHost}</span> : <span className="text-caption text-muted">—</span>}
-                {x.failed ? <Pill className="ml-xs bg-error-soft text-error">{formatNumber(x.failed, locale)} {a.failed}</Pill> : null}
+                {x.failed ? <Pill className={clsx("ml-xs", tone.bad)}>{formatNumber(x.failed, locale)} {a.failed}</Pill> : null}
               </td>
               <td className="whitespace-nowrap">{x.lastUsedAt ? formatDateTime(x.lastUsedAt, locale, timeZone) : "—"}</td>
               <td>{formatNumber(x.payments, locale)}</td>

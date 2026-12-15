@@ -2,7 +2,7 @@ import { clsx } from "clsx";
 import { CheckCheck, EyeOff, RefreshCw, RotateCcw } from "lucide-react";
 import { data, Form, Link, useSearchParams } from "react-router";
 import type { Route } from "./+types/sms";
-import { AddButton, EmptyRow, FormError, PageHeader, Pager, Pill, SearchBox, Select, smallBtn, Table } from "~/components/admin/ui";
+import { AddButton, EmptyRow, FormError, PageHeader, Pager, Pill, SearchBox, Select, smallBtn, Table, tabClass, tabsNav, tone } from "~/components/admin/ui";
 import { ProviderBadge } from "~/components/wallet/ProviderBadge";
 import type { Prisma } from "~/generated/prisma/client";
 import { okToast, requireStaff } from "~/lib/admin.server";
@@ -137,15 +137,12 @@ export default function SmsInbox({ loaderData, actionData }: Route.ComponentProp
   return (
     <div>
       <PageHeader title={t.admin.nav.sms} description={s.hint} actions={<AddButton to="/admin/sms/new">{s.add}</AddButton>} />
-      <nav className="mb-sm flex flex-wrap gap-xs" aria-label={t.admin.crud.status}>
+      <nav className={tabsNav} aria-label={t.admin.crud.status}>
         {TABS.map((key) => (
           <Link
             key={key}
             to={tabLink(key)}
-            className={clsx(
-              "inline-flex h-9 items-center rounded-pill border px-md text-caption font-semibold",
-              status === key ? "border-ink bg-ink text-on-dark" : "border-hairline bg-canvas text-ink hover:bg-surface-soft",
-            )}
+            className={tabClass(status === key)}
           >
             {label[key]}
           </Link>
@@ -186,7 +183,7 @@ export default function SmsInbox({ loaderData, actionData }: Route.ComponentProp
                 {x.provider ? (
                   <span className="flex items-center gap-xs">
                     <ProviderBadge provider={x.provider} logoUrl={x.wallet?.logoUrl} size="sm" />
-                    <span className="text-body-sm">{x.wallet?.label ?? <span className="text-accent">{s.noWallet}</span>}</span>
+                    <span className="text-body-sm">{x.wallet?.label ?? <span className="text-accent-ink">{s.noWallet}</span>}</span>
                   </span>
                 ) : (
                   <span className="text-caption text-muted">{x.sender}</span>
@@ -202,11 +199,11 @@ export default function SmsInbox({ loaderData, actionData }: Route.ComponentProp
               <td>
                 {x.paymentId ? (
                   <Link to={lp(`/admin/payments/${x.paymentId}`)} className="inline-flex">
-                    <Pill className="bg-primary text-on-primary hover:opacity-90">{s.matched}</Pill>
+                    <Pill className={clsx(tone.ok, "hover:underline")}>{s.matched}</Pill>
                   </Link>
                 ) : x.held ? (
                   <>
-                    <Pill className="bg-accent-soft text-ink">{s.held}</Pill>
+                    <Pill className={tone.bad}>{s.held}</Pill>
                     <p className="mt-xxs max-w-[14rem] text-caption text-muted">
                       {x.expectedBalanceMinor != null
                         ? interpolate(s.heldMismatch, { expected: formatPrice(x.expectedBalanceMinor, locale), actual: x.balanceMinor != null ? formatPrice(x.balanceMinor, locale) : "—" })
@@ -214,7 +211,7 @@ export default function SmsInbox({ loaderData, actionData }: Route.ComponentProp
                     </p>
                   </>
                 ) : (
-                  <Pill className={x.status === "PARSED" ? "bg-primary-soft text-primary" : "bg-surface-card text-muted"}>{s.statuses[x.status]}</Pill>
+                  <Pill className={x.status === "PARSED" ? tone.ok : tone.lapsed}>{s.statuses[x.status]}</Pill>
                 )}
               </td>
               <td>

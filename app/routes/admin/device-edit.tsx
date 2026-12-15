@@ -99,7 +99,7 @@ function PairingPanel({ pairedAt }: { pairedAt: string | null }) {
   useEffect(() => {
     if (!pair) return;
     setBefore(pairedAt);
-    void QRCode.toDataURL(pair.uri, { margin: 1, width: 240, color: { dark: "#0E1A16", light: "#FFFFFF" } }).then(setQr);
+    void QRCode.toDataURL(pair.uri, { margin: 1, width: 240, color: { dark: "#0F1F1C", light: "#FFFFFF" } }).then(setQr);
     // Only when a new code arrives, not on every revalidation.
   }, [pair]);
 
@@ -122,12 +122,15 @@ function PairingPanel({ pairedAt }: { pairedAt: string | null }) {
         </button>
       </fetcher.Form>
       {pairedNow ? (
-        <p role="status" className="flex items-center gap-xs rounded-md bg-primary-soft p-md text-body-sm text-ink">
+        <p role="status" className="flex items-center gap-xs rounded-md bg-success-soft p-md text-body-sm text-ink">
           <CircleCheck className="size-5 text-success" /> {d.pairedNow}
         </p>
       ) : pair ? (
         <div className="flex flex-col gap-md sm:flex-row sm:items-start">
-          {qr ? <img src={qr} alt={d.qrAlt} className="size-60 shrink-0 rounded-lg border border-hairline" /> : <div className="size-60 shrink-0 rounded-lg bg-surface-soft" />}
+          <div className="relative shrink-0 overflow-hidden rounded-xl bg-surface-dark p-sm pb-md shadow-raised">
+            {qr ? <img src={qr} alt={d.qrAlt} className="size-60 rounded-lg bg-canvas" /> : <div className="size-60 animate-pulse rounded-lg bg-surface-dark-elevated" />}
+            <div className="absolute inset-x-0 bottom-0 h-1.5 bg-stripe" aria-hidden />
+          </div>
           <div className="flex min-w-0 flex-col gap-xs text-body-sm">
             <p>{d.scanSteps}</p>
             <p className="text-caption text-muted">{d.manualEntry}</p>

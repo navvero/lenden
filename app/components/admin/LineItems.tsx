@@ -19,7 +19,7 @@ export function LineItems({ initial, discount: initialDiscount }: { initial: { d
   const subtotal = rows.reduce((sum, r) => sum + (Number.parseInt(r.quantity) || 0) * minor(r.price), 0);
   const total = Math.max(0, subtotal - minor(discount));
   const set = (key: number, patch: Partial<Row>) => setRows((list) => list.map((r) => (r.key === key ? { ...r, ...patch } : r)));
-  const input = "h-10 w-full rounded-md border border-hairline bg-canvas px-3 text-body-sm text-ink outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/25";
+  const input = "h-10 w-full rounded-md border border-hairline bg-canvas px-3 text-body-sm text-ink outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/20";
 
   return (
     <div className="flex flex-col gap-sm sm:col-span-2">

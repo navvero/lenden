@@ -1,5 +1,5 @@
 import { clsx } from "clsx";
-import { ArrowLeft, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { Form, Link, useNavigate, useNavigation, useSearchParams } from "react-router";
 import { ConfirmButton, type ConfirmOptions } from "~/components/ui/Confirm";
@@ -13,8 +13,11 @@ export function PageHeader({
   back,
   actions,
   children,
+  amount,
 }: {
   title: string;
+  /** The title is a money figure: painted large in the display numeral. */
+  amount?: boolean;
   description?: string;
   /** Path (without locale) of the parent page. With `history`, go back to the previous page when there is one. */
   back?: { to: string; label: string; history?: boolean };
@@ -40,7 +43,7 @@ export function PageHeader({
             <ArrowLeft className="size-3.5" /> {back.label}
           </Link>
         ) : null}
-        <h1 className="text-display-sm">{title}</h1>
+        <h1 className={amount ? "text-display-lg tabular-nums" : "text-display-sm"}>{title}</h1>
         {description ? <p className="mt-xxs max-w-[44rem] text-body-sm text-muted">{description}</p> : null}
         {children}
       </div>
@@ -49,11 +52,21 @@ export function PageHeader({
   );
 }
 
+/** The status/type tab bar above a list: underlined tabs that scroll sideways on small screens. */
+export const tabsNav = "-mx-md mb-md flex gap-lg overflow-x-auto overflow-y-hidden border-b border-hairline px-md [scrollbar-width:none] lg:mx-0 lg:px-0 [&::-webkit-scrollbar]:hidden";
+
+export function tabClass(active: boolean) {
+  return clsx(
+    "-mb-px inline-flex h-11 shrink-0 items-center whitespace-nowrap border-b-2 text-body-sm font-semibold transition-colors duration-150",
+    active ? "border-ink text-ink" : "border-transparent text-muted hover:border-hairline hover:text-ink",
+  );
+}
+
 /** Primary "add new" button for list pages. */
 export function AddButton({ to, children }: { to: string; children: ReactNode }) {
   const lp = useLocalePath();
   return (
-    <Link to={lp(to)} className="inline-flex h-10 shrink-0 items-center gap-xs whitespace-nowrap rounded-md bg-primary px-md text-button text-on-primary active:bg-primary-active">
+    <Link to={lp(to)} className="inline-flex h-10 shrink-0 items-center gap-xs whitespace-nowrap rounded-md bg-primary px-md text-button text-on-primary shadow-subtle transition-colors hover:bg-primary-active">
       <Plus className="size-4" /> {children}
     </Link>
   );
@@ -135,7 +148,7 @@ export function EmptyRow({ colSpan, children }: { colSpan: number; children?: Re
 
 export function StatusPill({ active }: { active: boolean }) {
   const t = useT();
-  return <Pill className={active ? "bg-primary-soft text-primary" : "bg-surface-card text-muted"}>{active ? t.admin.active : t.admin.inactive}</Pill>;
+  return <Pill className={active ? tone.ok : tone.off}>{active ? t.admin.active : t.admin.inactive}</Pill>;
 }
 
 /** One titled block of a create/edit form: label column on the left, fields on the right. */
@@ -182,7 +195,7 @@ export function FormFooter({
           {label ?? t.admin.save}
         </ConfirmButton>
       ) : (
-        <button type="submit" name={name} value={value} disabled={busy} className="inline-flex h-10 items-center rounded-md bg-primary px-lg text-button text-on-primary active:bg-primary-active disabled:opacity-50">
+        <button type="submit" name={name} value={value} disabled={busy} className="inline-flex h-10 items-center rounded-md bg-primary px-lg text-button text-on-primary shadow-subtle transition-colors hover:bg-primary-active disabled:opacity-50">
           {label ?? t.admin.save}
         </button>
       )}
@@ -239,7 +252,7 @@ export function FormError({ message }: { message?: string | null }) {
 
 export function Panel({ title, className, children, actions }: { title?: string; className?: string; children: ReactNode; actions?: ReactNode }) {
   return (
-    <section className={clsx("min-w-0 rounded-xl border border-hairline bg-canvas p-lg", className)}>
+    <section className={clsx("min-w-0 rounded-xl border border-hairline bg-canvas p-lg shadow-subtle", className)}>
       {title ? (
         <div className="mb-md flex items-center justify-between gap-sm">
           <h2 className="text-title-md">{title}</h2>
@@ -254,47 +267,76 @@ export function Panel({ title, className, children, actions }: { title?: string;
 /** Responsive table wrapper: scrolls horizontally inside its card on small screens. `compact` drops the minimum width (short tables in half-width panels). */
 export function Table({ children, compact }: { children: ReactNode; compact?: boolean }) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-hairline bg-canvas">
-      <table className={clsx("w-full text-body-sm [&_td]:border-t [&_td]:border-hairline-soft [&_td]:px-md [&_td]:py-sm [&_th]:px-md [&_th]:py-sm [&_th]:text-left [&_th]:text-caption [&_th]:font-medium [&_th]:text-muted", !compact && "min-w-[640px]")}>
+    <div className="overflow-x-auto rounded-xl border border-hairline bg-canvas shadow-subtle">
+      <table
+        className={clsx(
+          "w-full text-body-sm [&_td]:border-t [&_td]:border-hairline-soft [&_td]:px-md [&_td]:py-[13px] [&_th]:bg-surface-soft/70 [&_th]:px-md [&_th]:py-[10px] [&_th]:text-left [&_th]:text-caption [&_th]:font-semibold [&_th]:tracking-[0.02em] [&_th]:text-muted [&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-surface-soft/60",
+          !compact && "min-w-[640px]",
+        )}
+      >
         {children}
       </table>
     </div>
   );
 }
 
+/**
+ * Status tones carry a shape as well as a colour, so colour is never the only signal:
+ * solid = done/healthy, dashed = waiting on someone, dotted = lapsed, struck = cancelled.
+ */
+export const tone = {
+  ok: "bg-success text-white",
+  wait: "border border-dashed border-accent-ink/50 bg-accent-soft text-accent-ink",
+  act: "bg-accent text-ink",
+  lapsed: "border border-dotted border-muted-soft text-muted before:opacity-60",
+  struck: "border border-hairline text-muted line-through decoration-1",
+  bad: "bg-error-soft text-error",
+  quiet: "bg-surface-card text-body",
+  off: "border border-hairline text-muted before:bg-transparent before:ring-1 before:ring-current",
+};
+
 export const roleTone: Record<Role, string> = {
-  ADMIN: "bg-ink text-on-dark",
+  ADMIN: "bg-ink text-on-dark before:bg-accent",
   STAFF: "bg-surface-card text-ink",
 };
 
 export const paymentTone: Record<PaymentStatus, string> = {
-  PENDING: "bg-accent-soft text-ink",
-  REVIEW: "bg-accent text-ink",
-  PAID: "bg-primary-soft text-primary",
-  EXPIRED: "bg-surface-card text-muted",
-  CANCELLED: "bg-error-soft text-error",
-  REFUNDED: "bg-surface-card text-body",
+  PENDING: tone.wait,
+  REVIEW: tone.act,
+  PAID: tone.ok,
+  EXPIRED: tone.lapsed,
+  CANCELLED: tone.struck,
+  REFUNDED: tone.quiet,
 };
 
 export const webhookTone: Record<WebhookStatus, string> = {
-  PENDING: "bg-accent-soft text-ink",
-  DELIVERED: "bg-primary-soft text-primary",
-  FAILED: "bg-error-soft text-error",
+  PENDING: tone.wait,
+  DELIVERED: tone.ok,
+  FAILED: tone.bad,
 };
 
 export const invoiceTone: Record<InvoiceStatus, string> = {
-  DRAFT: "bg-surface-card text-muted",
-  OPEN: "bg-accent-soft text-ink",
-  PAID: "bg-primary-soft text-primary",
-  VOID: "bg-error-soft text-error",
+  DRAFT: tone.lapsed,
+  OPEN: tone.wait,
+  PAID: tone.ok,
+  VOID: tone.struck,
 };
 
 export function Pill({ className, children }: { className?: string; children: ReactNode }) {
-  return <span className={clsx("inline-flex whitespace-nowrap rounded-pill px-2.5 py-0.5 text-caption", className)}>{children}</span>;
+  return (
+    <span
+      className={clsx(
+        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-pill px-2.5 py-0.5 text-caption font-semibold before:size-1.5 before:shrink-0 before:rounded-full before:bg-current before:content-['']",
+        className,
+      )}
+    >
+      {children}
+    </span>
+  );
 }
 
 const field =
-  "rounded-md border border-hairline bg-canvas px-3 text-body-sm text-ink outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/25";
+  "rounded-md border border-hairline bg-canvas px-3 text-body-sm text-ink outline-none transition-shadow hover:border-ink/25 focus:border-primary focus:ring-[3px] focus:ring-primary/20";
 
 export function Field({ label, error, hint, className, ...props }: ComponentProps<"input"> & { label: string; error?: string; hint?: string }) {
   return (
@@ -344,15 +386,16 @@ export function Check({ label, hint, ...props }: ComponentProps<"input"> & { lab
 }
 
 export const smallBtn =
-  "inline-flex h-9 items-center gap-xxs rounded-md border border-hairline bg-canvas px-3 text-caption font-semibold text-ink transition-colors hover:bg-surface-soft disabled:opacity-50";
+  "inline-flex h-9 items-center gap-xxs rounded-md border border-hairline bg-canvas px-3 text-caption font-semibold text-ink transition-colors hover:border-ink/25 hover:bg-surface-soft disabled:opacity-50";
 export const smallPrimary =
-  "inline-flex h-9 items-center gap-xxs rounded-md bg-primary px-3 text-caption font-semibold text-on-primary active:bg-primary-active disabled:opacity-50";
+  "inline-flex h-9 items-center gap-xxs rounded-md bg-primary px-3 text-caption font-semibold text-on-primary transition-colors hover:bg-primary-active disabled:opacity-50";
 const smallDanger =
   "inline-flex h-9 items-center gap-xxs rounded-md border border-hairline bg-canvas px-3 text-caption font-semibold text-error hover:bg-surface-soft disabled:pointer-events-none disabled:opacity-40";
 
-/** ← 2 / 5 → links for paged lists; keeps the other query params. */
+/** Previous / "2 / 5" / next links for paged lists; keeps the other query params. */
 export function Pager({ page, pages }: { page: number; pages: number }) {
   const locale = useLocale();
+  const t = useT();
   const [params] = useSearchParams();
   if (pages <= 1) return null;
   const link = (n: number) => {
@@ -360,20 +403,20 @@ export function Pager({ page, pages }: { page: number; pages: number }) {
     next.set("page", String(n));
     return `?${next}`;
   };
-  const cls = "rounded-md border border-hairline bg-canvas px-md py-xs hover:bg-surface-soft";
+  const cls = "inline-flex size-9 items-center justify-center rounded-md border border-hairline bg-canvas text-ink transition-colors hover:border-ink/25";
   return (
     <nav className="mt-md flex items-center justify-center gap-xs text-body-sm">
       {page > 1 ? (
-        <Link to={link(page - 1)} className={cls}>
-          ←
+        <Link to={link(page - 1)} className={cls} aria-label={t.common.prevPage}>
+          <ChevronLeft className="size-4" aria-hidden />
         </Link>
       ) : null}
       <span className="text-muted">
         {formatNumber(page, locale)} / {formatNumber(pages, locale)}
       </span>
       {page < pages ? (
-        <Link to={link(page + 1)} className={cls}>
-          →
+        <Link to={link(page + 1)} className={cls} aria-label={t.common.nextPage}>
+          <ChevronRight className="size-4" aria-hidden />
         </Link>
       ) : null}
     </nav>

@@ -1,7 +1,7 @@
 import { clsx } from "clsx";
 import { Link, useSearchParams } from "react-router";
 import type { Route } from "./+types/users";
-import { AddButton, EmptyRow, PageHeader, Pill, roleTone, RowActions, SearchBox, StatusPill, Table } from "~/components/admin/ui";
+import { AddButton, EmptyRow, PageHeader, Pill, roleTone, RowActions, SearchBox, StatusPill, Table, tabClass, tabsNav, tone } from "~/components/admin/ui";
 import type { Prisma } from "~/generated/prisma/client";
 import { requireStaff } from "~/lib/admin.server";
 import { db } from "~/lib/db.server";
@@ -50,15 +50,12 @@ export default function AdminUsers({ loaderData }: Route.ComponentProps) {
         description={t.admin.users.hint}
         actions={loaderData.isAdmin ? <AddButton to="/admin/users/new">{t.admin.users.new}</AddButton> : undefined}
       />
-      <nav className="mb-sm flex flex-wrap gap-xs" aria-label={t.admin.users.role}>
+      <nav className={tabsNav} aria-label={t.admin.users.role}>
         {TABS.map((key) => (
           <Link
             key={key}
             to={lp(key ? `/admin/users?type=${key}` : "/admin/users")}
-            className={clsx(
-              "inline-flex h-9 items-center rounded-pill border px-md text-caption font-semibold",
-              type === key ? "border-ink bg-ink text-on-dark" : "border-hairline bg-canvas text-ink hover:bg-surface-soft",
-            )}
+            className={tabClass(type === key)}
           >
             {label[key]}
           </Link>
@@ -83,7 +80,7 @@ export default function AdminUsers({ loaderData }: Route.ComponentProps) {
                 <Link to={lp(`/admin/users/${u.id}`)} className="font-semibold text-ink hover:underline">
                   {u.name}
                 </Link>
-                {u.id === loaderData.meId ? <Pill className="ml-xs bg-primary-soft text-primary">{t.admin.crud.you}</Pill> : null}
+                {u.id === loaderData.meId ? <Pill className={clsx("ml-xs", tone.quiet)}>{t.admin.crud.you}</Pill> : null}
                 {u.email ? <div className="text-caption text-muted">{u.email}</div> : null}
               </td>
               <td className="whitespace-nowrap">{formatPhone(u.phone, locale)}</td>

@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { data, Form, Link, useNavigation, useRevalidator, useSearchParams, useSubmit } from "react-router";
 import type { Route } from "./+types/media";
 import { PhoneUploadButton } from "~/components/admin/PhoneUploadButton";
-import { PageHeader, Pager, Pill, SearchBox } from "~/components/admin/ui";
+import { PageHeader, Pager, Pill, SearchBox, tone } from "~/components/admin/ui";
 import { useConfirm } from "~/components/ui/Confirm";
 import type { Prisma } from "~/generated/prisma/client";
 import { okToast, requireStaff } from "~/lib/admin.server";
@@ -217,9 +217,9 @@ export default function AdminMedia({ loaderData, actionData }: Route.ComponentPr
                   </p>
                   <div className="mt-auto flex items-center justify-between gap-xxs pt-xxs">
                     {m.usedIn.length ? (
-                      <Pill className="bg-surface-card text-ink">{interpolate(t.admin.media.usedIn, { count: formatNumber(m.usedIn.length, locale) })}</Pill>
+                      <Pill className={tone.quiet}>{interpolate(t.admin.media.usedIn, { count: formatNumber(m.usedIn.length, locale) })}</Pill>
                     ) : (
-                      <Pill className="bg-surface-soft text-muted">{t.admin.media.notUsed}</Pill>
+                      <Pill className={tone.off}>{t.admin.media.notUsed}</Pill>
                     )}
                     <span className="flex gap-xxs">
                       <button

@@ -230,7 +230,7 @@ export default function AppEdit({ loaderData }: Route.ComponentProps) {
               </Form>
             </div>
             {result?.ping ? (
-              <p role="status" className={`mt-sm rounded-md p-sm text-body-sm ${result.ping.ok ? "bg-primary-soft text-ink" : "bg-error-soft text-error"}`}>
+              <p role="status" className={`mt-sm rounded-md p-sm text-body-sm ${result.ping.ok ? "bg-success-soft text-ink" : "bg-error-soft text-error"}`}>
                 {result.ping.ok ? interpolate(a.pingOk, { code: String(result.ping.code) }) : interpolate(a.pingFailed, { error: result.ping.error ?? "" })}
               </p>
             ) : null}

@@ -1,0 +1,53 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/decision/assigned.html"
+        ],
+        "createdAt": "2026-12-15T17:08:53.915Z",
+        "reason": "assistant decided: throwaway decision-round sketch, not shipped UI"
+      },
+      {
+        "rule": "skipped-heading",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/decision/assigned.html"
+        ],
+        "createdAt": "2026-12-15T17:08:53.949Z",
+        "reason": "assistant decided: throwaway decision-round sketch, not shipped UI"
+      },
+      {
+        "rule": "wide-tracking",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/decision/model-pick.html"
+        ],
+        "createdAt": "2026-12-15T17:08:53.972Z",
+        "reason": "assistant decided: throwaway decision-round sketch, not shipped UI"
+      },
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/decision/model-pick.html"
+        ],
+        "createdAt": "2026-12-15T17:08:53.993Z",
+        "reason": "assistant decided: throwaway decision-round sketch, not shipped UI"
+      },
+      {
+        "rule": "wide-tracking",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/decision/challenger-transit.html"
+        ],
+        "createdAt": "2026-12-15T17:08:54.004Z",
+        "reason": "assistant decided: throwaway decision-round sketch, not shipped UI"
+      }
+    ]
+  }
+}

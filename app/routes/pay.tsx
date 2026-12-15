@@ -208,16 +208,18 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
   if (payment.status === "PAID") {
     return (
       <CheckoutShell business={business}>
-        <section className="overflow-hidden rounded-xl border border-hairline bg-canvas shadow-subtle">
-          <div className="bg-primary-soft px-lg pb-lg pt-xl text-center">
-            <span className="mx-auto inline-flex size-14 items-center justify-center rounded-full bg-success text-on-primary">
-              <Check className="size-7" aria-hidden />
+        <section className="overflow-hidden rounded-xl bg-canvas shadow-raised">
+          <div className="relative bg-surface-dark px-lg pb-xl pt-xl text-center text-on-dark">
+            <span className="mx-auto inline-flex size-16 animate-stamp items-center justify-center rounded-full bg-success text-white ring-8 ring-success/25">
+              <Check className="size-8" strokeWidth={3} aria-hidden />
             </span>
-            <h1 className="mt-sm text-display-sm text-ink">{c.paidTitle}</h1>
-            <p className="mt-xxs text-body-sm text-body">{c.paidBody}</p>
-            <p className="mt-sm text-amount text-ink">{formatPrice(payment.paidAmountMinor ?? payment.amountMinor + payment.feeMinor, locale)}</p>
+            <h1 className="mt-md text-display-sm text-on-dark">{c.paidTitle}</h1>
+            <p className="mt-xxs text-body-sm text-on-dark-soft">{c.paidBody}</p>
+            <p className="mt-md text-display-lg text-accent tabular-nums">{formatPrice(payment.paidAmountMinor ?? payment.amountMinor + payment.feeMinor, locale)}</p>
+            <div className="absolute inset-x-0 bottom-0 h-1.5 bg-stripe" aria-hidden />
           </div>
-          <dl className="grid gap-sm p-lg text-body-sm">
+          <Perforation />
+          <dl className="grid gap-sm px-lg pb-lg pt-xs text-body-sm">
             {payment.description ? <Row label={c.for} value={payment.description} /> : null}
             {payment.wallet ? <Row label={c.paidTo} value={walletName(payment.wallet)} /> : null}
             {payment.method ? <Row label={c.paidTo} value={payment.method.label} /> : null}
@@ -238,8 +240,8 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
   if (payment.status === "REVIEW") {
     return (
       <CheckoutShell business={business}>
-        <section className="rounded-xl border border-hairline bg-canvas p-lg text-center shadow-subtle sm:p-xl">
-          <span className="mx-auto inline-flex size-14 items-center justify-center rounded-full bg-accent-soft text-ink">
+        <section className="rounded-xl border border-hairline bg-canvas p-lg text-center shadow-raised sm:p-xl">
+          <span className="mx-auto inline-flex size-16 items-center justify-center rounded-full border-2 border-dashed border-accent-ink/40 bg-accent-soft text-accent-ink">
             <FileClock className="size-7" aria-hidden />
           </span>
           <h1 className="mt-sm text-display-sm">{c.reviewTitle}</h1>
@@ -260,8 +262,8 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
     const cancelled = payment.status === "CANCELLED";
     return (
       <CheckoutShell business={business}>
-        <section className="rounded-xl border border-hairline bg-canvas p-lg text-center shadow-subtle sm:p-xl">
-          <span className="mx-auto inline-flex size-14 items-center justify-center rounded-full bg-accent-soft text-ink">
+        <section className="rounded-xl border border-hairline bg-canvas p-lg text-center shadow-raised sm:p-xl">
+          <span className="mx-auto inline-flex size-16 items-center justify-center rounded-full bg-surface-card text-muted">
             <CircleAlert className="size-7" aria-hidden />
           </span>
           <h1 className="mt-sm text-display-sm">{cancelled ? c.cancelledTitle : c.expiredTitle}</h1>
@@ -301,21 +303,21 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
         ) : null}
 
         {!wallets.length && !methods.length ? (
-          <section className="rounded-xl border border-hairline bg-canvas p-lg text-center shadow-subtle">
+          <section className="rounded-xl border border-hairline bg-canvas p-lg text-center shadow-raised">
             <p className="text-body-sm text-body">{c.noWallets}</p>
             <CheckoutContact business={business} />
           </section>
         ) : (
-          <section className="rounded-xl border border-hairline bg-canvas shadow-subtle">
-            <div className="border-b border-hairline-soft px-md py-sm sm:px-lg">
+          <section className="overflow-hidden rounded-xl border border-hairline bg-canvas shadow-raised">
+            <div className="border-b border-hairline-soft bg-surface-soft/60 px-md py-sm sm:px-lg">
               <StepIndicator current={step} />
             </div>
 
             {step === 0 ? (
               <div className="p-md sm:p-lg">
-                <h1 className="text-title-md text-ink">{c.payWith}</h1>
+                <h1 className="text-title-lg text-ink">{c.payWith}</h1>
                 {wallets.length && methods.length ? (
-                  <div className="mt-sm grid grid-cols-2 gap-xxs rounded-lg bg-surface-soft p-xxs" role="tablist">
+                  <div className="mt-sm grid grid-cols-2 gap-xxs rounded-lg bg-surface-card p-xxs" role="tablist">
                     {(["wallets", "methods"] as const).map((key) => (
                       <button
                         key={key}
@@ -323,7 +325,7 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
                         role="tab"
                         aria-selected={tab === key}
                         onClick={() => setTab(key)}
-                        className={clsx("h-9 rounded-md text-caption font-semibold", tab === key ? "bg-canvas text-ink shadow-subtle" : "text-muted hover:text-ink")}
+                        className={clsx("h-10 rounded-md text-caption font-semibold transition-colors", tab === key ? "bg-canvas text-ink shadow-subtle" : "text-muted hover:text-ink")}
                       >
                         {c.tabs[key]}
                       </button>
@@ -350,7 +352,7 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
                       ))}
                 </ul>
                 <p className="mt-md flex items-start gap-xs text-caption text-muted">
-                  <ShieldCheck className="mt-[1px] size-4 shrink-0 text-primary" aria-hidden />
+                  <ShieldCheck className="mt-[1px] size-4 shrink-0 text-success" aria-hidden />
                   {interpolate(c.directNote, { business: business.name || t.brand.name })}
                 </p>
               </div>
@@ -371,7 +373,7 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
 
             {wallet && askNumber ? (
               <div className="p-md sm:p-lg">
-                <h1 className="text-title-md text-ink">{interpolate(c.numberTitle, { provider: PROVIDER_NAMES[wallet.provider] })}</h1>
+                <h1 className="text-title-lg text-ink">{interpolate(c.numberTitle, { provider: PROVIDER_NAMES[wallet.provider] })}</h1>
                 <p className="mt-xxs text-body-sm text-muted">{c.numberBody}</p>
                 <Form method="post" className="mt-md flex flex-col gap-sm" noValidate>
                   <input type="hidden" name="walletId" value={wallet.id} />
@@ -389,7 +391,7 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
 
             {wallet && !askNumber ? (
               <div className="grid gap-md p-md sm:p-lg">
-                <h1 className="text-title-md text-ink">{interpolate(c.sendTitle, { amount: sendDisplay(payableMinor ?? dueMinor), provider: PROVIDER_NAMES[wallet.provider] })}</h1>
+                <h1 className="text-title-lg text-ink">{interpolate(c.sendTitle, { amount: sendDisplay(payableMinor ?? dueMinor), provider: PROVIDER_NAMES[wallet.provider] })}</h1>
                 <div className="grid gap-xs">
                   <CopyRow label={c.sendTo} value={`0${wallet.number.slice(4)}`} display={local(wallet.number)} />
                   <CopyRow
@@ -431,7 +433,7 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
                         spellCheck={false}
                         maxLength={24}
                         placeholder="8N7A6D5EE7"
-                        className="h-12 rounded-md border border-hairline bg-canvas px-3.5 text-code text-[16px] uppercase tracking-wider text-ink outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/25"
+                        className="h-14 rounded-md border border-hairline bg-canvas px-3.5 text-code text-[18px] uppercase tracking-wider text-ink outline-none transition-shadow hover:border-ink/25 focus:border-primary focus:ring-[3px] focus:ring-primary/20"
                       />
                       <span className="text-caption text-muted">{c.trxHint}</span>
                     </label>
@@ -458,7 +460,7 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
 
             {method ? (
               <div className="grid gap-md p-md sm:p-lg">
-                <h1 className="text-title-md text-ink">{method.kind === "QR" ? c.step2Qr : c.step2Bank}</h1>
+                <h1 className="text-title-lg text-ink">{method.kind === "QR" ? c.step2Qr : c.step2Bank}</h1>
                 {method.kind === "QR" && method.qrUrl ? (
                   <div className="rounded-lg bg-surface-soft p-md text-center">
                     <img src={method.qrUrl} alt={method.label} className="mx-auto size-56 rounded-md bg-canvas object-contain" />
@@ -491,9 +493,9 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
                         {f.required ? null : <span className="font-normal text-muted"> ({c.optional})</span>}
                       </span>
                       {f.type === "textarea" ? (
-                        <textarea name={`field_${f.id}`} required={f.required} maxLength={1000} rows={3} className="rounded-md border border-hairline bg-canvas px-3.5 py-2.5 text-body-sm text-ink outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/25" />
+                        <textarea name={`field_${f.id}`} required={f.required} maxLength={1000} rows={3} className="rounded-md border border-hairline bg-canvas px-3.5 py-2.5 text-body-sm text-ink outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/20" />
                       ) : f.type === "select" ? (
-                        <select name={`field_${f.id}`} required={f.required} defaultValue="" className="h-12 rounded-md border border-hairline bg-canvas px-3 text-body-sm text-ink outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/25">
+                        <select name={`field_${f.id}`} required={f.required} defaultValue="" className="h-12 rounded-md border border-hairline bg-canvas px-3 text-body-sm text-ink outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/20">
                           <option value="" disabled>
                             {c.choose}
                           </option>
@@ -512,7 +514,7 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
                           className="rounded-md border border-dashed border-hairline bg-canvas p-sm text-body-sm text-ink file:mr-sm file:rounded-md file:border-0 file:bg-surface-card file:px-sm file:py-xxs file:text-caption file:font-semibold file:text-ink"
                         />
                       ) : (
-                        <input name={`field_${f.id}`} required={f.required} maxLength={200} autoComplete="off" className="h-12 rounded-md border border-hairline bg-canvas px-3.5 text-body-sm text-ink outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/25" />
+                        <input name={`field_${f.id}`} required={f.required} maxLength={200} autoComplete="off" className="h-12 rounded-md border border-hairline bg-canvas px-3.5 text-body-sm text-ink outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/20" />
                       )}
                       {f.type === "file" ? <span className="text-caption text-muted">{c.proofHint}</span> : null}
                     </label>
@@ -554,10 +556,21 @@ function BackLink({ href, label, auto }: { href: string; label: string; auto?: b
   }, [auto, left, href]);
   return (
     <div className="mt-lg">
-      <a href={href} className="inline-flex h-11 w-full items-center justify-center rounded-md bg-primary px-5 text-button text-on-primary active:bg-primary-active">
+      <a href={href} className="inline-flex h-12 w-full items-center justify-center rounded-md bg-primary px-5 text-button text-on-primary shadow-subtle transition-colors hover:bg-primary-active">
         {label}
       </a>
       {auto && left > 0 ? <p className="mt-xs text-caption text-muted">{interpolate(t.checkout.redirecting, { n: localizeDigits(String(left), locale) })}</p> : null}
+    </div>
+  );
+}
+
+/** The torn edge between the paid header and its receipt rows. */
+function Perforation() {
+  return (
+    <div className="relative h-8" aria-hidden>
+      <span className="absolute -left-3 top-1/2 size-6 -translate-y-1/2 rounded-full bg-surface-soft" />
+      <span className="absolute -right-3 top-1/2 size-6 -translate-y-1/2 rounded-full bg-surface-soft" />
+      <span className="absolute inset-x-md top-1/2 border-t-2 border-dashed border-hairline" />
     </div>
   );
 }

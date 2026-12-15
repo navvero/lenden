@@ -18,8 +18,8 @@ export async function loader(_: Route.LoaderArgs) {
     start_url: "/admin",
     scope: "/",
     display: "standalone",
-    background_color: "#F4F7F5",
-    theme_color: "#0E1A16",
+    background_color: "#F7F6F2",
+    theme_color: "#0F1F1C",
     icons,
   };
   return new Response(JSON.stringify(manifest), { headers: { "Content-Type": "application/manifest+json", "Cache-Control": "public, max-age=300" } });

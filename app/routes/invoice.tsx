@@ -77,7 +77,9 @@ export default function InvoicePage({ loaderData, actionData }: Route.ComponentP
   const stamp = x.status === "PAID" ? v.paidStamp : x.status === "VOID" ? v.voidStamp : x.overdue ? v.overdue : null;
   return (
     <CheckoutShell business={business} wide>
-      <article className="rounded-xl border border-hairline bg-canvas p-lg shadow-subtle sm:p-xl print:border-0 print:p-0 print:shadow-none">
+      <article className="overflow-hidden rounded-xl border border-hairline bg-canvas shadow-raised print:border-0 print:shadow-none">
+        <div className="h-1.5 bg-stripe print:hidden" aria-hidden />
+        <div className="p-lg sm:p-xl print:p-0">
         <header className="flex flex-col gap-md border-b border-hairline-soft pb-lg sm:flex-row sm:justify-between">
           <div className="flex items-start gap-sm">
             {business.logoUrl ? <img src={business.logoUrl} alt="" className="size-12 rounded-md object-contain" /> : null}
@@ -87,8 +89,8 @@ export default function InvoicePage({ loaderData, actionData }: Route.ComponentP
             </div>
           </div>
           <div className="sm:text-right">
-            <p className="text-caption-uppercase text-muted">{v.title}</p>
-            <p className="text-code text-[17px] text-ink">{x.number}</p>
+            <p className="text-display-sm text-ink">{v.title}</p>
+            <p className="text-code text-[16px] text-body">{x.number}</p>
             {stamp ? (
               <span
                 className={clsx(
@@ -158,23 +160,16 @@ export default function InvoicePage({ loaderData, actionData }: Route.ComponentP
               <dd className="text-right text-ink">−{formatPrice(x.discountMinor, locale)}</dd>
             </>
           ) : null}
-          <dt className="border-t border-hairline pt-xs text-title-sm text-ink">{v.total}</dt>
-          <dd className="border-t border-hairline pt-xs text-right text-title-md text-ink">{formatPrice(x.totalMinor, locale)}</dd>
+          <dt className="mt-xxs border-t-2 border-ink pt-xs text-title-md text-ink">{v.total}</dt>
+          <dd className="mt-xxs border-t-2 border-ink pt-xs text-right text-display-sm text-ink tabular-nums">{formatPrice(x.totalMinor, locale)}</dd>
         </dl>
 
         {x.note ? <RichContent value={x.note} className="mt-lg border-t border-hairline-soft pt-md text-body-sm" /> : null}
 
-        <div className="mt-lg flex flex-col gap-sm print:hidden sm:flex-row sm:items-center sm:justify-end">
-          <button type="button" onClick={() => window.print()} className="inline-flex h-11 items-center justify-center gap-xs rounded-md border border-hairline bg-canvas px-5 text-button text-ink hover:bg-surface-soft">
+        <div className="mt-lg flex justify-end print:hidden">
+          <button type="button" onClick={() => window.print()} className="inline-flex h-11 items-center justify-center gap-xs rounded-md border border-hairline bg-canvas px-5 text-button text-ink transition-colors hover:border-ink/25">
             <Printer className="size-4" /> {v.print}
           </button>
-          {x.status === "OPEN" ? (
-            <Form method="post">
-              <Button type="submit" disabled={busy} className="w-full sm:w-auto">
-                {busy ? t.common.loading : v.payNow}
-              </Button>
-            </Form>
-          ) : null}
         </div>
         {actionData?.error ? (
           <p role="alert" className="mt-sm rounded-md bg-error-soft p-sm text-body-sm text-error">
@@ -185,6 +180,18 @@ export default function InvoicePage({ loaderData, actionData }: Route.ComponentP
         <div className="print:hidden">
           <CheckoutContact business={business} />
         </div>
+        </div>
+        {x.status === "OPEN" ? (
+          <Form method="post" className="flex flex-col gap-md bg-surface-dark p-lg text-on-dark sm:flex-row sm:items-center sm:justify-between sm:px-xl print:hidden">
+            <div>
+              <p className="text-caption font-semibold text-on-dark-soft">{v.total}</p>
+              <p className="text-display-md text-accent tabular-nums">{formatPrice(x.totalMinor, locale)}</p>
+            </div>
+            <Button type="submit" disabled={busy} className="w-full sm:w-auto sm:min-w-[12rem]">
+              {busy ? t.common.loading : v.payNow}
+            </Button>
+          </Form>
+        ) : null}
       </article>
     </CheckoutShell>
   );

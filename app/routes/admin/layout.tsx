@@ -61,61 +61,75 @@ export default function AdminLayout({ loaderData }: Route.ComponentProps) {
   const other = locale === "bn" ? "en" : "bn";
 
   const sidebar = (
-    <nav className="flex h-full flex-col gap-lg overflow-y-auto p-md">
-      <Link to={lp("/admin")} className="px-xs py-xs">
-        <BrandLogo tone="dark" />
-      </Link>
-      {groups.map((items, i) => (
-        <ul key={i} className="flex flex-col gap-[2px]">
-          {items.map(({ to, label, icon: Icon, end, badge }) => (
-            <li key={to}>
-              <NavLink
-                to={lp(to)}
-                end={end}
-                className={({ isActive }) =>
-                  clsx(
-                    "flex items-center gap-sm rounded-md px-sm py-2 text-nav-link transition-colors",
-                    isActive ? "bg-surface-dark-elevated text-on-dark" : "text-on-dark-soft hover:text-on-dark",
-                  )
-                }
-              >
-                <Icon className="size-4" />
-                <span className="flex-1">{label}</span>
-                {badge ? (
-                  <span className="rounded-pill bg-accent px-2 text-[11px] font-bold leading-5 text-ink">{formatNumber(badge, locale)}</span>
-                ) : null}
-              </NavLink>
-            </li>
-          ))}
-        </ul>
-      ))}
-      <div className="mt-auto border-t border-surface-dark-elevated px-sm pt-md">
-        <p className="truncate text-caption text-on-dark">{loaderData.user.name}</p>
-        <p className="text-caption text-on-dark-soft">{t.admin.roles[loaderData.user.role]}</p>
-      </div>
-    </nav>
+    <div className="flex h-full flex-col">
+      <div className="h-2.5 shrink-0 bg-stripe" aria-hidden />
+      <nav className="scroll-dark flex flex-1 flex-col gap-md overflow-y-auto px-sm pb-md pt-lg">
+        <Link to={lp("/admin")} className="mb-xs px-sm">
+          <BrandLogo tone="dark" />
+        </Link>
+        {groups.map((items, i) => (
+          <ul key={i} className={clsx("flex flex-col gap-[2px]", i > 0 && "border-t border-surface-dark-elevated pt-md")}>
+            {items.map(({ to, label, icon: Icon, end, badge }) => (
+              <li key={to}>
+                <NavLink
+                  to={lp(to)}
+                  end={end}
+                  className={({ isActive }) =>
+                    clsx(
+                      "group flex h-10 items-center gap-sm rounded-md px-sm text-nav-link transition-colors duration-150",
+                      isActive
+                        ? "bg-surface-dark-elevated font-semibold text-on-dark shadow-[inset_3px_0_0_var(--color-accent)]"
+                        : "text-on-dark-soft hover:bg-surface-dark-soft hover:text-on-dark",
+                    )
+                  }
+                >
+                  {({ isActive }) => (
+                    <>
+                      <Icon className={clsx("size-[18px]", isActive ? "text-accent" : "opacity-80 group-hover:opacity-100")} strokeWidth={isActive ? 2.25 : 1.75} />
+                      <span className="flex-1">{label}</span>
+                      {badge ? (
+                        <span className="min-w-5 rounded-pill bg-error px-1.5 text-center text-[12px] font-bold leading-5 text-white">{formatNumber(badge, locale)}</span>
+                      ) : null}
+                    </>
+                  )}
+                </NavLink>
+              </li>
+            ))}
+          </ul>
+        ))}
+        <div className="mt-auto flex items-center gap-sm rounded-lg bg-surface-dark-soft p-sm">
+          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-accent text-title-sm text-ink" aria-hidden>
+            {loaderData.user.name.trim().charAt(0).toUpperCase()}
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate text-caption font-semibold text-on-dark">{loaderData.user.name}</span>
+            <span className="block text-caption text-on-dark-soft">{t.admin.roles[loaderData.user.role]}</span>
+          </span>
+        </div>
+      </nav>
+    </div>
   );
 
   return (
-    <div className="min-h-dvh bg-surface-soft lg:grid lg:grid-cols-[240px_minmax(0,1fr)]">
+    <div className="min-h-dvh bg-surface-soft lg:grid lg:grid-cols-[248px_minmax(0,1fr)]">
       <aside className="hidden bg-surface-dark lg:sticky lg:top-0 lg:block lg:h-dvh">{sidebar}</aside>
       {open ? (
         <div className="fixed inset-0 z-50 lg:hidden">
-          <div className="absolute inset-0 bg-surface-dark/60" onClick={() => setOpen(false)} aria-hidden />
-          <aside className="absolute inset-y-0 left-0 w-[260px] bg-surface-dark">{sidebar}</aside>
+          <div className="absolute inset-0 bg-surface-dark/70" onClick={() => setOpen(false)} aria-hidden />
+          <aside className="absolute inset-y-0 left-0 w-[264px] bg-surface-dark shadow-raised">{sidebar}</aside>
         </div>
       ) : null}
       <div className="flex min-w-0 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-md border-b border-hairline bg-canvas/95 px-md backdrop-blur lg:px-xl">
-          <button type="button" className="inline-flex size-10 items-center justify-center rounded-full lg:hidden" onClick={() => setOpen(true)} aria-label={t.nav.menu}>
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-md border-b border-hairline bg-surface-soft/90 px-md backdrop-blur-md lg:px-xl">
+          <button type="button" className="inline-flex size-10 items-center justify-center rounded-full text-ink hover:bg-canvas lg:hidden" onClick={() => setOpen(true)} aria-label={t.nav.menu}>
             {open ? <X className="size-5" /> : <Menu className="size-5" />}
           </button>
-          <span className="text-title-sm text-ink">{t.admin.title}</span>
+          <span className="text-title-sm text-ink lg:invisible">{t.admin.title}</span>
           <div className="flex items-center gap-sm">
             <Link
               to={localizePath(stripLocale(pathname), other)}
               reloadDocument
-              className="inline-flex h-9 items-center rounded-pill border border-hairline px-3 text-caption text-ink hover:bg-surface-soft"
+              className="inline-flex h-9 items-center rounded-pill border border-hairline bg-canvas px-3 text-caption font-semibold text-ink transition-colors hover:border-ink/30"
             >
               {t.nav.switchLanguage}
             </Link>
@@ -124,7 +138,7 @@ export default function AdminLayout({ loaderData }: Route.ComponentProps) {
                 type="submit"
                 title={loaderData.user.name}
                 aria-label={t.nav.logout}
-                className="inline-flex h-9 items-center gap-xs rounded-pill border border-hairline px-3 text-caption text-ink hover:bg-surface-soft"
+                className="inline-flex h-9 items-center gap-xs rounded-pill border border-hairline bg-canvas px-3 text-caption font-semibold text-ink transition-colors hover:border-ink/30"
               >
                 <LogOut className="size-4" />
                 <span className="hidden sm:inline">{t.nav.logout}</span>

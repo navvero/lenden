@@ -9,3 +9,7 @@
 # React Router
 /.react-router/
 /build/
+
+# Impeccable scratch: review screenshots and detector cache
+.impeccable/review/
+.impeccable/hook.cache.json

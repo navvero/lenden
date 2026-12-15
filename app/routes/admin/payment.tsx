@@ -1,8 +1,8 @@
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, MessageSquareText } from "lucide-react";
 import { data, Form, Link } from "react-router";
 import { z } from "zod";
 import type { Route } from "./+types/payment";
-import { EmptyRow, Field, FormError, PageHeader, Panel, paymentTone, Pill, smallBtn, smallPrimary, Table, TextArea, webhookTone } from "~/components/admin/ui";
+import { EmptyRow, Field, FormError, PageHeader, Panel, paymentTone, Pill, smallBtn, smallPrimary, Table, TextArea, webhookTone, tone } from "~/components/admin/ui";
 import { MethodBadge } from "~/components/methods/MethodBadge";
 import { ConfirmButton } from "~/components/ui/Confirm";
 import { CopyButton } from "~/components/ui/CopyButton";
@@ -198,10 +198,10 @@ export default function PaymentDetail({ loaderData, actionData }: Route.Componen
   ];
   return (
     <div>
-      <PageHeader title={formatPrice(x.amountMinor, locale)} back={{ to: "/admin/payments", label: t.admin.nav.payments, history: true }}>
+      <PageHeader amount title={formatPrice(x.amountMinor, locale)} back={{ to: "/admin/payments", label: t.admin.nav.payments, history: true }}>
         <div className="mt-xs flex flex-wrap items-center gap-xs">
-          <Pill className={waiting ? "bg-accent text-ink" : paymentTone[x.status]}>{waiting ? p.waiting : p.statuses[x.status]}</Pill>
-          {x.awaitingSms ? <Pill className="bg-accent-soft text-ink">{p.awaitingSms}</Pill> : null}
+          <Pill className={waiting ? tone.wait : paymentTone[x.status]}>{waiting ? p.waiting : p.statuses[x.status]}</Pill>
+          {x.awaitingSms ? <Pill className={tone.act}>{p.awaitingSms}</Pill> : null}
           {x.link ? (
             <Link to={lp(`/admin/links/${x.link.id}`)} className="text-caption text-primary underline underline-offset-4">
               {p.fromLink}: {x.link.title}
@@ -220,7 +220,7 @@ export default function PaymentDetail({ loaderData, actionData }: Route.Componen
         <Panel title={p.link}>
           <p className="mb-sm text-body-sm text-muted">{p.linkHint}</p>
           <div className="flex flex-col gap-xs sm:flex-row sm:items-center">
-            <code className="min-w-0 flex-1 break-all rounded-md bg-surface-soft px-sm py-xs text-code text-ink">{link}</code>
+            <code className="min-w-0 flex-1 break-all rounded-md border border-hairline bg-surface-soft px-sm py-xs text-code text-ink">{link}</code>
             <div className="flex gap-xs">
               <CopyButton value={link} />
               <a href={link} target="_blank" rel="noreferrer" className={smallBtn}>
@@ -277,12 +277,12 @@ export default function PaymentDetail({ loaderData, actionData }: Route.Componen
             </div>
           ) : null}
           {x.sms ? (
-            <div className="mt-md rounded-md bg-surface-soft p-sm">
-              <p className="text-caption text-muted">
-                {p.proof} · {formatDateTime(x.sms.receivedAt, locale, timeZone)}
-              </p>
-              <p className="mt-xxs whitespace-pre-line break-words text-caption text-body">{x.sms.body}</p>
-            </div>
+            <figure className="mt-md max-w-[34rem]">
+              <figcaption className="mb-xxs flex items-center gap-xxs text-caption text-muted">
+                <MessageSquareText className="size-3.5" aria-hidden /> {p.proof} · {formatDateTime(x.sms.receivedAt, locale, timeZone)}
+              </figcaption>
+              <p className="whitespace-pre-line break-words rounded-lg rounded-tl-xs bg-surface-dark px-md py-sm text-body-sm text-on-dark">{x.sms.body}</p>
+            </figure>
           ) : null}
         </Panel>
 

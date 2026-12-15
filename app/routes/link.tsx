@@ -106,33 +106,39 @@ export default function LinkPage({ loaderData, actionData }: Route.ComponentProp
       : null;
   return (
     <CheckoutShell business={business}>
-      <section className="rounded-xl border border-hairline bg-canvas p-lg shadow-subtle sm:p-xl">
-        <h1 className="text-display-sm">{link.title}</h1>
-        {link.description ? <p className="mt-xs whitespace-pre-line text-body-sm text-muted">{link.description}</p> : null}
+      <section className="overflow-hidden rounded-xl bg-canvas shadow-raised">
+        <div className="relative bg-surface-dark px-lg pb-lg pt-lg text-on-dark sm:px-xl sm:pt-xl">
+          <h1 className="text-display-sm text-on-dark">{link.title}</h1>
+          {link.description ? <p className="mt-xs whitespace-pre-line text-body-sm text-on-dark-soft">{link.description}</p> : null}
+          {state === "open" && link.amountMinor != null ? (
+            <div className="mt-md">
+              <p className="text-caption font-semibold text-on-dark-soft">{t.checkout.amount}</p>
+              <p className="mt-xxs text-display-lg text-accent tabular-nums">{formatPrice(link.amountMinor, locale)}</p>
+            </div>
+          ) : null}
+          <div className="absolute inset-x-0 bottom-0 h-1.5 bg-stripe" aria-hidden />
+        </div>
         {state !== "open" ? (
-          <div className="mt-lg text-center">
-            <CircleAlert className="mx-auto size-10 text-accent" aria-hidden />
+          <div className="p-lg text-center sm:p-xl">
+            <span className="mx-auto inline-flex size-14 items-center justify-center rounded-full bg-surface-card text-muted">
+              <CircleAlert className="size-7" aria-hidden />
+            </span>
             <p className="mt-sm text-body-md text-ink">{l.states[state]}</p>
             <CheckoutContact business={business} />
           </div>
         ) : (
-          <Form method="post" className="mt-lg flex flex-col gap-md" noValidate>
-            {link.amountMinor != null ? (
-              <div className="rounded-lg bg-surface-soft p-md text-center">
-                <p className="text-caption-uppercase text-muted">{t.checkout.amount}</p>
-                <p className="mt-xxs text-amount text-ink">{formatPrice(link.amountMinor, locale)}</p>
-              </div>
-            ) : (
+          <Form method="post" className="flex flex-col gap-md p-lg sm:p-xl" noValidate>
+            {link.amountMinor == null ? (
               <Input label={l.amount} name="amount" type="number" inputMode="decimal" min={1} step="0.01" required hint={range ?? undefined} error={errors.amount} />
-            )}
+            ) : null}
             {link.askName ? <Input label={t.auth.name} name="name" autoComplete="name" required maxLength={80} error={errors.name} /> : null}
             {link.askPhone ? <PhoneField label={t.auth.phone} name="phone" required error={errors.phone} /> : null}
             {link.askEmail ? <Input label={t.auth.email} name="email" type="email" autoComplete="email" required error={errors.email} hint={l.emailHint} /> : null}
             {link.fields.map((f) =>
               f.type === "select" ? (
                 <label key={f.id} className="flex flex-col gap-xxs">
-                  <span className="text-caption text-body-strong">{f.label}</span>
-                  <select name={`field_${f.id}`} required={f.required} defaultValue="" className="h-11 rounded-md border border-hairline bg-canvas px-3 text-body-sm text-ink outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/25">
+                  <span className="text-caption font-semibold text-body-strong">{f.label}</span>
+                  <select name={`field_${f.id}`} required={f.required} defaultValue="" className="h-12 rounded-md border border-hairline bg-canvas px-3 text-body-sm text-ink outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/20">
                     <option value="" disabled>
                       {t.checkout.choose}
                     </option>
@@ -146,8 +152,8 @@ export default function LinkPage({ loaderData, actionData }: Route.ComponentProp
                 </label>
               ) : f.type === "textarea" ? (
                 <label key={f.id} className="flex flex-col gap-xxs">
-                  <span className="text-caption text-body-strong">{f.label}</span>
-                  <textarea name={`field_${f.id}`} required={f.required} rows={3} maxLength={1000} className="rounded-md border border-hairline bg-canvas px-3.5 py-2.5 text-body-sm text-ink outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/25" />
+                  <span className="text-caption font-semibold text-body-strong">{f.label}</span>
+                  <textarea name={`field_${f.id}`} required={f.required} rows={3} maxLength={1000} className="rounded-md border border-hairline bg-canvas px-3.5 py-2.5 text-body-sm text-ink outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/20" />
                   {errors[`field_${f.id}`] ? <span className="text-caption text-error">{errors[`field_${f.id}`]}</span> : null}
                 </label>
               ) : (

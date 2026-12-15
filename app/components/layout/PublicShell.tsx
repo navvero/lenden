@@ -11,6 +11,7 @@ export function PublicShell({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   return (
     <div className="flex min-h-dvh flex-col bg-surface-soft">
+      <div className="h-1.5 bg-stripe" aria-hidden />
       <header className="container-content flex h-16 items-center justify-between">
         <Link to={localizePath("/", locale)} aria-label={t.brand.name}>
           <BrandLogo />
@@ -18,7 +19,7 @@ export function PublicShell({ children }: { children: ReactNode }) {
         <Link
           to={localizePath(stripLocale(pathname), locale === "bn" ? "en" : "bn")}
           reloadDocument
-          className="inline-flex h-9 items-center rounded-pill border border-hairline bg-canvas px-3 text-caption text-ink hover:bg-surface-soft"
+          className="inline-flex h-9 items-center rounded-pill border border-hairline bg-canvas px-3 text-caption font-semibold text-ink transition-colors hover:border-ink/25"
         >
           {t.nav.switchLanguage}
         </Link>

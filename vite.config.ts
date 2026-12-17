@@ -9,9 +9,28 @@ export default defineConfig({
   },
   ssr: {
     // sanitize-html is CommonJS and require()s htmlparser2, which is ESM-only. Node 22 allows that
-    // (require of ES modules), Vercel's function runtime doesn't, so they go into the server bundle
-    // together with the packages they import, each at the version its importer resolves.
-    noExternal: ["sanitize-html", "htmlparser2", "domhandler", "domutils", "dom-serializer", "domelementtype", "entities"],
+    // (require of ES modules), Vercel's function runtime doesn't. So sanitize-html and everything it
+    // loads go into the server bundle: Vercel's file tracer doesn't follow the require() calls that
+    // would stay in the bundle, so leaving any of them external ships the function without them.
+    noExternal: [
+      "sanitize-html",
+      "htmlparser2",
+      "domhandler",
+      "domutils",
+      "dom-serializer",
+      "domelementtype",
+      "entities",
+      "escape-string-regexp",
+      "is-plain-object",
+      "launder",
+      "parse-srcset",
+      "deepmerge",
+      "postcss",
+      "nanoid",
+      "picocolors",
+      "source-map-js",
+      "dayjs",
+    ],
   },
   build: {
     // The rich-text editor (TipTap + ProseMirror, ~710 kB) is its own chunk, loaded only on the

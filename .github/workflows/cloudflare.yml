@@ -68,11 +68,6 @@ jobs:
         with:
           node-version: 22
 
-      - name: Install
-        run: |
-          corepack enable
-          yarn install --immutable
-
       - name: Check settings
         run: |
           for key in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
@@ -90,6 +85,15 @@ jobs:
               done ;;
             *) echo "::error::CLOUDFLARE_DB_ACCESS must be public or tunnel"; exit 1 ;;
           esac
+
+      # postinstall runs `prisma generate`, which only needs some DATABASE_URL to load
+      # prisma.config.ts; it never connects.
+      - name: Install
+        env:
+          DATABASE_URL: postgresql://build:build@localhost:5432/build
+        run: |
+          corepack enable
+          yarn install --immutable
 
       # A private database: open the tunnel on this runner (127.0.0.1:15432) for migrations and the
       # seed. DATABASE_URL keeps its user, password and database; only its host and port change.

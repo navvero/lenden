@@ -1,4 +1,4 @@
-name: CI-VERCEL-PRODUCTION
+name: Lenden Vercel Production Deployment
 
 on:
   push:

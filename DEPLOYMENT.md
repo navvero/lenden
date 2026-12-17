@@ -4,12 +4,12 @@ Lenden is one app that can run in two places. Pick one and point it at your data
 
 | | Docker on your server | Vercel |
 |---|---|---|
-| Workflow | `.github/workflows/production.yml` ("Lenden Production Deployment") | `.github/workflows/vercel.yml` ("CI-VERCEL-PRODUCTION") |
+| Workflow | `.github/workflows/production.yml` ("Lenden Production Deployment") | `.github/workflows/vercel.yml` ("Lenden Vercel Production Deployment") |
 | When it runs | Every push to `main`, or by hand | Every push to `main`, or by hand |
 | Where the app runs | Blue/green containers on your Linux server, behind nginx | Vercel functions |
 | Database | Reached from your server (same machine, or NetBird); never needs to be open to the internet | Open to the internet with TLS |
 | Migrations | Each new container runs them when it starts | The workflow runs them from GitHub's runner |
-| Background jobs | The container calls `/api/cron/run` every `CRON_INTERVAL_SECONDS` | Vercel Cron daily, plus an outside scheduler every 5 minutes |
+| Background jobs | The container calls `/api/cron/run` every `CRON_INTERVAL_SECONDS` | cron-job.org calls it every 5 minutes |
 | GitHub settings | Plain names (`DATABASE_URL`, …) | `VC_` prefix (`VC_DATABASE_URL`, …) |
 | Cost | Your server | Hobby (free, non-commercial) or Pro ($20/month) |
 
@@ -39,7 +39,7 @@ The same settings with two names: the Docker workflow reads the plain name, the 
 
 | Docker name | Vercel name | Type | Required? | What it is |
 |---|---|---|---|---|
-| `DATABASE_URL` | `VC_DATABASE_URL` | secret | **Required** | `postgresql://lenden:<password>@<host>:5432/lenden`. Docker: the address as seen from your server ([3.3](#33-database-connection)). Vercel: a public address with TLS ([4.2](#42-database)) |
+| `DATABASE_URL` | `VC_DATABASE_URL` | secret | **Required** | `postgresql://lenden:<password>@<host>:5432/lenden`. Docker: the address as seen from your server ([3.3](#33-database-connection)). Vercel: a public address with TLS ([4, step 1](#step-1-database)) |
 | `SESSION_SECRET` | `VC_SESSION_SECRET` | secret | **Required** | Signs sign-in cookies. `openssl rand -hex 32`. Changing it signs everyone out |
 | `SITE_URL` | `VC_SITE_URL` | variable | **Required** | `https://pay.example.com`, no trailing slash |
 | `CRON_SECRET` | `VC_CRON_SECRET` | secret | **Required** | Protects `/api/cron/run`. `openssl rand -hex 24` |
@@ -82,7 +82,7 @@ The same settings with two names: the Docker workflow reads the plain name, the 
 
 | Name | Type | Required? | What it is |
 |---|---|---|---|
-| `VERCEL_TOKEN` | secret | **Required** | Vercel access token ([4.3](#43-vercel-project-and-github-settings)) |
+| `VERCEL_TOKEN` | secret | **Required** | Vercel access token ([4, step 2](#step-2-vercel-project)) |
 | `VERCEL_ORG_ID` | secret | **Required** | Team ID (`team_…`), or your user ID for a personal account |
 | `VERCEL_PROJECT_ID` | secret | **Required** | The project's ID (`prj_…`) |
 | `VERCEL_USER_EMAIL` | secret | **Required** | The email of your Vercel account. The workflow makes it the commit author, because Vercel refuses deployments whose commit author is not on the account |
@@ -235,80 +235,133 @@ docker exec lenden-blue sh -c 'curl -fsS http://127.0.0.1:$PORT/api/health'
 
 ## 4. Vercel deployment
 
-On every push to `main` (or **Actions → CI-VERCEL-PRODUCTION → Run workflow**). Its steps:
+The workflow **Lenden Vercel Production Deployment** (`.github/workflows/vercel.yml`) deploys on every push to `main`, or when you run it by hand. Background jobs run from [cron-job.org](https://cron-job.org), which calls Lenden every 5 minutes. Do the steps below once, in order.
 
-1. **Bypass Vercel Git Blocking**: makes `VERCEL_USER_EMAIL` the commit author, because Vercel refuses deployments whose commit author is not on the Vercel account.
-2. **Install Vercel CLI** and **Pull Vercel Environment Information** (links the runner to the project).
-3. **Inject env from GitHub Secrets**: `scripts/write-deploy-env.py --vercel` writes the app settings (`VC_*`) into `.env.production`, single-quoted so `$`, backticks and `#` survive (a single quote itself isn't allowed). `api/index.js` loads that file when a function starts; `vercel build` copies it into the function.
-4. **Build Project Artifacts**: `vercel build --prod`.
-5. **Apply Database Migrations** (unless `VC_RUN_DB_MIGRATIONS=false`) and **Create the First Admin** (only with `VC_RUN_DB_SEED=true`), from the runner.
-6. **Deploy Project Artifacts to Vercel**: `vercel deploy --prebuilt --prod`.
+### Step 1: Database
 
-The job runs in the GitHub environment `production`: put the secrets and variables there or at repository level.
+Vercel and GitHub's runner (migrations, the first admin) both connect to the database from addresses that change, so it must accept connections from the internet, over TLS.
 
-### 4.1 How it differs from Docker
+- **Managed database** (Neon, Supabase, RDS, …): copy its connection string and make sure it ends with `?sslmode=require`.
+- **Your own server:**
+  1. Turn SSL on ([section 5](#5-postgresql-with-ssl)).
+  2. In `pg_hba.conf` allow the app's user from outside, over TLS only: `hostssl lenden lenden 0.0.0.0/0 scram-sha-256` (keep the `host` lines you already have for local and Docker connections).
+  3. Open PostgreSQL's port in the firewall.
+  4. Use a long password, and `?sslmode=require` at the end of the URL.
 
-It is the same build. `api/index.js` is the Vercel function: it hands every request that is not a file in `build/client` to React Router, as `server.js` does in Docker. `vercel.json` holds the routing, the asset caching and the cron.
+`max_connections` must cover every function instance that may run at once (3 connections each) plus anything else that uses the database.
+
+You now have: `postgresql://lenden:<password>@<host>:5432/lenden?sslmode=require`.
+
+### Step 2: Vercel project
+
+1. Sign in at [vercel.com](https://vercel.com) → **Add New → Project** → import this GitHub repository. Don't change any build setting: they come from `vercel.json`, which also stops Vercel from deploying on its own, so only the workflow deploys.
+2. If Vercel starts a first build, let it fail or cancel it; the workflow does the real deploys.
+3. **Settings → General**: copy the **Project ID** (`prj_…`).
+4. Your **team ID** (`team_…`, **Team Settings → General**) or, on a personal account, your **user ID** (**Account Settings → General**).
+5. **Account Settings → Tokens → Create**: name it `lenden-github`, scope it to that team, no expiry (or note when it expires). Copy the token; it is shown once.
+
+### Step 3: GitHub secrets and variables
+
+GitHub → the repository → **Settings → Secrets and variables → Actions**. Add these (a "secret" is hidden after saving, a "variable" stays readable). A value may not contain a single quote (`'`).
+
+| Name | Type | Value |
+|---|---|---|
+| `VERCEL_TOKEN` | secret | The token from step 2.5 |
+| `VERCEL_ORG_ID` | secret | The team or user ID from step 2.4 |
+| `VERCEL_PROJECT_ID` | secret | The project ID from step 2.3 |
+| `VERCEL_USER_EMAIL` | secret | Your Vercel account's email. The workflow makes it the commit author, because Vercel refuses deployments whose author isn't on the account |
+| `VC_DATABASE_URL` | secret | The URL from step 1 |
+| `VC_SESSION_SECRET` | secret | `openssl rand -hex 32` |
+| `VC_SITE_URL` | variable | The address payers will use, e.g. `https://pay.example.com` (with `https://`, no trailing slash) |
+| `VC_CRON_SECRET` | secret | `openssl rand -hex 24`; you'll also paste it into cron-job.org in step 6 |
+| `VC_SEED_ADMIN_PHONE` | variable | Your phone, `+8801XXXXXXXXX` (first admin) |
+| `VC_SEED_ADMIN_PASSWORD` | secret | The first admin's password, at least 8 characters |
+| `VC_RUN_DB_SEED` | variable | `true` for the first deploy only |
+
+Storage (`VC_S3_*`) and email (`VC_SMTP_*`, `VC_MAIL_FROM_EMAIL`) are optional; without them uploads and email are off. Every setting and what it does is in [2.1](#21-app-settings-both-deployments).
+
+The workflow job uses the GitHub environment `production`: put these at repository level (simplest), or under **Settings → Environments → production**.
+
+### Step 4: First deploy
+
+1. **Actions → Lenden Vercel Production Deployment → Run workflow** (on `main`). If GitHub shows the Docker workflow too, disable the one you don't use (**⋯ → Disable workflow**).
+2. Wait for the green tick (about 2 minutes). The run:
+   1. makes your email the commit author (**Bypass Vercel Git Blocking**);
+   2. installs the Vercel CLI and links the project (**Pull Vercel Environment Information**);
+   3. writes the `VC_*` settings into `.env.production` (**Inject env from GitHub Secrets**, `scripts/write-deploy-env.py --vercel`; values are single-quoted, so `$`, backticks and `#` are kept);
+   4. builds (**Build Project Artifacts**);
+   5. applies migrations and, with `VC_RUN_DB_SEED=true`, creates the first admin, from the runner;
+   6. uploads the build (**Deploy Project Artifacts to Vercel**).
+3. Set `VC_RUN_DB_SEED` to `false`.
+
+The site now answers on the project's `*.vercel.app` address.
+
+### Step 5: Your domain
+
+1. Vercel project → **Settings → Domains → Add** → the host of `VC_SITE_URL` (e.g. `pay.example.com`).
+2. Cloudflare → your domain → **DNS → Add record**: the record Vercel shows (usually `CNAME pay → cname.vercel-dns.com`), **Proxy status: DNS only** (grey cloud). Delete any older record for the same host first.
+3. Wait until Vercel shows the domain as **Valid Configuration**, then open `https://pay.example.com/api/health`: it should say `{"ok":true}`.
+
+### Step 6: Background jobs on cron-job.org
+
+Lenden needs `/api/cron/run` called every 5 minutes: it expires payments, retries webhooks, warns you about quiet phones and late SMS, sends invoice reminders and the morning summary. [cron-job.org](https://cron-job.org) does that for free.
+
+1. Sign up at [console.cron-job.org/signup](https://console.cron-job.org/signup) and confirm your email.
+2. **Dashboard → Cronjobs → Create cronjob**.
+3. **Common** tab:
+   - **Title:** `Lenden cron`
+   - **URL:** `https://pay.example.com/api/cron/run` (your `VC_SITE_URL` + `/api/cron/run`)
+   - **Enable job:** on
+   - **Execution schedule:** **Every 5 minutes**
+   - **Notify me when:** execution fails (and, if you like, when the job is disabled after too many failures)
+4. **Advanced** tab:
+   - **Request method:** `GET`
+   - **Headers → Add:** key `Authorization`, value `Bearer <VC_CRON_SECRET>` (the word `Bearer`, a space, then the secret from step 3)
+   - **Timeout:** 30 seconds
+   - **Treat redirects with HTTP 3xx status code as success:** off
+5. **Create** (or **Save**).
+6. Open the job → **Test run** (or wait 5 minutes) → **History**. A good run is status **200** with a body like `{"ok":true,"webhooks":{…},…}`.
+   - **401** `unauthorized`: the header is missing or the secret differs from `VC_CRON_SECRET`.
+   - **404**: the URL is wrong.
+   - `{"ok":true,"skipped":…}` now and then is fine: a run started while the previous one was still going and stepped aside.
+
+If you change `VC_CRON_SECRET`, update the header on cron-job.org too.
+
+### Step 7: Finish
+
+1. Open `VC_SITE_URL/login`, sign in with the seed phone and password, and change the password (**Team → you**).
+2. Go through the [launch checklist](#7-launch-checklist).
+
+From now on every push to `main` deploys again; settings change in GitHub (then push, or **Run workflow**).
+
+### How it differs from Docker
+
+It is the same build. `api/index.js` is the Vercel function: it hands every request that is not a file in `build/client` to React Router, as `server.js` does in Docker; it loads its settings from `.env.production`. `vercel.json` holds the routing and asset caching.
 
 | | Docker | Vercel |
 |---|---|---|
 | Server | One long-running Node process per container | Node functions that start and stop with traffic |
 | Database | Pool of up to 10 connections per container | Up to 3 per function instance, idle ones closed after 5 seconds |
 | Background work (emails, webhooks, alerts) | Runs after the response | Kept alive with `waitUntil` (`app/lib/background.server.ts`) |
-| Cron | Container loop every `CRON_INTERVAL_SECONDS` | Vercel Cron once a day (Hobby), plus an outside scheduler for every 5 minutes ([4.5](#45-background-jobs)) |
+| Cron | Container loop every `CRON_INTERVAL_SECONDS` | cron-job.org every 5 minutes (step 6) |
 | Rate limits (sign-in, checkout) | Per container | Per function instance, so looser |
 | Client IP | `CF-Connecting-IP` from Cloudflare | `X-Real-IP` from Vercel |
 
-**Plan:** Hobby is free but for non-commercial use only and runs Vercel Cron once a day; Pro ($20/month) allows commercial use and a cron every minute.
+Cron runs never overlap: a run that starts while another is still going answers `{ "skipped": … }` and does nothing. Webhook retries go last and stop starting new tries after 25 seconds, so a hanging endpoint can't use up the function's time.
 
-### 4.2 Database
+**Plan:** Hobby is free but for non-commercial use only; Pro ($20/month) allows commercial use.
 
-Both the Vercel functions and GitHub's runner (migrations, seed) connect with `VC_DATABASE_URL`, from addresses that change, so the database must accept connections from the internet:
+### Day to day
 
-- **Managed database** (Neon, Supabase, RDS, …): use the connection string it gives you, with `?sslmode=require`.
-- **Your own server:** open PostgreSQL's port to the internet only with TLS and a long password. Turn SSL on ([5](#5-postgresql-with-ssl)), in `pg_hba.conf` allow the app's user with `hostssl lenden lenden 0.0.0.0/0 scram-sha-256` (keep `host` lines for local and Docker connections), open the port in the firewall and use `?sslmode=require` in the URL.
-
-`max_connections` must cover every function instance that may run at once (3 each) plus anything else that uses the database.
-
-### 4.3 Vercel project and GitHub settings
-
-1. Vercel → **Add New → Project**: import the GitHub repository, or create the project with `npx vercel link` from a checkout. The build settings come from `vercel.json`, which also turns off Vercel's own deployments on push (`git.deploymentEnabled: false`), so only the workflow deploys.
-2. **Settings → General**: copy the **Project ID** into the secret `VERCEL_PROJECT_ID`. Your team ID (**Team Settings → General**, `team_…`) or, for a personal account, your user ID (**Account Settings → General**) goes into the secret `VERCEL_ORG_ID`.
-3. **Account Settings → Tokens → Create**, scoped to that team: save it as the secret `VERCEL_TOKEN`. Save your Vercel account's email as the secret `VERCEL_USER_EMAIL`.
-4. Fill in [2.1](#21-app-settings-both-deployments) with the `VC_` names. `VC_SITE_URL` is the full address with `https://`.
-
-The settings travel inside each deployment (`.env.production`), so change them in GitHub and run the workflow again. A variable set in the Vercel dashboard wins over the file. The seed settings stay in GitHub.
-
-### 4.4 First deploy
-
-1. Set `VC_RUN_DB_SEED` to `true`.
-2. **Actions → CI-VERCEL-PRODUCTION → Run workflow.** It applies the migrations, creates the first admin and deploys.
-3. Set `VC_RUN_DB_SEED` back to `false`.
-4. Vercel project → **Settings → Domains → Add**: the host of `VC_SITE_URL`. In Cloudflare DNS add the record Vercel shows (a `CNAME` to `cname.vercel-dns.com`), **DNS only** (grey cloud), and remove any older record for that host.
-5. Open `VC_SITE_URL`, sign in at `/login` and change the password.
-
-Every push to `main` deploys again.
-
-### 4.5 Background jobs
-
-`/api/cron/run` needs `Authorization: Bearer <CRON_SECRET>` and should run every 5 minutes: it expires payments, retries webhooks, warns about quiet phones and late SMS, sends reminders and the daily summary.
-
-- **Vercel Cron** (`vercel.json`) calls it once a day at 03:00 UTC. It sends the header only when `CRON_SECRET` is also set in the Vercel project (**Settings → Environment Variables**, Production), with the same value as `VC_CRON_SECRET`. On Pro you can change the schedule to `*/5 * * * *`.
-- **On Hobby**, add an outside scheduler such as [cron-job.org](https://cron-job.org) (free): URL `https://<your domain>/api/cron/run`, every 5 minutes, request header `Authorization: Bearer <CRON_SECRET>`.
-
-Runs never overlap: one that starts while another is still going (Vercel Cron and the scheduler at the same minute) answers `{ "skipped": … }` and does nothing. Webhook retries go last and stop starting new tries after 25 seconds, so a hanging endpoint can't use up the function's time.
-
-### 4.6 Day to day
-
-- **Logs:** Vercel project → **Logs** (functions, cron runs and errors).
-- **Roll back:** **Deployments** → an earlier deployment → **Promote to Production**, or re-run the workflow of an older commit. Migrations are not rolled back.
-- **Settings:** change them in GitHub and run the workflow again.
-- **Health:** `GET /api/health` as with Docker.
+- **Logs:** Vercel project → **Logs** (function errors); cron-job.org → the job → **History** (every cron run and its answer).
+- **Roll back:** Vercel → **Deployments** → an earlier deployment → **Promote to Production**, or re-run the workflow of an older commit. Migrations are not rolled back.
+- **Settings:** change them in GitHub, then push or **Run workflow**. A variable set in the Vercel dashboard wins over the workflow's file.
+- **Health:** `GET /api/health` (point an uptime monitor at it).
 - **Locally:** `npx vercel build` (after `npx vercel link`) produces `.vercel/output`, the same build the workflow deploys.
 
 ## 5. PostgreSQL with SSL
 
-Needed when the database is reached over the internet ([4.2](#42-database)). Managed databases already have it. For your own server, make a small certificate authority (CA), sign the server certificate with it, and connect with `sslmode=require` (encrypted) or `sslmode=verify-ca&sslrootcert=…` (also checks the certificate). Docker and NetBird keep connecting as before: turning SSL on doesn't force it on anyone while `pg_hba.conf` uses `host` lines (not `hostssl`).
+Needed when the database is reached over the internet ([4, step 1](#step-1-database)). Managed databases already have it. For your own server, make a small certificate authority (CA), sign the server certificate with it, and connect with `sslmode=require` (encrypted) or `sslmode=verify-ca&sslrootcert=…` (also checks the certificate). Docker and NetBird keep connecting as before: turning SSL on doesn't force it on anyone while `pg_hba.conf` uses `host` lines (not `hostssl`).
 
 Check first whether SSL is already on:
 
@@ -389,7 +442,7 @@ It should print `t` and a TLS version.
 - [ ] `SITE_URL` / `VC_SITE_URL` is the real `https://` address.
 - [ ] Session and cron secrets are long random values, different from development.
 - [ ] Docker: ports 80/443 accept only Cloudflare; PostgreSQL is not open to the internet; `docker logs` shows `GET /api/cron/run 200` every few minutes.
-- [ ] Vercel: the domain is added to the project; **Logs** show the cron runs (Vercel Cron and the outside scheduler); the database accepts only TLS from outside.
+- [ ] Vercel: the domain shows **Valid Configuration**; cron-job.org's **History** shows status 200 every 5 minutes; the database accepts only TLS from outside.
 - [ ] Email works: Admin → Team → add yourself with an email, or use "Forgot password" once.
 - [ ] Admin → Settings: business name, logo, notification email, support phone.
 - [ ] At least one wallet with checkout instructions, and its phone paired and online.

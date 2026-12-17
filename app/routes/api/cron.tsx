@@ -8,12 +8,12 @@ import { alertLateSmartPayments, expireStalePayments } from "~/lib/payments.serv
 import { runDueDeliveries } from "~/lib/webhooks.server";
 
 /**
- * GET /api/cron/run with `Authorization: Bearer <CRON_SECRET>` (the container's cron loop calls
- * it every few minutes, see entrypoint.sh). Runs the background work: expire payments (and send
+ * GET /api/cron/run with `Authorization: Bearer <CRON_SECRET>` (the Docker container's cron loop, or
+ * cron-job.org on Vercel, calls it every few minutes). Runs the background work: expire payments (and send
  * their webhooks), retry webhooks, warn about phones that went quiet and about smart-paid
  * payments whose SMS is late, send yesterday's summary each morning, remind customers of open
  * invoices and prune old records. Safe to call as often as you like: a run that starts while
- * another is still going (two containers, Vercel Cron and an outside scheduler) does nothing.
+ * another is still going (two containers, or a slow run on Vercel) does nothing.
  */
 function authorized(request: Request) {
   const secret = process.env.CRON_SECRET;

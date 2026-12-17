@@ -1,11 +1,11 @@
 # Deploying Lenden
 
-Lenden is one app that can run in two places. Pick one and point it at your database; never run both against the same database at once.
+Lenden is one app that can run in two places. Pick one and point it at your database; never run both against the same database at once. Both workflows run on every push to `main`, so disable the one you don't use (**Actions →** the workflow **→ ⋯ → Disable workflow**).
 
 | | Docker on your server | Vercel |
 |---|---|---|
 | Workflow | `.github/workflows/production.yml` ("Lenden Production Deployment") | `.github/workflows/vercel.yml` ("CI-VERCEL-PRODUCTION") |
-| When it runs | Every push to `main`, or by hand | Only by hand (Actions → Run workflow) |
+| When it runs | Every push to `main`, or by hand | Every push to `main`, or by hand |
 | Where the app runs | Blue/green containers on your Linux server, behind nginx | Vercel functions |
 | Database | Reached from your server (same machine, or NetBird); never needs to be open to the internet | Open to the internet with TLS |
 | Migrations | Each new container runs them when it starts | The workflow runs them from GitHub's runner |
@@ -235,7 +235,7 @@ docker exec lenden-blue sh -c 'curl -fsS http://127.0.0.1:$PORT/api/health'
 
 ## 4. Vercel deployment
 
-**Actions → CI-VERCEL-PRODUCTION → Run workflow** (never on push). Its steps:
+On every push to `main` (or **Actions → CI-VERCEL-PRODUCTION → Run workflow**). Its steps:
 
 1. **Bypass Vercel Git Blocking**: makes `VERCEL_USER_EMAIL` the commit author, because Vercel refuses deployments whose commit author is not on the Vercel account.
 2. **Install Vercel CLI** and **Pull Vercel Environment Information** (links the runner to the project).
@@ -287,7 +287,7 @@ The settings travel inside each deployment (`.env.production`), so change them i
 4. Vercel project → **Settings → Domains → Add**: the host of `VC_SITE_URL`. In Cloudflare DNS add the record Vercel shows (a `CNAME` to `cname.vercel-dns.com`), **DNS only** (grey cloud), and remove any older record for that host.
 5. Open `VC_SITE_URL`, sign in at `/login` and change the password.
 
-Run the workflow again after each push you want live.
+Every push to `main` deploys again.
 
 ### 4.5 Background jobs
 

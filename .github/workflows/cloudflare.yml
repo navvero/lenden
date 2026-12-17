@@ -4,7 +4,7 @@ name: Lenden Cloudflare Deployment
 # (Actions → Lenden Cloudflare Deployment → Run workflow); it never runs on push. Its GitHub
 # secrets and variables are the Docker deployment's names with a CF_ prefix (CF_DATABASE_URL,
 # CF_SITE_URL, …), plus CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID and the optional
-# CLOUDFLARE_WORKER_NAME / CLOUDFLARE_HYPERDRIVE_ID. See DEPLOYMENT.md → "Cloudflare Workers".
+# CLOUDFLARE_WORKER_NAME / CLOUDFLARE_HYPERDRIVE_ID. See DEPLOYMENT.md → "4. Cloudflare Workers deployment".
 
 on:
   workflow_dispatch:

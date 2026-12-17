@@ -1,14 +1,107 @@
 # Deploying Lenden
 
-Lenden runs on your own Linux server as a Docker container. GitHub Actions (`.github/workflows/production.yml`) deploys it on every push to `main`, or by hand from the Actions tab:
+Lenden is one app that can run in two places. Pick one and point it at your database; never run both against the same database at once.
+
+| | Docker on your server | Cloudflare Workers |
+|---|---|---|
+| Workflow | `.github/workflows/production.yml` ("Lenden Production Deployment") | `.github/workflows/cloudflare.yml` ("Lenden Cloudflare Deployment") |
+| When it runs | Every push to `main`, or by hand | Only by hand (Actions → Run workflow) |
+| Where the app runs | Blue/green containers on your Linux server, behind nginx | Cloudflare's network |
+| Database | Reached from your server (same machine, or NetBird); never needs to be open to the internet | Open to the internet with TLS, or private behind a Cloudflare Tunnel + Hyperdrive |
+| Migrations | Each new container runs them when it starts | The workflow runs them from GitHub's runner |
+| Background jobs | The container calls `/api/cron/run` every `CRON_INTERVAL_SECONDS` | A Cron Trigger every 5 minutes |
+| GitHub settings | Plain names (`DATABASE_URL`, …) | `CF_` prefix (`CF_DATABASE_URL`, …) plus `CLOUDFLARE_*` |
+| Cost | Your server | Workers Paid plan ($5/month) |
+
+Contents: [1. What you need](#1-what-you-need) · [2. Settings](#2-settings) · [3. Docker deployment](#3-docker-deployment) · [4. Cloudflare Workers deployment](#4-cloudflare-workers-deployment) · [5. PostgreSQL with SSL](#5-postgresql-with-ssl-for-hyperdrive) · [6. The wallet phone](#6-the-wallet-phone) · [7. Launch checklist](#7-launch-checklist)
+
+## 1. What you need
+
+- **A domain on Cloudflare**, e.g. `pay.example.com`. It becomes `SITE_URL`: checkout links, emails, QR codes and webhooks all use it.
+- **PostgreSQL 16+.** Create the database and its owner once:
+
+  ```sql
+  CREATE USER lenden WITH PASSWORD '<long random password>';
+  CREATE DATABASE lenden OWNER lenden;
+  ```
+
+- **An S3-compatible bucket** (AWS S3, Cloudflare R2, DigitalOcean Spaces, Supabase, Backblaze B2, MinIO) for logos, media and payment proofs. Without one, uploads are off.
+- **An SMTP account** on port 587 (STARTTLS) or 465 (TLS) for emails. Without one, email is off.
+- Random secrets: `openssl rand -hex 32` for the session secret, `openssl rand -hex 24` for the cron secret.
+
+## 2. Settings
+
+Set them in GitHub: **Settings → Secrets and variables → Actions**. "Secret" values are hidden after saving; "variable" values stay readable. A value may not contain a single quote (`'`).
+
+### 2.1 App settings (both deployments)
+
+The same settings with two names: the Docker workflow reads the plain name, the Cloudflare workflow the `CF_` one, so the two never share values.
+
+| Docker name | Cloudflare name | Type | Required? | What it is |
+|---|---|---|---|---|
+| `DATABASE_URL` | `CF_DATABASE_URL` | secret | **Required** | `postgresql://lenden:<password>@<host>:5432/lenden`. Docker: the address as seen from your server ([3.3](#33-database-connection)). Cloudflare: see [4.2](#42-how-cloudflare-reaches-the-database) |
+| `SESSION_SECRET` | `CF_SESSION_SECRET` | secret | **Required** | Signs sign-in cookies. `openssl rand -hex 32`. Changing it signs everyone out |
+| `SITE_URL` | `CF_SITE_URL` | variable | **Required** | `https://pay.example.com`, no trailing slash |
+| `CRON_SECRET` | `CF_CRON_SECRET` | secret | **Required** | Protects `/api/cron/run`. `openssl rand -hex 24` |
+| `SEED_ADMIN_PHONE` | `CF_SEED_ADMIN_PHONE` | variable | Only for the first deploy (`RUN_DB_SEED=true`) | First admin's phone, `+8801XXXXXXXXX` |
+| `SEED_ADMIN_PASSWORD` | `CF_SEED_ADMIN_PASSWORD` | secret | Only for the first deploy | First admin's password; change it after signing in |
+| `SEED_ADMIN_NAME` | `CF_SEED_ADMIN_NAME` | variable | Optional | First admin's name (default `Admin`) |
+| `SEED_ADMIN_EMAIL` | `CF_SEED_ADMIN_EMAIL` | variable | Optional | First admin's email; enables password reset |
+| `S3_BUCKET` | `CF_S3_BUCKET` | variable | Needed for uploads | Bucket name |
+| `S3_ACCESS_KEY_ID` | `CF_S3_ACCESS_KEY_ID` | secret | Needed for uploads | Key that can read, write and delete in the bucket |
+| `S3_SECRET_ACCESS_KEY` | `CF_S3_SECRET_ACCESS_KEY` | secret | Needed for uploads | Its secret |
+| `S3_PROVIDER` | `CF_S3_PROVIDER` | variable | Optional | `aws_s3` (default), `cloudflare_r2`, `digitalocean`, `supabase`, `backblaze`, `minio` or `custom` |
+| `S3_ENDPOINT` | `CF_S3_ENDPOINT` | variable | Needed for every provider except AWS | API endpoint, e.g. `https://<account>.r2.cloudflarestorage.com` |
+| `S3_REGION` | `CF_S3_REGION` | variable | Optional | Default `us-east-1`; R2 uses `auto` |
+| `S3_PUBLIC_URL` | `CF_S3_PUBLIC_URL` | variable | Needed for R2; optional otherwise | Public base URL of the files (CDN or custom domain) |
+| `S3_FOLDER` | `CF_S3_FOLDER` | variable | Optional | Key prefix, e.g. `media` |
+| `S3_PUBLIC_ACL` | `CF_S3_PUBLIC_ACL` | variable | Optional | `true` only for buckets that use ACLs (default `false`) |
+| `SMTP_HOST` | `CF_SMTP_HOST` | variable | Needed for email | SMTP server |
+| `MAIL_FROM_EMAIL` | `CF_MAIL_FROM_EMAIL` | variable | Needed for email | Sender address; email stays off until it is set |
+| `SMTP_PORT` | `CF_SMTP_PORT` | variable | Optional | Default `587`. Workers can't use port 25 |
+| `SMTP_SECURE` | `CF_SMTP_SECURE` | variable | Optional | `true` for TLS from the start (port 465); default: `true` only on 465 |
+| `SMTP_USER` | `CF_SMTP_USER` | secret | If the server needs a login | SMTP login |
+| `SMTP_PASS` | `CF_SMTP_PASS` | secret | If the server needs a login | SMTP password |
+| `MAIL_FROM_NAME` | `CF_MAIL_FROM_NAME` | variable | Optional | Sender name (default: the product name from Settings → Branding) |
+| `ADMIN_NOTIFY_EMAIL` | `CF_ADMIN_NOTIFY_EMAIL` | variable | Optional | Where owner notifications go (default: the email in Admin → Settings) |
+| `RUN_DB_MIGRATIONS` | `CF_RUN_DB_MIGRATIONS` | variable | Optional | `true` (default): apply migrations on deploy |
+| `RUN_DB_SEED` | `CF_RUN_DB_SEED` | variable | Optional | `true` for the first deploy only (creates the first admin), then `false` (default) |
+
+### 2.2 Docker only
+
+| Name | Type | Required? | What it is |
+|---|---|---|---|
+| `HOST` | secret | **Required** | Server address for SSH |
+| `HOST_USERNAME` | secret | **Required** | SSH user; must run `docker` without `sudo` |
+| `HOST_PASSWORD` | secret | **Required** | Its password |
+| `APP_NAME` | variable | **Required** | Container and folder name, e.g. `lenden` |
+| `PORT` | variable | **Required** | Port on `127.0.0.1` that the host nginx forwards to, e.g. `3000` (must be free) |
+| `CRON_INTERVAL_SECONDS` | variable | Optional | How often the container runs background jobs (default `300`, `0` turns them off) |
+
+### 2.3 Cloudflare only
+
+| Name | Type | Required? | What it is |
+|---|---|---|---|
+| `CLOUDFLARE_API_TOKEN` | secret | **Required** | API token from the "Edit Cloudflare Workers" template ([4.5](#45-api-token-and-github-settings)) |
+| `CLOUDFLARE_ACCOUNT_ID` | secret | **Required** | Account ID (dashboard → Workers & Pages, right sidebar) |
+| `CLOUDFLARE_DB_ACCESS` | variable | Optional | `public` (default) or `tunnel` ([4.2](#42-how-cloudflare-reaches-the-database)) |
+| `CLOUDFLARE_HYPERDRIVE_ID` | variable | **Required with `tunnel`**; recommended with `public` | ID of the Hyperdrive for the database. With it the Worker never gets `DATABASE_URL` |
+| `CLOUDFLARE_DB_TUNNEL_HOSTNAME` | variable | **Required with `tunnel`** | The tunnel's database hostname, e.g. `db.example.com` |
+| `CLOUDFLARE_DB_ACCESS_CLIENT_ID` | secret | **Required with `tunnel`** | Client ID of the Access service token |
+| `CLOUDFLARE_DB_ACCESS_CLIENT_SECRET` | secret | **Required with `tunnel`** | Its client secret |
+| `CLOUDFLARE_WORKER_NAME` | variable | Optional | Worker name (default `lenden`) |
+
+A new app setting needs a line in `.env.example`, an entry in the **Generate .env** step of `production.yml` and in the `env` block of `cloudflare.yml`.
+
+## 3. Docker deployment
+
+On every push to `main` (or **Actions → Lenden Production Deployment → Run workflow**):
 
 1. **Build**: builds `Dockerfile.prod` and pushes it to the GitHub Container Registry (`ghcr.io/<owner>/<repo>:<commit>`).
-2. **Prepare**: writes `.env` from the repository's secrets and variables (`scripts/write-deploy-env.py`, keys taken from `.env.example`) and copies it, `scripts/deploy-zero-downtime.sh` and `deploy/` to `~/deployed-services/<APP_NAME>/` on the server.
+2. **Prepare**: writes `.env` from the settings above (`scripts/write-deploy-env.py`, keys taken from `.env.example`) and copies it, `scripts/deploy-zero-downtime.sh` and `deploy/` to `~/deployed-services/<APP_NAME>/` on the server.
 3. **Deploy**: over SSH, runs `scripts/deploy-zero-downtime.sh`, a blue/green switch with no downtime.
 
-The same code can run on Cloudflare Workers instead, deployed by hand with `.github/workflows/cloudflare.yml`; see [10. Cloudflare Workers](#10-cloudflare-workers). Use one or the other against the same database, not both at once.
-
-## 1. What runs where
+### 3.1 What runs where
 
 ```
 Payer / your sites ──https──▶ Cloudflare ──https──▶ host nginx :443 (Cloudflare origin certificate)
@@ -21,16 +114,9 @@ Payer / your sites ──https──▶ Cloudflare ──https──▶ host ngi
                                    PostgreSQL (this server, or another one over NetBird)
 ```
 
-| Piece | Where |
-|---|---|
-| App | Docker on your server. Each container applies pending migrations, then serves on `PORT` and calls `/api/cron/run` every `CRON_INTERVAL_SECONDS` |
-| PostgreSQL | Your database server (16+) |
-| Media (logos and other uploads) | An S3-compatible bucket (AWS S3, Cloudflare R2, DigitalOcean Spaces, …) |
-| Email | Any SMTP provider on port 587 (STARTTLS) or 465 (TLS) |
+Each app container applies pending migrations, then serves on `PORT` and calls `/api/cron/run` every `CRON_INTERVAL_SECONDS`. The proxy container is published on `127.0.0.1` only, so the app is reachable only through the host's nginx.
 
-The proxy container is published on `127.0.0.1` only, so the app is reachable only through the host's nginx.
-
-## 2. Server
+### 3.2 Server
 
 Ubuntu 22.04+ (or similar) with:
 
@@ -41,11 +127,9 @@ sudo usermod -aG docker "$USER"     # log out and in again
 mkdir -p ~/deployed-services
 ```
 
-The workflow signs in with a username and password (`HOST`, `HOST_USERNAME`, `HOST_PASSWORD`), and that user must be able to run `docker` without `sudo`.
+### 3.3 Database connection
 
-## 3. Database
-
-`DATABASE_URL` is read inside the container, so `localhost` there means the container itself.
+`DATABASE_URL` is read inside the container, so `localhost` there means the container itself. The database never has to be open to the internet, and no `sslmode` is needed in the URL: the connection stays on this server or inside NetBird.
 
 **PostgreSQL on the same server.** Use `host.docker.internal` (the deploy maps it to the server):
 
@@ -74,14 +158,7 @@ postgresql://lenden:<password>@100.x.y.z:5432/lenden
 - On the database server, `pg_hba.conf` allows this server's NetBird IP: `host lenden lenden 100.x.y.z/32 scram-sha-256`.
 - Check from the app server: `nc -zv 100.x.y.z 5432`. Containers reach it through the server's NetBird interface.
 
-Create the database and its owner once:
-
-```sql
-CREATE USER lenden WITH PASSWORD '<long random password>';
-CREATE DATABASE lenden OWNER lenden;
-```
-
-## 4. nginx and Cloudflare
+### 3.4 nginx and Cloudflare
 
 1. Add the domain (for example `pay.example.com`) to Cloudflare, proxied (orange cloud). **SSL/TLS → Full (strict)**.
 2. **SSL/TLS → Origin Server → Create certificate**, save it on the server as `/etc/ssl/cloudflare/lenden.pem` and `/etc/ssl/cloudflare/lenden.key` (`chmod 600` the key).
@@ -135,52 +212,16 @@ CREATE DATABASE lenden OWNER lenden;
 
    Cloudflare's ranges change rarely; re-run the loop if they do.
 
-## 5. GitHub settings
+### 3.5 First deploy
 
-**Settings → Secrets and variables → Actions.**
-
-**Secrets**
-
-| Name | Value |
-|---|---|
-| `HOST`, `HOST_USERNAME`, `HOST_PASSWORD` | SSH login of the server user from step 2 |
-| `DATABASE_URL` | From step 3 |
-| `SESSION_SECRET` | `openssl rand -hex 32` |
-| `CRON_SECRET` | `openssl rand -hex 24` |
-| `SEED_ADMIN_PASSWORD` | First admin's password |
-| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Bucket key that can read, write and delete |
-| `SMTP_USER`, `SMTP_PASS` | SMTP login |
-
-**Variables**
-
-| Name | Value |
-|---|---|
-| `APP_NAME` | Container and folder name, e.g. `lenden` |
-| `PORT` | Port on `127.0.0.1` the host nginx forwards to, e.g. `3000` (free on the server) |
-| `SITE_URL` | `https://pay.example.com` (checkout links, emails, QR codes, webhooks) |
-| `SEED_ADMIN_NAME`, `SEED_ADMIN_PHONE`, `SEED_ADMIN_EMAIL` | First admin (phone `+8801XXXXXXXXX`; the email enables password reset) |
-| `RUN_DB_MIGRATIONS` | `true` (default): apply migrations when a container starts |
-| `RUN_DB_SEED` | `true` for the first deploy only, then `false` |
-| `CRON_INTERVAL_SECONDS` | `300` (default) |
-| `S3_PROVIDER` | `aws_s3`, `cloudflare_r2`, `digitalocean`, `supabase`, `backblaze`, `minio` or `custom` |
-| `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET` | The bucket. `S3_ENDPOINT` is empty for AWS S3 |
-| `S3_PUBLIC_URL` | Public base URL for files (required for R2) |
-| `S3_FOLDER`, `S3_PUBLIC_ACL` | Key prefix; `S3_PUBLIC_ACL=true` only for buckets that use ACLs |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE` | SMTP server |
-| `MAIL_FROM_NAME`, `MAIL_FROM_EMAIL` | Sender (the name defaults to the product name from Settings → Branding); email stays off until `MAIL_FROM_EMAIL` is set |
-| `ADMIN_NOTIFY_EMAIL` | Where owner notifications go; falls back to the email in Admin → Settings |
-
-A new setting needs a line in `.env.example` and an entry in the workflow's **Generate .env** step. Values may not contain a single quote (`'`).
-
-## 6. First deploy
-
-1. Set `RUN_DB_SEED` to `true`, then **Actions → Lenden Production Deployment → Run workflow** (or push to `main`). The new container applies the migrations and creates the first admin.
-2. Set `RUN_DB_SEED` back to `false`. The seed never touches an existing account, but the password need not stay in the server's `.env`.
-3. Open `SITE_URL`, sign in at `/login` and change the password.
+1. Fill in [2.1](#21-app-settings-both-deployments) (plain names) and [2.2](#22-docker-only). Set `RUN_DB_SEED` to `true`.
+2. **Actions → Lenden Production Deployment.** If GitHub shows the workflow as disabled, select **Enable workflow**. Then **Run workflow** (or push to `main`). The new container applies the migrations and creates the first admin.
+3. Set `RUN_DB_SEED` back to `false`. The seed never touches an existing account, but the password need not stay in the server's `.env`.
+4. Open `SITE_URL`, sign in at `/login` and change the password.
 
 After that, every push to `main` deploys.
 
-## 7. Day to day
+### 3.6 Day to day
 
 On the server, in `~/deployed-services/<APP_NAME>/`:
 
@@ -194,57 +235,174 @@ docker exec lenden-blue sh -c 'curl -fsS http://127.0.0.1:$PORT/api/health'
 - **Roll back:** re-run the workflow run of the last good commit (**Actions → that run → Re-run all jobs**). The image the deploy replaced is also tagged `<APP_NAME>:previous` on the server.
 - **Background jobs:** each app container calls `/api/cron/run` every `CRON_INTERVAL_SECONDS` with `CRON_SECRET` (see `entrypoint.sh`). It expires payments (and sends their webhooks), retries failed webhooks, emails you when a paired phone goes quiet, sends the daily summary and prunes old records.
 - **Health:** `GET /api/health` answers `{ "ok": true }` (200) when the app and database respond, `503` otherwise. Point an uptime monitor at `https://pay.example.com/api/health`.
+- It is one long-running Node process: background work runs after the response, and the in-memory rate limits (sign-in, checkout) hold per container.
 
-## 8. The wallet phone
+## 4. Cloudflare Workers deployment
+
+**Actions → Lenden Cloudflare Deployment → Run workflow** (never on push). The workflow installs, checks the settings, opens the database tunnel when `CLOUDFLARE_DB_ACCESS=tunnel`, applies migrations (and the seed), builds with `LENDEN_TARGET=cloudflare` and runs `wrangler deploy`, uploading the app settings as Worker secrets.
+
+### 4.1 How it differs from Docker
+
+It is the same code. `vite.config.ts` swaps the parts that need Node for Worker versions (`app/lib/platform/*.worker.ts`); `workers/app.ts` is the entry and `wrangler.jsonc` the Worker's config.
+
+| | Docker | Workers |
+|---|---|---|
+| Passwords | `@node-rs/argon2` (native) | `@noble/hashes` argon2id; the same hashes, each reads the other's |
+| Email | nodemailer | worker-mailer (SMTP over Cloudflare sockets; port 25 is blocked) |
+| Database | One Prisma client per process | One Prisma client per request (`app/generated/prisma-worker`), closed after the response and its background work |
+| Background work (emails, webhooks, alerts) | Runs after the response | Kept alive with `waitUntil` |
+| Cron | Container loop | Cron Trigger every 5 minutes (`wrangler.jsonc`) |
+| Rate limits | Per container | Per Worker instance, so looser |
+
+**Plan:** Workers Paid ($5/month). The free plan's 10 ms of CPU per request is too little for rendering pages and checking passwords.
+
+### 4.2 How Cloudflare reaches the database
+
+Two things connect to the database: the **Worker** (every request) and **GitHub's runner** (migrations and the seed, during the workflow). Choose with `CLOUDFLARE_DB_ACCESS`:
+
+| | `public` (default) | `tunnel` |
+|---|---|---|
+| Use it when | The database is open to the internet with a proper TLS certificate, e.g. a managed database (Neon, Supabase, RDS, …) | The database is not open (your own server, NetBird, a private network) |
+| Worker connects | Through Hyperdrive if `CLOUDFLARE_HYPERDRIVE_ID` is set (recommended: pools connections close to the database), else directly with `CF_DATABASE_URL` | Through Hyperdrive → Cloudflare Access → Cloudflare Tunnel. Hyperdrive is required |
+| Runner connects | Directly with `CF_DATABASE_URL` | Through the same tunnel: `cloudflared access tcp` opens it on `127.0.0.1:15432`, and the workflow replaces the host and port of `CF_DATABASE_URL` (user, password and database stay) |
+| `CF_DATABASE_URL` | The public address, e.g. `postgresql://lenden:<password>@db.provider.com:5432/lenden?sslmode=require` | The database's user, password and name; the host is replaced, e.g. `postgresql://lenden:<password>@db.example.com:5432/lenden` (no `sslmode`) |
+| Database needs SSL | Yes, if Hyperdrive is used (and a public database should have it anyway) | Yes, Hyperdrive requires it ([5](#5-postgresql-with-ssl-for-hyperdrive)) |
+
+With a Hyperdrive the Worker reaches the database only through it: `DATABASE_URL` is uploaded to the Worker empty, so its password lives only in Hyperdrive and GitHub.
+
+### 4.3 Private database: tunnel, Access and Hyperdrive
+
+Only for `CLOUDFLARE_DB_ACCESS=tunnel`. `cloudflared` runs next to the database and makes an outbound connection to Cloudflare, so no port is opened. It can run beside NetBird; the Docker deployment is not affected.
+
+1. **PostgreSQL with SSL.** Do [5](#5-postgresql-with-ssl-for-hyperdrive) first and keep `ca.crt`.
+2. **Tunnel.** Cloudflare dashboard → **Networking → Tunnels → Create a tunnel**, name it (e.g. `lenden-db`), then run the install command it shows on the database server (or a machine that can reach the database). Wait until it shows as connected.
+3. **Database hostname.** In the tunnel → **Published application routes → Add**: a subdomain such as `db.example.com`, service type **TCP**, URL `localhost:5432` (the database as seen from `cloudflared`). This is `CLOUDFLARE_DB_TUNNEL_HOSTNAME`. PostgreSQL sees these connections coming from `cloudflared`'s machine (`127.0.0.1` when it runs on the database server), so `pg_hba.conf` must allow that address, e.g. `host lenden lenden 127.0.0.1/32 scram-sha-256`.
+4. **Service token.** **Zero Trust → Access controls → Service credentials → Service Tokens → Create Service Token**, duration **Non-expiring**. Copy the Client ID and Client Secret now (the secret is shown once): they are `CLOUDFLARE_DB_ACCESS_CLIENT_ID` and `CLOUDFLARE_DB_ACCESS_CLIENT_SECRET`, and Hyperdrive uses them too.
+5. **Access application.** **Zero Trust → Access controls → Applications → Create new application → Self-hosted and private.** Add the public hostname `db.example.com`. Create a policy with **Action: Service Auth** and an **Include** rule **Service Token** = the token from step 4. Under **Identity providers** turn off "Accept all available identity providers"; set **Session Duration** to "No duration, expires immediately". Create it.
+6. **CA for Hyperdrive.** Upload the CA from step 1 and enable it for Hyperdrive (once; `cf` is Cloudflare's CLI, `npx cf` works too):
+
+   ```bash
+   npx wrangler cert upload certificate-authority --ca-cert ca.crt --name lenden-db-ca   # prints the certificate ID
+   npx cf hyperdrive mtls bind --mtls-certificate-id <certificate ID> --enabled
+   ```
+
+7. **Hyperdrive.** **Storage & Databases → Hyperdrive → Create configuration → Private database.** Select the tunnel and the hostname `db.example.com`; for the Access service token and the Access application choose the **existing** ones from steps 4–5 (the workflow needs the same token, so don't let it create new ones). Enter the database name, user and password. Under **Server certificates** choose **Verify CA** and the CA from step 6. Save; Hyperdrive connects once to check. Its ID is `CLOUDFLARE_HYPERDRIVE_ID`.
+
+### 4.4 Public database with Hyperdrive
+
+For `CLOUDFLARE_DB_ACCESS=public`, optional but recommended: **Storage & Databases → Hyperdrive → Create configuration** with the database's public host, port, name, user and password, and put its ID in `CLOUDFLARE_HYPERDRIVE_ID`. Managed databases already have certificates that Hyperdrive's default `require` mode accepts. For your own database, set up SSL as in [5](#5-postgresql-with-ssl-for-hyperdrive) and choose **Server certificates → Verify CA**. The database must also accept GitHub's runners (they have no fixed IPs), so a self-hosted database is usually better off with `tunnel`.
+
+### 4.5 API token and GitHub settings
+
+1. Cloudflare → **My Profile → API Tokens → Create Token → "Edit Cloudflare Workers"** template, limited to your account (and the zone of `SITE_URL`). Save it as `CLOUDFLARE_API_TOKEN`; save the account ID as `CLOUDFLARE_ACCOUNT_ID`.
+2. Fill in [2.1](#21-app-settings-both-deployments) with the `CF_` names and [2.3](#23-cloudflare-only). The workflow stops at **Check settings** and names anything required that is missing.
+
+### 4.6 First deploy
+
+1. Set `CF_RUN_DB_SEED` to `true`.
+2. **Actions → Lenden Cloudflare Deployment → Run workflow.** It applies the migrations, creates the first admin and deploys the Worker.
+3. Set `CF_RUN_DB_SEED` back to `false`.
+4. Worker (`lenden`, or `CLOUDFLARE_WORKER_NAME`) → **Settings → Domains & Routes → Add → Custom domain**: the host of `CF_SITE_URL`. Cloudflare creates the DNS record and certificate. If the same host pointed at the Docker server before, its old DNS record must go first.
+5. Open `CF_SITE_URL`, sign in at `/login` and change the password.
+
+Run the workflow again after each push you want live.
+
+### 4.7 Day to day
+
+- **Logs:** Worker → **Observability** (enabled in `wrangler.jsonc`), or `npx wrangler tail lenden` from a machine signed in to Cloudflare.
+- **Cron:** Worker → **Settings → Trigger Events** shows the `*/5 * * * *` trigger; past runs are under **Observability**.
+- **Roll back:** Worker → **Deployments** → pick an earlier version → **Rollback**, or re-run the workflow of an older commit. Migrations are not rolled back.
+- **Settings:** change them in GitHub and run the workflow again; it uploads them as Worker secrets. Variables added in the dashboard are kept (`keep_vars`).
+- **Health:** `GET /api/health` as with Docker.
+- **Locally:** `LENDEN_TARGET=cloudflare yarn build`, then `LENDEN_TARGET=cloudflare npx vite preview` runs the build in workerd with the settings from `.env`.
+
+## 5. PostgreSQL with SSL (for Hyperdrive)
+
+Hyperdrive only talks to PostgreSQL over TLS, also through a tunnel. Its default mode (`require`) accepts only certificates from a public authority, which a self-hosted database usually doesn't have, so make your own small certificate authority (CA), sign the server certificate with it, and tell Hyperdrive to trust that CA (**Verify CA**). Docker, NetBird and the runner keep connecting as before: turning SSL on doesn't force it on anyone while `pg_hba.conf` uses `host` lines (not `hostssl`).
+
+Check first whether SSL is already on:
+
+```bash
+sudo -u postgres psql -c "SHOW ssl;"          # PostgreSQL on the server
+docker exec <db container> psql -U postgres -c "SHOW ssl;"   # PostgreSQL in Docker
+```
+
+If it says `on` with a certificate you made from your own CA, skip to uploading that CA. Otherwise:
+
+**1. Make the CA and the server certificate** (on the database server; valid 10 years / 825 days):
+
+```bash
+mkdir -p ~/pg-ssl && cd ~/pg-ssl
+openssl req -x509 -new -nodes -days 3650 -newkey rsa:4096 -keyout ca.key -out ca.crt -subj "/CN=Lenden DB CA"
+openssl req -new -nodes -newkey rsa:2048 -keyout server.key -out server.csr -subj "/CN=db.example.com"
+printf "subjectAltName=DNS:db.example.com,DNS:localhost\n" > san.ext
+openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 825 -sha256 -extfile san.ext -out server.crt
+chmod 600 ca.key server.key
+```
+
+Keep `ca.key` private and offline; `ca.crt` is what Hyperdrive gets. Use your tunnel hostname instead of `db.example.com`.
+
+**2a. PostgreSQL installed on the server** (Debian/Ubuntu paths; `16` is your version):
+
+```bash
+sudo install -o postgres -g postgres -m 600 server.key /etc/postgresql/16/main/server.key
+sudo install -o postgres -g postgres -m 644 server.crt /etc/postgresql/16/main/server.crt
+```
+
+In `/etc/postgresql/16/main/postgresql.conf`:
+
+```
+ssl = on
+ssl_cert_file = '/etc/postgresql/16/main/server.crt'
+ssl_key_file = '/etc/postgresql/16/main/server.key'
+```
+
+`sudo systemctl restart postgresql`.
+
+**2b. PostgreSQL in Docker** (official `postgres` image; the key must belong to the container's `postgres` user: uid 999 on the Debian image, 70 on `-alpine`):
+
+```bash
+sudo chown 999:999 server.key server.crt    # 70:70 for postgres:*-alpine
+```
+
+```yaml
+services:
+  db:
+    image: postgres:16
+    command: ["postgres", "-c", "ssl=on", "-c", "ssl_cert_file=/certs/server.crt", "-c", "ssl_key_file=/certs/server.key"]
+    volumes:
+      - /home/<user>/pg-ssl/server.crt:/certs/server.crt:ro
+      - /home/<user>/pg-ssl/server.key:/certs/server.key:ro
+```
+
+`docker compose up -d db`.
+
+**3. Check:**
+
+```bash
+psql "host=localhost user=lenden dbname=lenden sslmode=verify-ca sslrootcert=$HOME/pg-ssl/ca.crt" -c "SELECT ssl, version FROM pg_stat_ssl WHERE pid = pg_backend_pid();"
+```
+
+It should print `t` and a TLS version. Then upload `ca.crt` to Cloudflare ([4.3](#43-private-database-tunnel-access-and-hyperdrive) step 6) and create the Hyperdrive with **Verify CA**.
+
+**Renewing:** before the server certificate expires (825 days), repeat the two `server` commands of step 1 with the same CA and restart PostgreSQL. Hyperdrive keeps working because it trusts the CA, not the certificate.
+
+## 6. The wallet phone
 
 1. Build the Android app from its own repository (`yarn android:build:release` with your release key; see its README) and install it on the phone that holds the wallet SIMs.
 2. Admin → **Devices → Add device → Show QR code**, then scan it in the app.
 3. Admin → **Wallets**: pick that phone as each wallet's device.
 4. Keep the phone charged and online. If it stops checking in for 30 minutes you get an email, and the dashboard shows it as offline.
 
-## 9. Launch checklist
+## 7. Launch checklist
 
-- [ ] `SITE_URL` is the real `https://` address (checkout links, emails, QR codes and webhooks use it).
-- [ ] `SESSION_SECRET` and `CRON_SECRET` are long random values, different from development.
-- [ ] Ports 80/443 accept only Cloudflare; PostgreSQL is not open to the internet.
-- [ ] `docker logs` shows `GET /api/cron/run 200` every few minutes.
-- [ ] SMTP works: Admin → Team → add yourself with an email, or use "Forgot password" once.
+- [ ] `SITE_URL` / `CF_SITE_URL` is the real `https://` address.
+- [ ] Session and cron secrets are long random values, different from development.
+- [ ] Docker: ports 80/443 accept only Cloudflare; PostgreSQL is not open to the internet; `docker logs` shows `GET /api/cron/run 200` every few minutes.
+- [ ] Cloudflare: the custom domain is attached to the Worker; **Observability** shows the cron runs; with `tunnel`, the database port is still closed.
+- [ ] Email works: Admin → Team → add yourself with an email, or use "Forgot password" once.
 - [ ] Admin → Settings: business name, logo, notification email, support phone.
 - [ ] At least one wallet with checkout instructions, and its phone paired and online.
 - [ ] A real test: request ৳10, pay it from another number, and watch it turn paid.
 - [ ] For each website: Admin → Apps & API → add the app, copy the API key and webhook secret into the site, and send a test webhook.
-- [ ] `RUN_DB_SEED` is back to `false`, and the first admin's password is changed.
-
-## 10. Cloudflare Workers
-
-Instead of the Docker server, Lenden can run on Cloudflare Workers. It is the same code built with `LENDEN_TARGET=cloudflare` (`vite.config.ts`): the server entry is `workers/app.ts`, settings live in `wrangler.jsonc`, and the parts that need Node are swapped for Worker versions (`app/lib/platform/*.worker.ts`):
-
-| | Docker | Workers |
-|---|---|---|
-| Passwords | `@node-rs/argon2` (native) | `@noble/hashes` argon2id (same hashes, both read each other's) |
-| Email | nodemailer | worker-mailer (SMTP over Cloudflare sockets; port 25 is blocked, use 587 or 465) |
-| Database | one Prisma client per process | one Prisma client per request (workerd client in `app/generated/prisma-worker`), closed after the response and its background work |
-| Background work (emails, webhooks, alerts) | runs after the response | kept alive with `waitUntil` |
-| Cron | the container loop calls `/api/cron/run` | a Cron Trigger every 5 minutes calls it inside the Worker |
-
-**Needs:** the Workers Paid plan (the free plan's 10 ms CPU limit is too small for page rendering and password checks), a PostgreSQL that is either open to the internet (with TLS) or behind a Cloudflare Tunnel (see below), an S3-compatible bucket and an SMTP provider. The in-memory rate limits (login, checkout) count per Worker instance, so they are looser than on one container.
-
-**Set up**
-
-1. Cloudflare → **My Profile → API Tokens → Create Token** with the "Edit Cloudflare Workers" template. Add it as the repository secret `CLOUDFLARE_API_TOKEN`, and your account id (dashboard sidebar) as `CLOUDFLARE_ACCOUNT_ID`.
-2. Choose how Cloudflare reaches the database with the variable `CLOUDFLARE_DB_ACCESS`:
-   - `public` (default): the database is open to the internet. `CF_DATABASE_URL` is used as it is. A Hyperdrive is optional but recommended (**Workers → Hyperdrive → Create**, put its id in `CLOUDFLARE_HYPERDRIVE_ID`); it pools connections close to the database.
-   - `tunnel`: the database is not open, only reachable through a Cloudflare Tunnel. Set it up once:
-     1. On the database server run `cloudflared` with a tunnel that publishes the database as a TCP service on a hostname, e.g. `db.example.com` → `tcp://localhost:5432`. This can run next to NetBird; the Docker deployment is not affected.
-     2. **Zero Trust → Access → Applications**: a self-hosted application for that hostname, with a policy that allows a **service token** (Zero Trust → Access → Service auth).
-     3. **Workers → Hyperdrive → Create → Private database**: the tunnel hostname, the service token, and the database's user, password and name. Put its id in `CLOUDFLARE_HYPERDRIVE_ID` (required in this mode).
-     4. GitHub: variable `CLOUDFLARE_DB_TUNNEL_HOSTNAME` (`db.example.com`), secrets `CLOUDFLARE_DB_ACCESS_CLIENT_ID` and `CLOUDFLARE_DB_ACCESS_CLIENT_SECRET` (the service token). The workflow opens the tunnel on the runner with `cloudflared access tcp` for migrations and the seed; `CF_DATABASE_URL` keeps the user, password and database name, its host and port are replaced.
-
-   With a Hyperdrive, the Worker reaches the database only through it and never receives `DATABASE_URL`.
-3. Optional: `CLOUDFLARE_WORKER_NAME` (default `lenden`).
-4. Every other setting is a secret or variable from [5. GitHub settings](#5-github-settings) with a `CF_` prefix, so the two deployments never share values: secrets `CF_DATABASE_URL`, `CF_SESSION_SECRET`, `CF_CRON_SECRET`, `CF_SEED_ADMIN_PASSWORD`, `CF_S3_ACCESS_KEY_ID`, `CF_S3_SECRET_ACCESS_KEY`, `CF_SMTP_USER`, `CF_SMTP_PASS`; variables `CF_SITE_URL`, `CF_SEED_ADMIN_*`, `CF_S3_*`, `CF_SMTP_HOST`/`PORT`/`SECURE`, `CF_MAIL_FROM_*`, `CF_ADMIN_NOTIFY_EMAIL`, `CF_RUN_DB_MIGRATIONS`, `CF_RUN_DB_SEED`. `HOST*`, `APP_NAME`, `PORT` and `CRON_INTERVAL_SECONDS` have no Workers counterpart. With `CLOUDFLARE_DB_ACCESS=public` the database must accept connections from GitHub's runners too, because the workflow applies migrations (`CF_RUN_DB_MIGRATIONS`, default on) and, with `CF_RUN_DB_SEED=true`, creates the first admin.
-5. **Actions → Lenden Cloudflare Deployment → Run workflow.** It installs, migrates, builds and runs `wrangler deploy`, uploading the settings as Worker secrets.
-6. Worker → **Settings → Domains & Routes → Add custom domain** with the host in `SITE_URL`.
-
-**Locally:** `LENDEN_TARGET=cloudflare yarn build`, then `LENDEN_TARGET=cloudflare npx vite preview` runs the build in workerd with the settings from `.env`.
-
+- [ ] `RUN_DB_SEED` / `CF_RUN_DB_SEED` is back to `false`, and the first admin's password is changed.

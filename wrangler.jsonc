@@ -1,5 +1,5 @@
 {
-  // Cloudflare Workers deployment (see DEPLOYMENT.md → "Cloudflare Workers"). Settings are Worker
+  // Cloudflare Workers deployment (see DEPLOYMENT.md → "4. Cloudflare Workers deployment"). Settings are Worker
   // secrets, uploaded by .github/workflows/cloudflare.yml from the same GitHub secrets/variables
   // the Docker deployment uses; keep_vars leaves variables set in the dashboard alone.
   "$schema": "node_modules/wrangler/config-schema.json",

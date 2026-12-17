@@ -178,9 +178,11 @@ model Device {
   keyHash          String?   @unique
   /// First characters of the key, to tell keys apart.
   keyPrefix        String?
-  /// One-time pairing code shown as a QR code (SHA-256), with its expiry.
+  /// Pairing code shown as a QR code (SHA-256), with its expiry.
   pairTokenHash    String?   @unique
   pairExpiresAt    DateTime?
+  /// A review code: lasts for weeks and pairs more than once (each pairing replaces the key).
+  pairReusable     Boolean   @default(false)
   pairedAt         DateTime?
   lastSeenAt       DateTime?
   /// Battery percent from the last heartbeat.

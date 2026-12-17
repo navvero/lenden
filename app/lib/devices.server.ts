@@ -7,15 +7,17 @@ import { queueEmail, sendDeviceOfflineEmail } from "./mail.server";
  * Android phones that forward wallet SMS. A device is created in the admin, then paired by
  * scanning a one-time QR code: the app sends the code to /api/device/pair and gets a long-lived
  * API key back. Only hashes are stored; the key is shown to nobody but the app.
+ * A review code is for app store reviewers: it lasts REVIEW_TTL_MS and pairs any number of times.
  */
 const PAIR_TTL_MS = 10 * 60 * 1000;
+const REVIEW_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
 
-/** A fresh pairing code for the device (older codes stop working). */
-export async function createPairCode(deviceId: string) {
+/** A fresh pairing code for the device (older codes stop working). `review` makes a review code. */
+export async function createPairCode(deviceId: string, { review = false }: { review?: boolean } = {}) {
   const code = randomBytes(18).toString("base64url");
-  const expiresAt = new Date(Date.now() + PAIR_TTL_MS);
-  await db.device.update({ where: { id: deviceId }, data: { pairTokenHash: sha256(code), pairExpiresAt: expiresAt } });
+  const expiresAt = new Date(Date.now() + (review ? REVIEW_TTL_MS : PAIR_TTL_MS));
+  await db.device.update({ where: { id: deviceId }, data: { pairTokenHash: sha256(code), pairExpiresAt: expiresAt, pairReusable: review } });
   return { code, expiresAt };
 }
 
@@ -24,7 +26,7 @@ export function pairingUri(origin: string, code: string) {
   return `lenden://pair?server=${encodeURIComponent(origin)}&code=${encodeURIComponent(code)}`;
 }
 
-/** Trade a pairing code for an API key. Replaces any key the device had. */
+/** Trade a pairing code for an API key. Replaces any key the device had; a review code stays usable. */
 export async function pairDevice(code: string, info: { appVersion?: string | null }) {
   if (!code || code.length > 64) return null;
   const device = await db.device.findUnique({ where: { pairTokenHash: sha256(code) } });
@@ -35,8 +37,7 @@ export async function pairDevice(code: string, info: { appVersion?: string | nul
     data: {
       keyHash: sha256(key),
       keyPrefix: key.slice(0, 10),
-      pairTokenHash: null,
-      pairExpiresAt: null,
+      ...(device.pairReusable ? {} : { pairTokenHash: null, pairExpiresAt: null }),
       pairedAt: new Date(),
       lastSeenAt: new Date(),
       appVersion: info.appVersion ?? device.appVersion,
@@ -58,7 +59,7 @@ export async function authenticateDevice(request: Request) {
 
 /** Forget the key and any open pairing code: the phone has to be paired again. */
 export function revokeDevice(deviceId: string) {
-  return db.device.update({ where: { id: deviceId }, data: { keyHash: null, keyPrefix: null, pairTokenHash: null, pairExpiresAt: null, pairedAt: null } });
+  return db.device.update({ where: { id: deviceId }, data: { keyHash: null, keyPrefix: null, pairTokenHash: null, pairExpiresAt: null, pairReusable: false, pairedAt: null } });
 }
 
 /** A paired phone that hasn't checked in for this long is reported to the owner, once per spell. */

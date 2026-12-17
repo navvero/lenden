@@ -1,4 +1,4 @@
-import { CircleCheck, QrCode, RefreshCw } from "lucide-react";
+import { CircleCheck, QrCode, RefreshCw, ShieldCheck } from "lucide-react";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 import { data, Form, Link, useFetcher, useRevalidator } from "react-router";
@@ -11,7 +11,7 @@ import { redirectToast, requireAdmin } from "~/lib/admin.server";
 import { db } from "~/lib/db.server";
 import { createPairCode, pairingUri, revokeDevice } from "~/lib/devices.server";
 import { formatDateTime, formatNumber } from "~/lib/format";
-import { getDictionary, localizePath } from "~/lib/i18n";
+import { getDictionary, interpolate, localizePath } from "~/lib/i18n";
 import { publicOrigin } from "~/lib/site.server";
 import { metaT, pageMeta } from "~/lib/meta";
 import { formatPhone } from "~/lib/phone";
@@ -54,10 +54,11 @@ export async function action({ request, params }: Route.ActionArgs) {
   const form = await request.formData();
   const intent = form.get("intent");
 
-  if (id && intent === "pair") {
-    const { code, expiresAt } = await createPairCode(id);
+  if (id && (intent === "pair" || intent === "review")) {
+    const review = intent === "review";
+    const { code, expiresAt } = await createPairCode(id, { review });
     const server = publicOrigin(request);
-    return { error: null, pair: { uri: pairingUri(server, code), code, server, expiresAt: expiresAt.toISOString() } };
+    return { error: null, pair: { uri: pairingUri(server, code), code, server, expiresAt: expiresAt.toISOString(), review } };
   }
   if (id && intent === "revoke") {
     await revokeDevice(id);
@@ -82,11 +83,16 @@ export async function action({ request, params }: Route.ActionArgs) {
 export const meta: Route.MetaFunction = ({ loaderData, matches }) =>
   pageMeta(matches, loaderData?.device?.name ?? metaT(matches).admin.devices.new);
 
-type Pairing = { uri: string; code: string; server: string; expiresAt: string };
+type Pairing = { uri: string; code: string; server: string; expiresAt: string; review: boolean };
 
-/** QR code for the app to scan. While it is open, the page checks every few seconds whether the phone has paired. */
+/**
+ * QR code for the app to scan. While it is open, the page checks every few seconds whether the phone has paired.
+ * "Code for app review" makes a code that lasts weeks and pairs more than once, for app store reviewers.
+ */
 function PairingPanel({ pairedAt }: { pairedAt: string | null }) {
   const t = useT();
+  const locale = useLocale();
+  const timeZone = useTimeZone();
   const d = t.admin.devices;
   const fetcher = useFetcher<{ pair: Pairing | null }>();
   const revalidator = useRevalidator();
@@ -115,10 +121,12 @@ function PairingPanel({ pairedAt }: { pairedAt: string | null }) {
 
   return (
     <div className="flex flex-col gap-md">
-      <fetcher.Form method="post">
-        <input type="hidden" name="intent" value="pair" />
-        <button type="submit" className={smallPrimary} disabled={fetcher.state !== "idle"}>
+      <fetcher.Form method="post" className="flex flex-wrap gap-sm">
+        <button type="submit" name="intent" value="pair" className={smallPrimary} disabled={fetcher.state !== "idle"}>
           {pair ? <RefreshCw className="size-4" /> : <QrCode className="size-4" />} {pair ? d.newCode : d.showCode}
+        </button>
+        <button type="submit" name="intent" value="review" className={smallBtn} disabled={fetcher.state !== "idle"}>
+          <ShieldCheck className="size-4" /> {d.reviewCode}
         </button>
       </fetcher.Form>
       {pairedNow ? (
@@ -138,7 +146,9 @@ function PairingPanel({ pairedAt }: { pairedAt: string | null }) {
             <code className="break-all rounded-md bg-surface-soft px-sm py-xs text-code text-ink">{pair.server}</code>
             <p className="text-caption text-muted">{d.code}</p>
             <code className="break-all rounded-md bg-surface-soft px-sm py-xs text-code text-ink">{pair.code}</code>
-            <p className={expired ? "text-caption text-error" : "text-caption text-muted"}>{expired ? d.codeExpired : d.codeValid}</p>
+            <p className={expired ? "text-caption text-error" : "text-caption text-muted"}>
+              {expired ? d.codeExpired : pair.review ? interpolate(d.reviewValid, { date: formatDateTime(pair.expiresAt, locale, timeZone) }) : d.codeValid}
+            </p>
           </div>
         </div>
       ) : null}

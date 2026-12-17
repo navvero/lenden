@@ -51,8 +51,8 @@ export async function mediaUsageMap(urls: string[], locale: Locale): Promise<Map
     getGeneralSettings(),
     getBrandingSettings(),
     db.wallet.findMany({
-      where: { OR: urls.flatMap((u) => [{ logoUrl: u }, { instructionsBn: { contains: u } }, { instructionsEn: { contains: u } }]) },
-      select: { id: true, label: true, logoUrl: true, instructionsBn: true, instructionsEn: true },
+      where: { OR: urls.flatMap((u) => [{ logoUrl: u }, { qrUrl: u }, { instructionsBn: { contains: u } }, { instructionsEn: { contains: u } }]) },
+      select: { id: true, label: true, logoUrl: true, qrUrl: true, instructionsBn: true, instructionsEn: true },
     }),
     db.payMethod.findMany({
       where: { OR: urls.flatMap((u) => [{ logoUrl: u }, { qrUrl: u }, { instructionsBn: { contains: u } }, { instructionsEn: { contains: u } }]) },
@@ -68,7 +68,7 @@ export async function mediaUsageMap(urls: string[], locale: Locale): Promise<Map
     if (general.logoUrl === u) add(u, { key: "settings", label: t.admin.media.where.settings });
     if ([branding.iconUrl, branding.logoUrl, branding.logoDarkUrl].includes(u)) add(u, { key: "branding", label: t.admin.media.where.branding });
     for (const w of wallets) {
-      if (w.logoUrl === u || w.instructionsBn.includes(u) || w.instructionsEn.includes(u)) add(u, { key: `w:${w.id}`, label: `${t.admin.media.where.wallet}: ${w.label}` });
+      if (w.logoUrl === u || w.qrUrl === u || w.instructionsBn.includes(u) || w.instructionsEn.includes(u)) add(u, { key: `w:${w.id}`, label: `${t.admin.media.where.wallet}: ${w.label}` });
     }
     for (const m of methods) {
       if (m.logoUrl === u || m.qrUrl === u || m.instructionsBn.includes(u) || m.instructionsEn.includes(u)) add(u, { key: `m:${m.id}`, label: `${t.admin.media.where.method}: ${m.label}` });

@@ -80,6 +80,7 @@ export async function loader({ params, url }: Route.LoaderArgs) {
       label: w.label,
       number: w.number,
       logoUrl: w.logoUrl,
+      qrUrl: w.qrUrl,
       feeMinor: feeFor(w, payment.amountMinor),
       matchByPayer: w.matchByPayer,
       instructions: pick(w, "instructions", locale),
@@ -404,6 +405,12 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
                     emphasis={exact}
                   />
                 </div>
+                {wallet.qrUrl ? (
+                  <div className="rounded-lg bg-surface-soft p-md text-center">
+                    <img src={wallet.qrUrl} alt={`${PROVIDER_NAMES[wallet.provider]} QR`} className="mx-auto size-56 rounded-md bg-canvas object-contain" />
+                    <p className="mt-xs text-caption text-muted">{interpolate(c.walletQr, { provider: PROVIDER_NAMES[wallet.provider], amount: sendDisplay(payableMinor ?? dueMinor) })}</p>
+                  </div>
+                ) : null}
                 {wallet.instructions ? (
                   <RichContent value={wallet.instructions} className="text-body-sm" />
                 ) : (

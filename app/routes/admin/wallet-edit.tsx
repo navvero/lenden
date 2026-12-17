@@ -39,6 +39,7 @@ const schema = z.object({
   number: bdPhone,
   label: z.string().trim().min(2).max(60),
   logoUrl: z.union([z.literal(""), httpUrl()]).transform((v) => v || null),
+  qrUrl: z.union([z.literal(""), httpUrl()]).transform((v) => v || null),
   instructionsBn: z.string().max(20000),
   instructionsEn: z.string().max(20000),
   deviceId: z.string().transform((v) => v || null),
@@ -149,6 +150,7 @@ export default function WalletEdit({ loaderData, actionData }: Route.ComponentPr
             <PhoneField label={w.number} name="number" defaultValue={x?.number} required size="sm" />
             <Field label={w.label} name="label" defaultValue={x?.label} placeholder={w.labelPlaceholder} required maxLength={60} />
             <MediaUrlField label={w.logo} name="logoUrl" defaultValue={x?.logoUrl} hint={w.logoHint} className="sm:col-span-2" />
+            <MediaUrlField label={w.qr} name="qrUrl" defaultValue={x?.qrUrl} hint={w.qrHint} className="sm:col-span-2" />
           </FormSection>
           <FormSection title={w.instructions} description={w.instructionsHint} className="sm:grid-cols-1">
             <RichTextField label={w.instructionsBn} name="instructionsBn" defaultValue={x?.instructionsBn} compact />

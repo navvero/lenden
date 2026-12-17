@@ -133,6 +133,8 @@ model Wallet {
   /// Shown to payers, e.g. "bKash Personal".
   label           String
   logoUrl         String?
+  /// QR image of this wallet (from the wallet app), shown at checkout so payers can scan instead of typing the number.
+  qrUrl           String?
   /// Rich text shown on the checkout page (how to send money to this number).
   instructionsBn  String         @default("")
   instructionsEn  String         @default("")

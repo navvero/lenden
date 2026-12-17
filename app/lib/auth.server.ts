@@ -1,4 +1,3 @@
-import { hash, verify } from "@node-rs/argon2";
 import { redirect } from "react-router";
 import type { Role } from "~/generated/prisma/enums";
 import { db } from "./db.server";
@@ -6,9 +5,8 @@ import { localeFromPath, localizePath } from "./i18n";
 import { pageUrl } from "./route.server";
 import { getSession, sessionStorage, type AppSession } from "./session.server";
 
-export const hashPassword = (password: string) => hash(password);
-/** Never throws: an unusable hash simply doesn't match. */
-export const verifyPassword = (passwordHash: string, password: string) => verify(passwordHash, password).catch(() => false);
+/** Argon2id; verifying never throws: an unusable hash simply doesn't match. */
+export { hashPassword, verifyPassword } from "~/lib/platform/password.server";
 
 const publicUserSelect = { id: true, name: true, phone: true, email: true, role: true } as const;
 export type SessionUser = { id: string; name: string; phone: string; email: string | null; role: Role };

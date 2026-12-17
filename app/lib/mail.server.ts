@@ -1,4 +1,3 @@
-import nodemailer, { type Transporter } from "nodemailer";
 import type { Role } from "~/generated/prisma/enums";
 import { db } from "./db.server";
 import { waitingWhere } from "./payment-state";
@@ -10,6 +9,9 @@ import { brandDictionary, getBrandingSettings, siteBranding } from "./branding.s
 import { getGeneralSettings, ownerLocale, systemTimeZone } from "./settings.server";
 import { publicOrigin } from "./site.server";
 import { walletName } from "./wallets";
+import { deliver } from "~/lib/platform/mail-transport.server";
+import type { SmtpConfig } from "~/lib/platform/mail-types";
+import { runAfterResponse } from "~/lib/platform/context.server";
 
 /**
  * Transactional email over SMTP, configured from env:
@@ -20,38 +22,31 @@ import { walletName } from "./wallets";
  * MAIL_FROM_NAME, MAIL_FROM_EMAIL   sender
  * ADMIN_NOTIFY_EMAIL          owner notifications; falls back to the email in Admin → Settings
  *
- * Sending never throws: a failed email must not break a payment or an admin action.
+ * Sending never throws: a failed email must not break a payment or an admin action. The transport
+ * is nodemailer on Docker and worker-mailer on Cloudflare Workers (platform/mail-transport.*).
  */
-let transporter: Transporter | null | undefined;
-
-function getTransporter(): Transporter | null {
-  if (transporter !== undefined) return transporter;
+function smtpConfig(): SmtpConfig | null {
   const host = process.env.SMTP_HOST?.trim();
-  if (!host) return (transporter = null);
+  if (!host) return null;
   const port = Number(process.env.SMTP_PORT || 587);
-  transporter = nodemailer.createTransport({
-    host,
-    port,
-    secure: process.env.SMTP_SECURE ? process.env.SMTP_SECURE === "true" : port === 465,
-    auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } : undefined,
-  });
-  return transporter;
+  const secure = process.env.SMTP_SECURE ? process.env.SMTP_SECURE === "true" : port === 465;
+  return { host, port, secure, user: process.env.SMTP_USER || undefined, pass: process.env.SMTP_PASS };
 }
 
-/** `"Name" <address>` from MAIL_FROM_* (the name defaults to the product name); null when no sender address is set (email stays off). */
+/** Sender from MAIL_FROM_* (the name defaults to the product name); null when no sender address is set (email stays off). */
 async function sender() {
   const email = process.env.MAIL_FROM_EMAIL?.trim();
   if (!email) return null;
   const name = process.env.MAIL_FROM_NAME?.trim() || (await siteBranding("en")).name;
-  return `"${name.replace(/"/g, "")}" <${email}>`;
+  return { name, email };
 }
 
 export async function send(to: string | null | undefined, subject: string, html: string) {
-  const tx = getTransporter();
+  const smtp = smtpConfig();
   const from = await sender();
-  if (!tx || !from || !to) return;
+  if (!smtp || !from || !to) return;
   try {
-    await tx.sendMail({ from, to, subject, html });
+    await deliver(smtp, { fromName: from.name, fromEmail: from.email, to, subject, html });
   } catch (error) {
     console.error("Email failed:", subject, error);
   }
@@ -59,7 +54,7 @@ export async function send(to: string | null | undefined, subject: string, html:
 
 /** Run an email job in the background so it never slows down or breaks the current request. */
 export function queueEmail(job: () => Promise<unknown>) {
-  void job().catch((error) => console.error("Email job failed:", error));
+  runAfterResponse(job().catch((error) => console.error("Email job failed:", error)));
 }
 
 /** Where owner notifications go. */

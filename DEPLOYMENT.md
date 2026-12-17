@@ -6,6 +6,8 @@ Lenden runs on your own Linux server as a Docker container. GitHub Actions (`.gi
 2. **Prepare**: writes `.env` from the repository's secrets and variables (`scripts/write-deploy-env.py`, keys taken from `.env.example`) and copies it, `scripts/deploy-zero-downtime.sh` and `deploy/` to `~/deployed-services/<APP_NAME>/` on the server.
 3. **Deploy**: over SSH, runs `scripts/deploy-zero-downtime.sh`, a blue/green switch with no downtime.
 
+The same code can run on Cloudflare Workers instead, deployed by hand with `.github/workflows/cloudflare.yml`; see [10. Cloudflare Workers](#10-cloudflare-workers). Use one or the other against the same database, not both at once.
+
 ## 1. What runs where
 
 ```
@@ -212,3 +214,29 @@ docker exec lenden-blue sh -c 'curl -fsS http://127.0.0.1:$PORT/api/health'
 - [ ] A real test: request ৳10, pay it from another number, and watch it turn paid.
 - [ ] For each website: Admin → Apps & API → add the app, copy the API key and webhook secret into the site, and send a test webhook.
 - [ ] `RUN_DB_SEED` is back to `false`, and the first admin's password is changed.
+
+## 10. Cloudflare Workers
+
+Instead of the Docker server, Lenden can run on Cloudflare Workers. It is the same code built with `LENDEN_TARGET=cloudflare` (`vite.config.ts`): the server entry is `workers/app.ts`, settings live in `wrangler.jsonc`, and the parts that need Node are swapped for Worker versions (`app/lib/platform/*.worker.ts`):
+
+| | Docker | Workers |
+|---|---|---|
+| Passwords | `@node-rs/argon2` (native) | `@noble/hashes` argon2id (same hashes, both read each other's) |
+| Email | nodemailer | worker-mailer (SMTP over Cloudflare sockets; port 25 is blocked, use 587 or 465) |
+| Database | one Prisma client per process | one Prisma client per request (workerd client in `app/generated/prisma-worker`), closed after the response and its background work |
+| Background work (emails, webhooks, alerts) | runs after the response | kept alive with `waitUntil` |
+| Cron | the container loop calls `/api/cron/run` | a Cron Trigger every 5 minutes calls it inside the Worker |
+
+**Needs:** the Workers Paid plan (the free plan's 10 ms CPU limit is too small for page rendering and password checks), a PostgreSQL that Cloudflare can reach over the internet (with TLS), an S3-compatible bucket and an SMTP provider. The in-memory rate limits (login, checkout) count per Worker instance, so they are looser than on one container.
+
+**Set up**
+
+1. Cloudflare → **My Profile → API Tokens → Create Token** with the "Edit Cloudflare Workers" template. Add it as the repository secret `CLOUDFLARE_API_TOKEN`, and your account id (dashboard sidebar) as `CLOUDFLARE_ACCOUNT_ID`.
+2. Recommended: **Workers → Hyperdrive → Create** for your database (pools connections close to the database) and put its id in the variable `CLOUDFLARE_HYPERDRIVE_ID`. Without it the Worker connects with `DATABASE_URL` directly.
+3. Optional: `CLOUDFLARE_WORKER_NAME` (default `lenden`).
+4. Every other setting is the same secret or variable as in [5. GitHub settings](#5-github-settings); `HOST*`, `APP_NAME`, `PORT` and `CRON_INTERVAL_SECONDS` are not used. The database must accept connections from GitHub's runners too, because the workflow applies migrations (`RUN_DB_MIGRATIONS`, default on) and, with `RUN_DB_SEED=true`, creates the first admin.
+5. **Actions → Lenden Cloudflare Deployment → Run workflow.** It installs, migrates, builds and runs `wrangler deploy`, uploading the settings as Worker secrets.
+6. Worker → **Settings → Domains & Routes → Add custom domain** with the host in `SITE_URL`.
+
+**Locally:** `LENDEN_TARGET=cloudflare yarn build`, then `LENDEN_TARGET=cloudflare npx vite preview` runs the build in workerd with the settings from `.env`.
+

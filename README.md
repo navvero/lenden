@@ -33,7 +33,7 @@ A 2¾-minute tour in Bangla: set up the panel, add a wallet, pair the phone, tak
 ## WooCommerce
 The [Lenden for WooCommerce](https://github.com/navvero/lenden-woocommerce) plugin adds Lenden as a payment method to a WooCommerce store: the buyer is sent to your checkout for the order total, and the order is marked paid when the webhook arrives (or when the buyer comes back, if the webhook is late). Expired, cancelled and refunded payments update the order too. It works with the block and the classic checkout.
 
-1. Download the plugin from your panel (Apps → WooCommerce plugin) or from [public/downloads/lenden-woocommerce.zip](public/downloads/lenden-woocommerce.zip), and upload it in WordPress: Plugins → Add New → Upload Plugin.
+1. Download the plugin from your panel (Apps → WooCommerce plugin) or from the plugin's [latest release](https://github.com/navvero/lenden-woocommerce/releases/latest), and upload it in WordPress: Plugins → Add New → Upload Plugin.
 2. In Lenden, add an app for the store under Apps and create its API key.
 3. In WooCommerce → Settings → Payments → Lenden, enter your Lenden address, the API key and the webhook secret.
 4. Paste the webhook URL that page shows into the app in Lenden and send a test webhook. The store's currency must be Taka (BDT).

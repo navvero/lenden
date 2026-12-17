@@ -8,7 +8,7 @@ Self-hosted payment automation for one owner. Payers send money to your own bKas
 ## Walkthrough
 https://github.com/user-attachments/assets/87f44e8a-ba30-4ece-9f2f-cb7bcd3bae13
 
-A 2½-minute tour in Bangla: set up the panel, add a wallet, pair the phone, take a payment through a payment link (the SMS arrives and the checkout turns paid on its own), then the API, invoices, reports and branding. Everything in it is demo data. The video is also in the repository: [docs/media/walkthrough.mp4](docs/media/walkthrough.mp4).
+A 2¾-minute tour in Bangla: set up the panel, add a wallet, pair the phone, take a payment through a payment link (the SMS arrives and the checkout turns paid on its own), then the API, the WooCommerce plugin, invoices, reports and branding. Everything in it is demo data. The video is also in the repository: [docs/media/walkthrough.mp4](docs/media/walkthrough.mp4).
 
 ## How it works
 1. You run this web app on your own server (Docker) or on Vercel, with your own PostgreSQL database.
@@ -26,8 +26,17 @@ A 2½-minute tour in Bangla: set up the panel, add a wallet, pair the phone, tak
 - **Payments**: request a payment by hand, see every payment's history, cancel, or mark paid without SMS.
 - **Payment links** (`/l/<name>`) and **invoices** (`/invoice/<id>`) with line items, email and print.
 - **Apps & API**: REST API with API keys, HMAC-signed webhooks with retries, return URLs, in-app API docs.
+- **WooCommerce plugin**: take payments in a WooCommerce store without writing code (see below).
 - **Dashboard & reports**: money in today / 7 / 30 days, per day, per wallet and source, unmatched SMS, CSV export, and a daily summary email.
 - **Team**: admins and staff, media library, settings.
+
+## WooCommerce
+The [Lenden for WooCommerce](https://github.com/navvero/lenden-woocommerce) plugin adds Lenden as a payment method to a WooCommerce store: the buyer is sent to your checkout for the order total, and the order is marked paid when the webhook arrives (or when the buyer comes back, if the webhook is late). Expired, cancelled and refunded payments update the order too. It works with the block and the classic checkout.
+
+1. Download the plugin from your panel (Apps → WooCommerce plugin) or from [public/downloads/lenden-woocommerce.zip](public/downloads/lenden-woocommerce.zip), and upload it in WordPress: Plugins → Add New → Upload Plugin.
+2. In Lenden, add an app for the store under Apps and create its API key.
+3. In WooCommerce → Settings → Payments → Lenden, enter your Lenden address, the API key and the webhook secret.
+4. Paste the webhook URL that page shows into the app in Lenden and send a test webhook. The store's currency must be Taka (BDT).
 
 ## Requirements
 - Node 22 (`nvm use`), Yarn 4 (`corepack enable`)

@@ -13,7 +13,7 @@ The Lenden app (separate repository, React Native, Android only) is the companio
 - **Payers:** customers of the owner's sites in Bangladesh, sent to a hosted checkout, a payment link or an invoice. They pay from bKash, Nagad, Rocket and other mobile wallets (or bank/Bangla QR) and type a TrxID or their number. Usually on a mid-range Android phone, once, under some anxiety about whether the money landed.
 
 ## Product Purpose
-Lenden turns the owner's personal or agent mobile-wallet numbers into a payment gateway: the Lenden app forwards incoming-money SMS, Lenden matches TrxID, amount or payer number, and notifies the owner's sites through a REST API and signed webhooks. Success: a payer pays and sees a clear "paid" within seconds, and the owner trusts every taka is accounted for without opening the wallet app.
+Lenden turns the owner's personal or agent mobile-wallet numbers into a payment gateway: the Lenden app forwards incoming-money SMS, Lenden matches TrxID, amount or payer number, and notifies the owner's sites through a REST API and signed webhooks (WooCommerce stores through the Lenden plugin). Success: a payer pays and sees a clear "paid" within seconds, and the owner trusts every taka is accounted for without opening the wallet app.
 
 ## Positioning
 A self-hosted, single-owner payment aggregator for Bangladeshi mobile wallets: no merchant account, no SaaS fees, the owner's own SIMs and server. It must look and feel as credible as a commercial gateway to the payer, while the console is the owner's private money desk.

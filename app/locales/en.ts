@@ -261,7 +261,7 @@ export const en: typeof bn = {
     },
     apps: {
       hint: "Websites or services that create payments through the API. Each has its own API key and webhook.",
-      docs: "API docs", new: "Add app",
+      docs: "API docs", woo: "WooCommerce plugin", new: "Add app",
       newHint: "Save a name, then create an API key.",
       createdMakeKey: "App created. Now create an API key.",
       name: "Name", namePlaceholder: "e.g. My online shop", key: "API key", noKey: "No key", webhook: "Webhook", lastUsed: "Last used", failed: "failed",
@@ -310,6 +310,16 @@ export const en: typeof bn = {
       webhookTitle: "Webhooks",
       webhook: "Without a 2xx answer, it is sent again after 1, 5 and 15 minutes, then 1, 3, 6, 12 and 24 hours. The same event can arrive more than once: tell them apart with X-Lenden-Delivery.",
       verify: "Check the signature: HMAC-SHA256 of \"<t>.<raw body>\" with the webhook secret. Reject signatures older than 5 minutes.",
+      wooTitle: "WooCommerce plugin",
+      woo: "Selling with WooCommerce? Install the Lenden plugin instead of writing code: it sends buyers to the checkout for the order total and marks the order paid when the webhook arrives.",
+      wooDownload: "Download plugin (.zip)",
+      wooSteps: [
+        "In WordPress, open Plugins → Add New → Upload Plugin, choose the downloaded zip, install and activate it.",
+        "Here in Apps, add an app for the store, create its API key and copy the key and the webhook secret.",
+        "In WooCommerce → Settings → Payments → Lenden, enter this server's address ({base}), the API key and the webhook secret, then turn it on.",
+        "That settings page shows the store's webhook URL: paste it into the app's webhook URL here and send a test webhook.",
+        "The store's currency must be Bangladeshi Taka (BDT); the payment method stays hidden otherwise.",
+      ],
     },
     wallets: {
       hint: "The numbers payers send money to. Pick the device each wallet's SMS arrive on.",

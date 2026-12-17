@@ -1,5 +1,6 @@
 import type { Route } from "./+types/api-docs";
-import { PageHeader, Panel } from "~/components/admin/ui";
+import { Download } from "lucide-react";
+import { PageHeader, Panel, smallPrimary } from "~/components/admin/ui";
 import { CopyButton } from "~/components/ui/CopyButton";
 import { requireAdmin } from "~/lib/admin.server";
 import { metaT, pageMeta } from "~/lib/meta";
@@ -147,6 +148,23 @@ http_response_code(200);`;
     <div>
       <PageHeader title={d.title} description={d.intro} back={{ to: "/admin/apps", label: t.admin.nav.apps }} />
       <div className="grid gap-lg">
+        <section id="woocommerce" className="scroll-mt-lg">
+          <Panel
+            title={d.wooTitle}
+            actions={
+              <a href="/downloads/lenden-woocommerce.zip" download className={`${smallPrimary} h-10`}>
+                <Download className="size-4" /> {d.wooDownload}
+              </a>
+            }
+          >
+            <p className="mb-sm text-body-sm text-body">{d.woo}</p>
+            <ol className="list-decimal space-y-xs pl-lg text-body-sm text-body">
+              {d.wooSteps.map((step) => (
+                <li key={step}>{step.replace("{base}", base)}</li>
+              ))}
+            </ol>
+          </Panel>
+        </section>
         <Panel title={d.flowTitle}>
           <ol className="list-decimal space-y-xs pl-lg text-body-sm text-body">
             {d.flow.map((step) => (

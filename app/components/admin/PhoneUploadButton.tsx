@@ -75,7 +75,7 @@ function PhoneUploadDialog({ onClose, onReceived }: { onClose: () => void; onRec
       const next = { token: json.token, url: json.url };
       sessionRef.current = next;
       setSession(next);
-      setQr(await QRCode.toDataURL(next.url, { margin: 1, width: 240, color: { dark: "#0F1F1C", light: "#FFFFFF" } }));
+      setQr(await QRCode.toDataURL(next.url, { margin: 1, width: 240, color: { dark: "#111111", light: "#FFFFFF" } }));
     } catch {
       setError(p.failed);
     }

@@ -4,7 +4,7 @@ import type { loader as rootLoader } from "~/root";
 import { DEFAULT_BRAND_NAME, getDictionary, localizePath, type Locale } from "./i18n";
 import type { Branding } from "./branding";
 
-const defaultBranding = (locale: Locale): Branding => ({ name: DEFAULT_BRAND_NAME[locale], iconUrl: null, logoUrl: null, logoDarkUrl: null, color: null });
+const defaultBranding = (locale: Locale): Branding => ({ name: DEFAULT_BRAND_NAME[locale], custom: false, iconUrl: null, logoUrl: null, logoDarkUrl: null, color: null });
 
 /** Data from the root loader: locale, signed-in user, flash toast and branding. */
 function useRootData() {

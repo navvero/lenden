@@ -1,12 +1,12 @@
 import type { Route } from "./+types/manifest";
-import { DEFAULT_ICONS } from "~/lib/branding";
+import { DEFAULT_ICONS, siteIcon, themeColor } from "~/lib/branding";
 import { siteBranding } from "~/lib/branding.server";
 
 /** Web app manifest, so the panel installs to a phone's home screen with the site's name and icon. */
 export async function loader(_: Route.LoaderArgs) {
   const branding = await siteBranding("en");
-  const icons = branding.iconUrl
-    ? [{ src: branding.iconUrl, sizes: "any", purpose: "any" }]
+  const icons = branding.custom
+    ? [{ src: siteIcon(branding), sizes: "any", purpose: "any" }]
     : [
         { src: DEFAULT_ICONS.svg, sizes: "any", type: "image/svg+xml", purpose: "any" },
         { src: DEFAULT_ICONS.png192, sizes: "192x192", type: "image/png", purpose: "any" },
@@ -19,7 +19,7 @@ export async function loader(_: Route.LoaderArgs) {
     scope: "/",
     display: "standalone",
     background_color: "#F7F6F2",
-    theme_color: "#0F1F1C",
+    theme_color: themeColor(branding),
     icons,
   };
   return new Response(JSON.stringify(manifest), { headers: { "Content-Type": "application/manifest+json", "Cache-Control": "public, max-age=300" } });

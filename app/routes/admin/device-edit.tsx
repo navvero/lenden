@@ -105,7 +105,7 @@ function PairingPanel({ pairedAt }: { pairedAt: string | null }) {
   useEffect(() => {
     if (!pair) return;
     setBefore(pairedAt);
-    void QRCode.toDataURL(pair.uri, { margin: 1, width: 240, color: { dark: "#0F1F1C", light: "#FFFFFF" } }).then(setQr);
+    void QRCode.toDataURL(pair.uri, { margin: 1, width: 240, color: { dark: "#111111", light: "#FFFFFF" } }).then(setQr);
     // Only when a new code arrives, not on every revalidation.
   }, [pair]);
 

@@ -3,7 +3,7 @@ import type { Route } from "./+types/root";
 import { ConfirmProvider } from "~/components/ui/Confirm";
 import { Toast } from "~/components/ui/Toast";
 import { getUser } from "~/lib/auth.server";
-import { brandStyle, DEFAULT_ICONS } from "~/lib/branding";
+import { brandStyle, DEFAULT_ICONS, siteIcon, themeColor } from "~/lib/branding";
 import { siteBranding } from "~/lib/branding.server";
 import { localeFromPath } from "~/lib/i18n";
 import { getSession, sessionStorage } from "~/lib/session.server";
@@ -52,11 +52,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <meta name="theme-color" content="#0F1F1C" />
-        {branding?.iconUrl ? (
+        <meta name="theme-color" content={themeColor(branding)} />
+        {branding?.custom ? (
           <>
-            <link rel="icon" href={branding.iconUrl} />
-            <link rel="apple-touch-icon" href={branding.iconUrl} />
+            <link rel="icon" href={siteIcon(branding)} />
+            <link rel="apple-touch-icon" href={siteIcon(branding)} />
           </>
         ) : (
           <>

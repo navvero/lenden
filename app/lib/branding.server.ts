@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { brandShades, HEX } from "./color";
-import type { Branding } from "./branding";
+import { brandPalette, HEX } from "./color";
+import { NEUTRAL_BRAND_COLOR, type Branding } from "./branding";
 import { DEFAULT_BRAND_NAME, getDictionary, type Locale } from "./i18n";
 import { readSetting } from "./setting-store.server";
 import { httpUrl } from "./validation";
@@ -29,12 +29,14 @@ export async function getBrandingSettings(): Promise<BrandingSettings> {
 /** The site's branding for pages in `locale`. */
 export async function siteBranding(locale: Locale): Promise<Branding> {
   const b = await getBrandingSettings();
+  const custom = Boolean(b.name || b.nameBn || b.iconUrl || b.logoUrl || b.logoDarkUrl || b.color);
   return {
     name: (locale === "bn" ? b.nameBn || b.name : b.name || b.nameBn) || DEFAULT_BRAND_NAME[locale],
+    custom,
     iconUrl: b.iconUrl || null,
     logoUrl: b.logoUrl || null,
     logoDarkUrl: b.logoDarkUrl || null,
-    color: b.color ? brandShades(b.color) : null,
+    color: custom ? brandPalette(b.color || NEUTRAL_BRAND_COLOR) : null,
   };
 }
 

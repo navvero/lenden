@@ -4,6 +4,7 @@ import { type RouteConfig, index, route } from "@react-router/dev/routes";
 export default [
   route("robots.txt", "routes/robots.tsx"),
   route("manifest.webmanifest", "routes/manifest.tsx"),
+  route("brand-icon.svg", "routes/brand-icon.tsx"),
   // Device API for the Lenden Android app (JSON, Bearer device key).
   route("api/device/pair", "routes/api/device/pair.tsx"),
   route("api/device/sms", "routes/api/device/sms.tsx"),

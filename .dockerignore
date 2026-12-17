@@ -24,6 +24,7 @@ api/
 vercel.json
 .vercel/
 .impeccable/
+docs/
 *.md
 *.log
 .DS_Store

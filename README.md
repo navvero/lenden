@@ -5,6 +5,11 @@
 
 Self-hosted payment automation for one owner. Payers send money to your own bKash, Nagad, Rocket, Upay, CellFin, Tap, OK Wallet, iPay or Pathao Pay wallet (personal, agent or merchant number) and enter the TrxID; an Android phone with the wallet SIM forwards the money-received SMS, and Lenden matches TrxID + amount, marks the payment paid and tells your website. Bangla at `/`, English at `/en`.
 
+## Walkthrough
+[![Lenden walkthrough: the web panel and the Android app, from setup to an automatic payment](docs/media/walkthrough.jpg)](docs/media/walkthrough.mp4)
+
+A 2-minute tour in Bangla: set up the panel, add a wallet, pair the phone, take a payment through a payment link (the SMS arrives and the checkout turns paid on its own), then the API, invoices, reports and branding. Everything in it is demo data.
+
 ## How it works
 1. You run this web app on your own server (Docker) or on Vercel, with your own PostgreSQL database.
 2. You install the **Lenden Android app** from [Google Play](https://play.google.com/store/apps/details?id=com.navvero.lenden) on the phone that holds your wallet SIM and pair it with a QR code from the panel (Devices → Add device).

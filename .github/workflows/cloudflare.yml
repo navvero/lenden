@@ -1,9 +1,10 @@
 name: Lenden Cloudflare Deployment
 
 # Deploys the same app to Cloudflare Workers instead of the Docker server. Run it by hand
-# (Actions → Lenden Cloudflare Deployment → Run workflow); it never runs on push. It uses the
-# same secrets and variables as the Docker deployment, plus CLOUDFLARE_API_TOKEN and
-# CLOUDFLARE_ACCOUNT_ID. See DEPLOYMENT.md → "Cloudflare Workers".
+# (Actions → Lenden Cloudflare Deployment → Run workflow); it never runs on push. Its GitHub
+# secrets and variables are the Docker deployment's names with a CF_ prefix (CF_DATABASE_URL,
+# CF_SITE_URL, …), plus CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID and the optional
+# CLOUDFLARE_WORKER_NAME / CLOUDFLARE_HYPERDRIVE_ID. See DEPLOYMENT.md → "Cloudflare Workers".
 
 on:
   workflow_dispatch:
@@ -25,33 +26,33 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       WORKER_NAME: ${{ vars.CLOUDFLARE_WORKER_NAME }}
       HYPERDRIVE_ID: ${{ vars.CLOUDFLARE_HYPERDRIVE_ID }}
-      DATABASE_URL: ${{ secrets.DATABASE_URL }}
-      SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
-      SITE_URL: ${{ vars.SITE_URL }}
-      SEED_ADMIN_NAME: ${{ vars.SEED_ADMIN_NAME }}
-      SEED_ADMIN_PHONE: ${{ vars.SEED_ADMIN_PHONE }}
-      SEED_ADMIN_EMAIL: ${{ vars.SEED_ADMIN_EMAIL }}
-      SEED_ADMIN_PASSWORD: ${{ secrets.SEED_ADMIN_PASSWORD }}
-      S3_PROVIDER: ${{ vars.S3_PROVIDER }}
-      S3_ENDPOINT: ${{ vars.S3_ENDPOINT }}
-      S3_REGION: ${{ vars.S3_REGION }}
-      S3_BUCKET: ${{ vars.S3_BUCKET }}
-      S3_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY_ID }}
-      S3_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
-      S3_PUBLIC_URL: ${{ vars.S3_PUBLIC_URL }}
-      S3_FOLDER: ${{ vars.S3_FOLDER }}
-      S3_PUBLIC_ACL: ${{ vars.S3_PUBLIC_ACL }}
-      SMTP_HOST: ${{ vars.SMTP_HOST }}
-      SMTP_PORT: ${{ vars.SMTP_PORT }}
-      SMTP_SECURE: ${{ vars.SMTP_SECURE }}
-      SMTP_USER: ${{ secrets.SMTP_USER }}
-      SMTP_PASS: ${{ secrets.SMTP_PASS }}
-      MAIL_FROM_NAME: ${{ vars.MAIL_FROM_NAME }}
-      MAIL_FROM_EMAIL: ${{ vars.MAIL_FROM_EMAIL }}
-      ADMIN_NOTIFY_EMAIL: ${{ vars.ADMIN_NOTIFY_EMAIL }}
-      CRON_SECRET: ${{ secrets.CRON_SECRET }}
-      RUN_DB_MIGRATIONS: ${{ vars.RUN_DB_MIGRATIONS }}
-      RUN_DB_SEED: ${{ vars.RUN_DB_SEED }}
+      DATABASE_URL: ${{ secrets.CF_DATABASE_URL }}
+      SESSION_SECRET: ${{ secrets.CF_SESSION_SECRET }}
+      SITE_URL: ${{ vars.CF_SITE_URL }}
+      SEED_ADMIN_NAME: ${{ vars.CF_SEED_ADMIN_NAME }}
+      SEED_ADMIN_PHONE: ${{ vars.CF_SEED_ADMIN_PHONE }}
+      SEED_ADMIN_EMAIL: ${{ vars.CF_SEED_ADMIN_EMAIL }}
+      SEED_ADMIN_PASSWORD: ${{ secrets.CF_SEED_ADMIN_PASSWORD }}
+      S3_PROVIDER: ${{ vars.CF_S3_PROVIDER }}
+      S3_ENDPOINT: ${{ vars.CF_S3_ENDPOINT }}
+      S3_REGION: ${{ vars.CF_S3_REGION }}
+      S3_BUCKET: ${{ vars.CF_S3_BUCKET }}
+      S3_ACCESS_KEY_ID: ${{ secrets.CF_S3_ACCESS_KEY_ID }}
+      S3_SECRET_ACCESS_KEY: ${{ secrets.CF_S3_SECRET_ACCESS_KEY }}
+      S3_PUBLIC_URL: ${{ vars.CF_S3_PUBLIC_URL }}
+      S3_FOLDER: ${{ vars.CF_S3_FOLDER }}
+      S3_PUBLIC_ACL: ${{ vars.CF_S3_PUBLIC_ACL }}
+      SMTP_HOST: ${{ vars.CF_SMTP_HOST }}
+      SMTP_PORT: ${{ vars.CF_SMTP_PORT }}
+      SMTP_SECURE: ${{ vars.CF_SMTP_SECURE }}
+      SMTP_USER: ${{ secrets.CF_SMTP_USER }}
+      SMTP_PASS: ${{ secrets.CF_SMTP_PASS }}
+      MAIL_FROM_NAME: ${{ vars.CF_MAIL_FROM_NAME }}
+      MAIL_FROM_EMAIL: ${{ vars.CF_MAIL_FROM_EMAIL }}
+      ADMIN_NOTIFY_EMAIL: ${{ vars.CF_ADMIN_NOTIFY_EMAIL }}
+      CRON_SECRET: ${{ secrets.CF_CRON_SECRET }}
+      RUN_DB_MIGRATIONS: ${{ vars.CF_RUN_DB_MIGRATIONS }}
+      RUN_DB_SEED: ${{ vars.CF_RUN_DB_SEED }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -68,8 +69,11 @@ jobs:
 
       - name: Check settings
         run: |
-          for key in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID DATABASE_URL SESSION_SECRET SITE_URL CRON_SECRET; do
+          for key in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
             if [ -z "${!key}" ]; then echo "::error::$key is not set"; exit 1; fi
+          done
+          for key in DATABASE_URL SESSION_SECRET SITE_URL CRON_SECRET; do
+            if [ -z "${!key}" ]; then echo "::error::CF_$key is not set"; exit 1; fi
           done
 
       - name: Apply migrations

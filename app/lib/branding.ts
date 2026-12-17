@@ -29,7 +29,9 @@ export const DEFAULT_BRAND_COLOR = "#0F766E";
 export const NEUTRAL_BRAND_COLOR = "#374151";
 
 /** Lenden's own icons, served from `public/`. */
-export const DEFAULT_ICONS = { svg: "/favicon.svg", png192: "/icon-192.png", png512: "/icon-512.png", apple: "/apple-touch-icon.png" } as const;
+// The PNGs live under /icons/, not at the paths browsers try on their own (/apple-touch-icon.png),
+// so a customised brand never shows Lenden's icon by accident.
+export const DEFAULT_ICONS = { svg: "/favicon.svg", png192: "/icons/icon-192.png", png512: "/icons/icon-512.png", apple: "/icons/apple-touch-icon.png" } as const;
 
 /** A customised brand without an uploaded icon: a monogram generated from its name and colour. */
 const MONOGRAM_ICON = "/brand-icon.svg";
@@ -40,8 +42,8 @@ const DEFAULT_SURFACE_DARK = "#0F1F1C";
 /** The first letter of the name, for the monogram. */
 export const monogram = (name: string) => (Array.from(name.trim())[0] ?? "").toLocaleUpperCase();
 
-/** The favicon / home-screen icon to use. */
-export const siteIcon = (branding: Branding) => branding.iconUrl ?? (branding.custom ? MONOGRAM_ICON : DEFAULT_ICONS.svg);
+/** The favicon / home-screen icon to use; the monogram takes the page's language, so its letter matches the name shown. */
+export const siteIcon = (branding: Branding, locale: "bn" | "en") => branding.iconUrl ?? (branding.custom ? `${MONOGRAM_ICON}?lang=${locale}` : DEFAULT_ICONS.svg);
 
 /** Colour of the browser's toolbar (`theme-color`). */
 export const themeColor = (branding: Branding | undefined) => branding?.color?.surfaceDark ?? DEFAULT_SURFACE_DARK;
@@ -63,5 +65,14 @@ export function brandStyle(branding: Branding): Record<string, string> | undefin
     "--color-accent": c.accent,
     "--color-accent-ink": c.accentInk,
     "--color-accent-soft": c.accentSoft,
+    "--color-body": c.body,
+    "--color-body-strong": c.bodyStrong,
+    "--color-muted": c.muted,
+    "--color-muted-soft": c.mutedSoft,
+    "--color-hairline": c.hairline,
+    "--color-hairline-soft": c.hairlineSoft,
+    "--color-surface-soft": c.surfaceSoft,
+    "--color-surface-card": c.surfaceCard,
+    "--color-on-dark": c.onDark,
   };
 }

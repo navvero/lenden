@@ -2,6 +2,7 @@ import { clsx } from "clsx";
 import { Check as CheckIcon, Copy, ImageUp, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { data, Form, Link, useNavigation, useRevalidator, useSearchParams, useSubmit } from "react-router";
+import { z } from "zod";
 import type { Route } from "./+types/media";
 import { PhoneUploadButton } from "~/components/admin/PhoneUploadButton";
 import { PageHeader, Pager, Pill, SearchBox, tone } from "~/components/admin/ui";
@@ -62,12 +63,16 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 
 type MediaActionData = { error: string | null; uploaded?: string[] };
 
+const mediaAction = z.object({ intent: z.enum(["upload", "delete"]), id: z.string().max(40).optional(), force: z.literal("1").optional() });
+
 export async function action({ request, params }: Route.ActionArgs) {
   const locale = requireLocale(params);
   const t = getDictionary(locale);
   const user = await requireStaff(request);
   const form = await request.formData();
-  const intent = String(form.get("intent"));
+  const fields = mediaAction.safeParse({ intent: form.get("intent"), id: form.get("id") ?? undefined, force: form.get("force") ?? undefined });
+  if (!fields.success) return data<MediaActionData>({ error: t.errors.invalid }, { status: 400 });
+  const { intent } = fields.data;
   const uploadErrors: Record<MediaUploadError, string> = { type: t.admin.media.badType, size: t.admin.media.tooBig, storage: t.admin.media.storageError };
 
   if (intent === "upload") {
@@ -86,9 +91,9 @@ export async function action({ request, params }: Route.ActionArgs) {
 
   if (intent === "delete") {
     // Deleting a file that wallets, methods, apps or settings still use is an admin decision.
-    const force = form.get("force") === "1";
+    const force = fields.data.force === "1";
     if (force && user.role !== "ADMIN") return data<MediaActionData>({ error: t.admin.users.adminOnly }, { status: 403 });
-    const result = await deleteMedia(String(form.get("id") ?? ""), force, locale);
+    const result = await deleteMedia(fields.data.id ?? "", force, locale);
     if (!result.ok) {
       if ("usage" in result && result.usage) return data<MediaActionData>({ error: t.admin.media.inUse }, { status: 409 });
       return data<MediaActionData>({ error: t.admin.media.storageError }, { status: 502 });

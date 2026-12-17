@@ -78,7 +78,7 @@ export default function Apps({ loaderData }: Route.ComponentProps) {
                   {x.name}
                 </Link>
               </td>
-              <td className="text-code">{x.keyPrefix ? `${x.keyPrefix}…` : <span className="font-sans text-caption text-accent-ink">{a.noKey}</span>}</td>
+              <td className="text-code">{x.keyPrefix ? `${x.keyPrefix}…` : <span className="font-sans text-caption text-warning-ink">{a.noKey}</span>}</td>
               <td>
                 {x.webhookHost ? <span className="text-caption">{x.webhookHost}</span> : <span className="text-caption text-muted">—</span>}
                 {x.failed ? <Pill className={clsx("ml-xs", tone.bad)}>{formatNumber(x.failed, locale)} {a.failed}</Pill> : null}

@@ -47,7 +47,7 @@ export async function mediaUsageMap(urls: string[], locale: Locale): Promise<Map
   const out = new Map<string, MediaPlace[]>(urls.map((u) => [u, []]));
   if (!urls.length) return out;
   const t = getDictionary(locale);
-  const [general, branding, wallets, methods, apps] = await Promise.all([
+  const [general, branding, wallets, methods, apps, invoices] = await Promise.all([
     getGeneralSettings(),
     getBrandingSettings(),
     db.wallet.findMany({
@@ -59,6 +59,7 @@ export async function mediaUsageMap(urls: string[], locale: Locale): Promise<Map
       select: { id: true, label: true, logoUrl: true, qrUrl: true, instructionsBn: true, instructionsEn: true },
     }),
     db.app.findMany({ where: { logoUrl: { in: urls } }, select: { id: true, name: true, logoUrl: true } }),
+    db.invoice.findMany({ where: { OR: urls.map((u) => ({ note: { contains: u } })) }, select: { id: true, number: true, note: true } }),
   ]);
   const add = (url: string, place: MediaPlace) => {
     const list = out.get(url);
@@ -74,6 +75,7 @@ export async function mediaUsageMap(urls: string[], locale: Locale): Promise<Map
       if (m.logoUrl === u || m.qrUrl === u || m.instructionsBn.includes(u) || m.instructionsEn.includes(u)) add(u, { key: `m:${m.id}`, label: `${t.admin.media.where.method}: ${m.label}` });
     }
     for (const a of apps) if (a.logoUrl === u) add(u, { key: `a:${a.id}`, label: `${t.admin.media.where.app}: ${a.name}` });
+    for (const i of invoices) if (i.note.includes(u)) add(u, { key: `i:${i.id}`, label: `${t.admin.media.where.invoice}: ${i.number}` });
   }
   return out;
 }

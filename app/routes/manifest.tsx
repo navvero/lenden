@@ -6,7 +6,7 @@ import { siteBranding } from "~/lib/branding.server";
 export async function loader(_: Route.LoaderArgs) {
   const branding = await siteBranding("en");
   const icons = branding.custom
-    ? [{ src: siteIcon(branding), sizes: "any", purpose: "any" }]
+    ? [{ src: siteIcon(branding, "en"), sizes: "any", purpose: "any" }]
     : [
         { src: DEFAULT_ICONS.svg, sizes: "any", type: "image/svg+xml", purpose: "any" },
         { src: DEFAULT_ICONS.png192, sizes: "192x192", type: "image/png", purpose: "any" },

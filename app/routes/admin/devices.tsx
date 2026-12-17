@@ -65,7 +65,7 @@ export default function Devices({ loaderData }: Route.ComponentProps) {
               <td>{x.paired ? <OnlineDot online={x.online} label={x.online ? d.online : d.offline} /> : <Pill className={tone.wait}>{d.notPaired}</Pill>}</td>
               <td className="whitespace-nowrap">{x.lastSeenAt ? formatDateTime(x.lastSeenAt, locale, timeZone) : "—"}</td>
               <td>{x.battery != null ? `${formatNumber(x.battery, locale)}%` : "—"}</td>
-              <td className="text-caption">{x.wallets.length ? x.wallets.join(", ") : <span className="text-accent-ink">{d.noWallets}</span>}</td>
+              <td className="text-caption">{x.wallets.length ? x.wallets.join(", ") : <span className="text-warning-ink">{d.noWallets}</span>}</td>
               <td>
                 <RowActions editTo={`/admin/devices/${x.id}`} />
               </td>

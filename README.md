@@ -32,7 +32,7 @@ yarn dev                      # http://localhost:5173
 Log in at `/login` with `SEED_ADMIN_PHONE` and `SEED_ADMIN_PASSWORD`. Background jobs run when something calls `/api/cron/run`; locally:
 
 ```bash
-curl -H "Authorization: Bearer $CRON_SECRET" http://localhost:5173/api/cron/run
+curl -H "Authorization: Bearer $(grep '^CRON_SECRET=' .env | cut -d'"' -f2)" http://localhost:5173/api/cron/run
 ```
 
 ## Scripts
@@ -46,4 +46,4 @@ curl -H "Authorization: Bearer $CRON_SECRET" http://localhost:5173/api/cron/run
 | `yarn db:seed` | First admin (never overwrites) |
 | `yarn db:studio` | Browse the database |
 
-Production runs either in Docker on your own server (GitHub Actions, blue/green switch on every push) or on Vercel (a second workflow). Both run on every push to `main`, so disable the one you don't use. Settings, both setups and the launch checklist: [DEPLOYMENT.md](DEPLOYMENT.md).
+Production runs either in Docker on your own server (GitHub Actions, blue/green switch on every push) or on Vercel (a second workflow). Both start on every push to `main`; each runs only when its own settings exist, so the one you don't set up skips itself. Settings, both setups and the launch checklist: [DEPLOYMENT.md](DEPLOYMENT.md).

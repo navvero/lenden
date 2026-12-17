@@ -1,7 +1,6 @@
 # Dependencies and build output are produced inside the image
 node_modules/
-.yarn/cache
-.yarn/install-state.gz
+.yarn/
 build/
 .react-router/
 app/generated/
@@ -18,6 +17,7 @@ app/generated/
 .vscode/
 .idea/
 deploy/
+scripts/
 docker/
 docker-compose.yml
 api/

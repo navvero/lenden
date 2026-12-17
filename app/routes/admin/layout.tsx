@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Form, Link, NavLink, Outlet, useLocation } from "react-router";
 import type { Route } from "./+types/layout";
 import { BrandLogo } from "~/components/brand/Brand";
+import { monogram } from "~/lib/branding";
 import { DeveloperCredit } from "~/components/layout/DeveloperCredit";
 import { requireStaff } from "~/lib/admin.server";
 import { db } from "~/lib/db.server";
@@ -108,7 +109,7 @@ export default function AdminLayout({ loaderData }: Route.ComponentProps) {
         ))}
         <div className="mt-auto flex items-center gap-sm rounded-lg bg-surface-dark-soft p-sm">
           <span className="grid size-9 shrink-0 place-items-center rounded-full bg-accent text-title-sm text-ink" aria-hidden>
-            {loaderData.user.name.trim().charAt(0).toUpperCase()}
+            {monogram(loaderData.user.name)}
           </span>
           <span className="min-w-0">
             <span className="block truncate text-caption font-semibold text-on-dark">{loaderData.user.name}</span>

@@ -1,6 +1,6 @@
 # Deploying Lenden
 
-Lenden is one app that can run in two places. Pick one and point it at your database; never run both against the same database at once. Both workflows run on every push to `main`, so disable the one you don't use (**Actions →** the workflow **→ ⋯ → Disable workflow**).
+Lenden is one app that can run in two places. Pick one and point it at your database; never run both against the same database at once. Both workflows start on every push to `main`, but each runs only when its own settings exist (Docker: the `APP_NAME` and `PORT` variables; Vercel: `VC_SITE_URL`), so the one you don't set up skips itself.
 
 | | Docker on your server | Vercel |
 |---|---|---|
@@ -73,7 +73,9 @@ The same settings with two names: the Docker workflow reads the plain name, the 
 |---|---|---|---|
 | `HOST` | secret | **Required** | Server address for SSH |
 | `HOST_USERNAME` | secret | **Required** | SSH user; must run `docker` without `sudo` |
-| `HOST_PASSWORD` | secret | **Required** | Its password |
+| `HOST_PASSWORD` | secret | **Required** unless `HOST_SSH_KEY` is set | Its password |
+| `HOST_SSH_KEY` | secret | Recommended | A private key the SSH user accepts (then the password can go) |
+| `HOST_FINGERPRINT` | secret | Recommended | The server's SSH host key fingerprint (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub -E sha256` on the server, the `SHA256:…` part), so the workflow refuses a server that isn't yours |
 | `APP_NAME` | variable | **Required** | Container and folder name, e.g. `lenden` |
 | `PORT` | variable | **Required** | Port on `127.0.0.1` that the host nginx forwards to, e.g. `3000` (must be free) |
 | `CRON_INTERVAL_SECONDS` | variable | Optional | How often the container runs background jobs (default `300`, `0` turns them off) |
@@ -227,9 +229,10 @@ docker logs -f --tail 100 lenden-blue          # or lenden-green
 docker exec lenden-blue sh -c 'curl -fsS http://127.0.0.1:$PORT/api/health'
 ```
 
-- **How a deploy switches:** the idle colour starts with the new image and must answer `/api/health`. Only then does the proxy reload to it; the old colour drains for 5 seconds and is removed. If the new one never gets healthy, it is removed and the live one keeps serving.
+- **How a deploy switches:** the idle colour starts with the new image and must answer `/api/health`. Only then does the proxy reload to it; the old colour drains for 5 seconds, then stops normally (up to 30 seconds to finish its requests and emails) and is removed. If the new one never gets healthy, it is removed and the live one keeps serving.
+- **Migrations** run when the new colour starts, while the old one still serves, and a rollback doesn't undo them: keep each migration compatible with the previous release (add columns first, drop them in a later release).
 - **Roll back:** re-run the workflow run of the last good commit (**Actions → that run → Re-run all jobs**). The image the deploy replaced is also tagged `<APP_NAME>:previous` on the server.
-- **Background jobs:** each app container calls `/api/cron/run` every `CRON_INTERVAL_SECONDS` with `CRON_SECRET` (see `entrypoint.sh`). It expires payments (and sends their webhooks), retries failed webhooks, emails you when a paired phone goes quiet, sends the daily summary and prunes old records.
+- **Background jobs:** each app container calls `/api/cron/run` every `CRON_INTERVAL_SECONDS` with `CRON_SECRET` (see `entrypoint.sh`). It expires payments (and sends their webhooks), retries failed webhooks, emails you when a paired phone goes quiet or a smart payment's SMS is late, sends invoice reminders and the daily summary, and prunes old records.
 - **Health:** `GET /api/health` answers `{ "ok": true }` (200) when the app and database respond, `503` otherwise. Point an uptime monitor at `https://pay.example.com/api/health`.
 - It is one long-running Node process: background work runs after the response, and the in-memory rate limits (sign-in, checkout) hold per container.
 
@@ -284,7 +287,7 @@ The workflow job uses the GitHub environment `production`: put these at reposito
 
 ### Step 4: First deploy
 
-1. **Actions → Lenden Vercel Production Deployment → Run workflow** (on `main`). If GitHub shows the Docker workflow too, disable the one you don't use (**⋯ → Disable workflow**).
+1. **Actions → Lenden Vercel Production Deployment → Run workflow** (on `main`). The Docker workflow skips itself while its `APP_NAME`/`PORT` variables aren't set.
 2. Wait for the green tick (about 2 minutes). The run:
    1. makes your email the commit author (**Bypass Vercel Git Blocking**);
    2. installs the Vercel CLI and links the project (**Pull Vercel Environment Information**);

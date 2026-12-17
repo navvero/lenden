@@ -24,7 +24,6 @@ export default defineConfig({
       "is-plain-object",
       "launder",
       "parse-srcset",
-      "deepmerge",
       "postcss",
       "nanoid",
       "picocolors",

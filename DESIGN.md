@@ -28,6 +28,9 @@ colors:
   accent: "#F4B400"
   accent-ink: "#7A5600"
   accent-soft: "#FDF3D6"
+  warning: "#D97706"
+  warning-ink: "#92400E"
+  warning-soft: "#FEF3C7"
   success: "#12733A"
   success-soft: "#DCF2E3"
   error: "#D7263D"
@@ -64,8 +67,8 @@ rounded: { xs: 4px, md: 10px, lg: 14px, xl: 18px, pill: 9999px, full: 9999px }
 spacing: { xxs: 4px, xs: 8px, sm: 12px, md: 16px, lg: 24px, xl: 32px, xxl: 48px }
 
 shadows:
-  subtle: "0 1px 2px rgba(15, 31, 28, 0.06), 0 1px 3px rgba(15, 31, 28, 0.04)"
-  raised: "0 12px 32px -8px rgba(15, 31, 28, 0.18), 0 2px 6px rgba(15, 31, 28, 0.06)"
+  subtle: "0 1px 2px color-mix(in srgb, var(--color-ink) 6%, transparent), 0 1px 3px color-mix(in srgb, var(--color-ink) 4%, transparent)"
+  raised: "0 12px 32px -8px color-mix(in srgb, var(--color-ink) 18%, transparent), 0 2px 6px color-mix(in srgb, var(--color-ink) 6%, transparent)"
 
 layout:
   content-width: 1200px
@@ -90,7 +93,8 @@ layout:
 | Primary button | `primary` / `on-primary`, hover `primary-active` |
 | Rail, dashboard hero, sign-in brand panel | `surface-dark`; rail active item `surface-dark-elevated` with a 3px `accent` inset bar and `accent` icon |
 | Today's money, active checkout step | `accent` (on lacquer only) |
-| Waiting / needs attention text on light | `accent-ink` on `accent-soft` |
+| Waiting on someone (status pills, checkout waiting state) | `accent-ink` on `accent-soft` |
+| Needs attention / nearly full / missing setup (dashboard alerts, a limit past 80%, "no wallet", "no key") | `warning-ink` on `warning-soft`, bars `warning`; like `success` and `error` it never follows the branding |
 | Nav count badge | `error` / `white` |
 | Paid / healthy | solid `success` with white text (pills); `success-soft` for notices |
 | Failed / delete / limit reached | `error`, soft background `error-soft` |
@@ -112,9 +116,9 @@ layout:
 - **Toast:** `surface-dark` card, `rounded-lg`, at the bottom centre, `shadow-raised`; success icon `primary-disabled`, other icons `accent`.
 
 ## Brand
-- **Mark:** a chrome-yellow "L" whose foot is an arrow (money moving) and a porcelain coin, on a lacquer tile with 16/64 corner radius and a four-band provider stripe (bKash pink, chrome yellow, iPay teal, Rocket purple) along its foot (`LendenMark` in `app/components/brand/Brand.tsx`, `public/favicon.svg`, PNG icons `icon-192.png`, `icon-512.png`, `apple-touch-icon.png` rendered from the SVG). Keep all of them in step when the mark changes.
+- **Mark:** a chrome-yellow "L" whose foot is an arrow (money moving) and a porcelain coin, on a lacquer tile with 16/64 corner radius and a four-band provider stripe (bKash pink, chrome yellow, iPay teal, Rocket purple) along its foot (`LendenMark` in `app/components/brand/Brand.tsx`, `public/favicon.svg`, PNG icons `public/icons/icon-192.png`, `icon-512.png`, `apple-touch-icon.png` rendered from the SVG, kept off the paths browsers request on their own). Keep all of them in step when the mark changes.
 - **Logo:** the mark + product name in Anek Bangla 800 at 80% width, 23px (`BrandLogo`); `ink` on light backgrounds, `on-dark` on lacquer.
-- **White-label (Settings → Branding):** product name (and a Bangla one), square icon, wide logos for light and dark backgrounds and a primary colour replace Lenden's own everywhere: panel, payer pages, emails, alerts, page titles, favicon and the web manifest. The colour swaps `primary`, `primary-active` (78% shade) and `primary-soft` (12% tint) on `<html>`; white text on it must reach 4.5:1 contrast, or it isn't saved. Payer pages still show the owner's business name and logo at the top. The lacquer shell, stripe and `accent` stay.
+- **White-label (Settings → Branding):** product name (and a Bangla one), square icon, wide logos for light and dark backgrounds and a primary colour replace Lenden's own everywhere: panel, payer pages, emails, alerts, page titles, favicon and the web manifest. Once anything is set nothing of Lenden's shows: without an icon the mark is a monogram of the name (`MonogramMark`, favicon `/brand-icon.svg`), and every Lenden colour token comes from the brand colour, or a neutral graphite (`brandPalette()`): primary and its shades, ink, the lacquer surfaces in the brand's hue, an accent in its hue that stays readable on them, and greys tinted to it. The colour must reach 4.5:1 under white text and as link text on `surface-soft`, and branding needs a name. The provider stripe, `success`, `warning` and `error` stay. Payer pages still show the owner's business name and logo at the top.
 
 ## Layout
 - Admin: 248px lacquer rail (10px stripe on top) + content with `md` (mobile) / `xl` (desktop) padding. Rail items are 40px `text-nav-link`, groups split by a `surface-dark-elevated` rule, the signed-in user sits at the foot on `surface-dark-soft` with an `accent` initial. Below `lg` the rail becomes a 264px drawer over a `surface-dark` 70% scrim. The top bar is 56px, sticky, `surface-soft` at 90% with blur and a `hairline` foot; language switch and sign-out are 36px `canvas` pill buttons.

@@ -65,12 +65,12 @@ function HeroFigure({ label, amountMinor, count }: { label: string; amountMinor:
   );
 }
 
-function Alert({ tone, icon, to, children }: { tone: "accent" | "error"; icon: ReactNode; to: string; children: ReactNode }) {
+function Alert({ tone, icon, to, children }: { tone: "warning" | "error"; icon: ReactNode; to: string; children: ReactNode }) {
   const lp = useLocalePath();
   return (
     <li>
       <Link to={lp(to)} className="group -mx-sm flex items-start gap-sm rounded-md px-sm py-sm text-body-sm text-ink transition-colors hover:bg-surface-soft">
-        <span className={clsx("mt-px grid size-8 shrink-0 place-items-center rounded-md", tone === "accent" ? "bg-accent-soft text-accent-ink" : "bg-error-soft text-error")}>{icon}</span>
+        <span className={clsx("mt-px grid size-8 shrink-0 place-items-center rounded-md", tone === "warning" ? "bg-warning-soft text-warning-ink" : "bg-error-soft text-error")}>{icon}</span>
         <span className="flex-1 pt-1">{children}</span>
         <ArrowRight className="mt-2 size-4 shrink-0 text-muted transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden />
       </Link>
@@ -84,7 +84,7 @@ function LimitBar({ todayMinor, limitMinor }: { todayMinor: number; limitMinor: 
   const share = Math.min(1, todayMinor / limitMinor);
   return (
     <span className="mt-xs block h-1.5 overflow-hidden rounded-pill bg-surface-card" aria-hidden>
-      <span className={clsx("block h-full rounded-pill transition-[width] duration-500", share >= 1 ? "bg-error" : share >= 0.8 ? "bg-accent" : "bg-primary")} style={{ width: `${share * 100}%` }} />
+      <span className={clsx("block h-full rounded-pill transition-[width] duration-500", share >= 1 ? "bg-error" : share >= 0.8 ? "bg-warning" : "bg-primary")} style={{ width: `${share * 100}%` }} />
     </span>
   );
 }
@@ -116,7 +116,7 @@ export default function Dashboard({ loaderData }: Route.ComponentProps) {
           .map((item) => {
             const inner = (
               <>
-                <CircleAlert className="mt-0.5 size-5 shrink-0 text-accent-ink" aria-hidden />
+                <CircleAlert className="mt-0.5 size-5 shrink-0 text-warning-ink" aria-hidden />
                 <span className="min-w-0">
                   <span className="block text-title-sm text-ink">{item.label}</span>
                   <span className="block text-caption text-muted">{item.hint}</span>
@@ -151,22 +151,22 @@ export default function Dashboard({ loaderData }: Route.ComponentProps) {
       </Alert>
     ) : null,
     stats.review ? (
-      <Alert key="review" tone="accent" icon={<FileCheck2 className="size-4" />} to="/admin/payments?status=REVIEW">
+      <Alert key="review" tone="warning" icon={<FileCheck2 className="size-4" />} to="/admin/payments?status=REVIEW">
         {interpolate(d.review, { count: formatNumber(stats.review, locale) })}
       </Alert>
     ) : null,
     stats.smartOpen ? (
-      <Alert key="smart" tone="accent" icon={<Zap className="size-4" />} to="/admin/payments?status=smart">
+      <Alert key="smart" tone="warning" icon={<Zap className="size-4" />} to="/admin/payments?status=smart">
         {interpolate(d.smartOpen, { count: formatNumber(stats.smartOpen, locale) })}
       </Alert>
     ) : null,
     stats.waiting ? (
-      <Alert key="waiting" tone="accent" icon={<TimerReset className="size-4" />} to="/admin/payments?status=waiting">
+      <Alert key="waiting" tone="warning" icon={<TimerReset className="size-4" />} to="/admin/payments?status=waiting">
         {interpolate(d.waiting, { count: formatNumber(stats.waiting, locale) })}
       </Alert>
     ) : null,
     stats.unmatched.count ? (
-      <Alert key="unmatched" tone="accent" icon={<MessageSquareWarning className="size-4" />} to="/admin/sms?status=unmatched">
+      <Alert key="unmatched" tone="warning" icon={<MessageSquareWarning className="size-4" />} to="/admin/sms?status=unmatched">
         {interpolate(d.unmatched, { count: formatNumber(stats.unmatched.count, locale), amount: formatPrice(stats.unmatched.amountMinor, locale) })}
       </Alert>
     ) : null,

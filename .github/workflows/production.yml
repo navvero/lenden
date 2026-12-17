@@ -16,10 +16,16 @@ concurrency:
 
 permissions:
   contents: read
-  packages: write
 
+# Every job runs only when this deployment is set up (APP_NAME and PORT variables): the workflow of
+# the deployment you don't use skips itself, and an empty APP_NAME can never make the copy step
+# below clear the whole deployed-services folder.
 jobs:
   Build:
+    if: vars.APP_NAME != '' && vars.PORT != ''
+    permissions:
+      contents: read
+      packages: write
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
@@ -62,6 +68,7 @@ jobs:
   Prepare:
     # After the image is built, so a failed build never leaves the new .env beside the old image.
     needs: Build
+    if: vars.APP_NAME != '' && vars.PORT != ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -107,12 +114,15 @@ jobs:
           host: ${{ secrets.HOST }}
           username: ${{ secrets.HOST_USERNAME }}
           password: ${{ secrets.HOST_PASSWORD }}
+          key: ${{ secrets.HOST_SSH_KEY }}
+          fingerprint: ${{ secrets.HOST_FINGERPRINT }}
           rm: true
           source: ".env,scripts/deploy-zero-downtime.sh,deploy"
           target: "/home/${{ secrets.HOST_USERNAME }}/deployed-services/${{ env.APP_NAME }}/"
 
   Deploy:
     needs: [Build, Prepare]
+    if: vars.APP_NAME != '' && vars.PORT != ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -131,6 +141,8 @@ jobs:
           host: ${{ secrets.HOST }}
           username: ${{ secrets.HOST_USERNAME }}
           password: ${{ secrets.HOST_PASSWORD }}
+          key: ${{ secrets.HOST_SSH_KEY }}
+          fingerprint: ${{ secrets.HOST_FINGERPRINT }}
           envs: APP_NAME,APP_PORT,IMAGE_TAG,GHCR_USERNAME,GHCR_TOKEN
           command_timeout: 10m
           script: |

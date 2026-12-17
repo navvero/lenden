@@ -3,6 +3,7 @@ import { ButtonLink } from "~/components/ui/Button";
 import { formatNumber } from "~/lib/format";
 import { useLocale, useLocalePath, useT } from "~/lib/use-app";
 import { PublicShell } from "./PublicShell";
+import signpost from "../../../public/illustrations/lost-signpost.svg?raw";
 
 function ErrorContent({ status }: { status: number }) {
   const t = useT();
@@ -19,7 +20,12 @@ function ErrorContent({ status }: { status: number }) {
         <p className="max-w-[28rem] text-body-md">{body}</p>
         <ButtonLink to={lp("/")}>{t.errors.backHome}</ButtonLink>
       </div>
-      <img src="/illustrations/lost-signpost.svg" alt="" className="mx-auto w-full max-w-[24rem]" />
+      {/* Inlined so its accent follows the brand (the SVG reads --hl-accent / --hl-accent-tint). */}
+      <span
+        aria-hidden
+        className="mx-auto block w-full max-w-[24rem] [--hl-accent-tint:var(--color-primary-soft)] [--hl-accent:var(--color-primary)] [&>svg]:h-auto [&>svg]:w-full"
+        dangerouslySetInnerHTML={{ __html: signpost }}
+      />
     </section>
   );
 }

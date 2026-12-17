@@ -55,8 +55,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <meta name="theme-color" content={themeColor(branding)} />
         {branding?.custom ? (
           <>
-            <link rel="icon" href={siteIcon(branding)} />
-            <link rel="apple-touch-icon" href={siteIcon(branding)} />
+            <link rel="icon" href={siteIcon(branding, rootData?.locale ?? "bn")} />
+            {/* iOS ignores SVG touch icons: only an uploaded icon is offered there. */}
+            {branding.iconUrl ? <link rel="apple-touch-icon" href={branding.iconUrl} /> : null}
           </>
         ) : (
           <>

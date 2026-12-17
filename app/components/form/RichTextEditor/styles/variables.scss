@@ -62,17 +62,18 @@
   --tt-gray-dark-900: rgba(245, 245, 245, 1);
 
   /* Brand colors */
-  --tt-brand-color-50: rgba(254, 246, 233, 1);
-  --tt-brand-color-100: rgba(252, 236, 208, 1);
-  --tt-brand-color-200: rgba(249, 217, 163, 1);
-  --tt-brand-color-300: rgba(246, 197, 120, 1);
-  --tt-brand-color-400: rgba(244, 181, 89, 1);
-  --tt-brand-color-500: rgba(242, 165, 65, 1);
-  --tt-brand-color-600: rgba(217, 138, 36, 1);
-  --tt-brand-color-700: rgba(178, 110, 25, 1);
-  --tt-brand-color-800: rgba(132, 81, 18, 1);
-  --tt-brand-color-900: rgba(85, 52, 12, 1);
-  --tt-brand-color-950: hsla(33, 80%, 9%, 1);
+  /* The editor's accent scale follows the site's primary colour (and so the branding). */
+  --tt-brand-color-50: color-mix(in srgb, var(--color-primary) 6%, white);
+  --tt-brand-color-100: color-mix(in srgb, var(--color-primary) 12%, white);
+  --tt-brand-color-200: color-mix(in srgb, var(--color-primary) 25%, white);
+  --tt-brand-color-300: color-mix(in srgb, var(--color-primary) 45%, white);
+  --tt-brand-color-400: color-mix(in srgb, var(--color-primary) 70%, white);
+  --tt-brand-color-500: var(--color-primary);
+  --tt-brand-color-600: var(--color-primary-active);
+  --tt-brand-color-700: color-mix(in srgb, var(--color-primary) 70%, black);
+  --tt-brand-color-800: color-mix(in srgb, var(--color-primary) 50%, black);
+  --tt-brand-color-900: color-mix(in srgb, var(--color-primary) 35%, black);
+  --tt-brand-color-950: color-mix(in srgb, var(--color-primary) 18%, black);
 
   /* Green */
   --tt-color-green-inc-5: hsla(129, 100%, 97%, 1);

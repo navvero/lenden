@@ -76,8 +76,6 @@ import { handleImageUpload, MAX_IMAGE_UPLOAD_SIZE_BYTES } from "~/components/for
 interface SimpleEditorProps {
   /** Smaller editor for replies and short notes. */
   compact?: boolean;
-  /** Image uploads need an account session; webmail turns them off. */
-  allowImages?: boolean;
   /** Accessible name for the editable area. */
   ariaLabel?: string;
   disabled?: boolean;
@@ -718,14 +716,12 @@ const MainToolbarContent = ({
   isMobile,
   onToggleFullscreen,
   isFullscreen,
-  allowImages = true,
 }: {
   editor: Editor | null;
   onLinkClick: () => void;
   isMobile: boolean;
   onToggleFullscreen: () => void;
   isFullscreen: boolean;
-  allowImages?: boolean;
 }) => {
   const clearFormatting = () => {
     if (!editor) return;
@@ -817,14 +813,10 @@ const MainToolbarContent = ({
         </Button>
       </ToolbarGroup>
 
-      {allowImages && (
-        <>
-          <ToolbarSeparator />
-          <ToolbarGroup>
-            <ImageUploadButton text={tr("Add")} />
-          </ToolbarGroup>
-        </>
-      )}
+      <ToolbarSeparator />
+      <ToolbarGroup>
+        <ImageUploadButton text={tr("Add")} />
+      </ToolbarGroup>
 
       <ImageResizeControls editor={editor} />
 
@@ -852,7 +844,6 @@ const MobileToolbarContent = ({ onBack }: { onBack: () => void }) => (
 
 export function SimpleEditor({
   compact = false,
-  allowImages = true,
   ariaLabel = tr("Text editor"),
   disabled = false,
   makePublicFile = false,
@@ -1070,7 +1061,6 @@ export function SimpleEditor({
               onLinkClick={() => setMobileView("link")}
               isMobile={isMobile}
               isFullscreen={isFullscreen}
-              allowImages={allowImages}
               onToggleFullscreen={() => setIsFullscreen((prev) => !prev)}
             />
           ) : (

@@ -179,7 +179,7 @@ export default function AppEdit({ loaderData }: Route.ComponentProps) {
           <Panel title={a.key}>
             <p className="mb-sm text-body-sm text-muted">{a.keyHint}</p>
             {result?.key ? (
-              <div className="mb-md rounded-lg border border-accent bg-accent-soft p-md">
+              <div className="mb-md rounded-lg border border-warning bg-warning-soft p-md">
                 <p className="mb-xs text-title-sm text-ink">{a.keyOnce}</p>
                 <div className="flex flex-col gap-xs sm:flex-row sm:items-center">
                   <code className="min-w-0 flex-1 break-all rounded-md bg-canvas px-sm py-xs text-code text-ink">{result.key}</code>

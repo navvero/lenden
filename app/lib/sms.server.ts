@@ -21,7 +21,7 @@ type IncomingSms = {
 
 /**
  * The wallet an SMS belongs to: the one chosen by staff, else the device's active wallet of
- * that provider, else the only active wallet of that provider.
+ * that provider, else the only active wallet of that provider if it isn't tied to another phone.
  */
 async function walletFor(provider: WalletProvider, deviceId: string | null | undefined, walletId: string | null | undefined) {
   if (walletId) return (await db.wallet.findFirst({ where: { id: walletId, provider } }))?.id ?? null;
@@ -29,8 +29,10 @@ async function walletFor(provider: WalletProvider, deviceId: string | null | und
     const own = await db.wallet.findFirst({ where: { deviceId, provider, isActive: true }, orderBy: { sortOrder: "asc" } });
     if (own) return own.id;
   }
-  const all = await db.wallet.findMany({ where: { provider, isActive: true }, select: { id: true }, take: 2 });
-  return all.length === 1 ? all[0].id : null;
+  // The only active wallet of the provider, unless its SIM is in another phone: an SMS from this
+  // phone can't be that number's.
+  const all = await db.wallet.findMany({ where: { provider, isActive: true }, select: { id: true, deviceId: true }, take: 2 });
+  return all.length === 1 && (!all[0].deviceId || !deviceId || all[0].deviceId === deviceId) ? all[0].id : null;
 }
 
 /**
@@ -109,7 +111,10 @@ export async function rereadSms(id: string): Promise<"parsed" | "unchanged" | "d
 
 /** Staff take back "ignore": the SMS is incoming money again and, like a new one, may pay a payment. */
 export async function restoreSms(id: string) {
-  const restored = await db.walletSms.updateMany({ where: { id, status: "IGNORED", trxId: { not: null }, amountMinor: { not: null } }, data: { status: "PARSED" } });
+  const restored = await db.walletSms.updateMany({
+    where: { id, status: "IGNORED", trxId: { not: null }, amountMinor: { not: null } },
+    data: { status: "PARSED", needsReview: false, expectedBalanceMinor: null },
+  });
   if (!restored.count) return false;
   const sms = await db.walletSms.findUniqueOrThrow({ where: { id }, select: { addedById: true } });
   await afterParsed(id, Boolean(sms.addedById));
@@ -176,7 +181,7 @@ async function releaseHeldSms(walletId: string) {
  */
 export async function approveHeldSms(smsId: string) {
   const sms = await db.walletSms.findUnique({ where: { id: smsId } });
-  if (!sms?.needsReview) return false;
+  if (!sms?.needsReview || sms.status !== "PARSED") return false;
   await db.walletSms.update({ where: { id: smsId }, data: { needsReview: false, expectedBalanceMinor: null } });
   if (sms.walletId && sms.balanceMinor != null) await db.wallet.update({ where: { id: sms.walletId }, data: { balanceMinor: sms.balanceMinor } });
   await matchIncomingSms(smsId);

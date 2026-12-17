@@ -24,6 +24,9 @@
   --color-accent: #F4B400;
   --color-accent-ink: #7A5600;
   --color-accent-soft: #FDF3D6;
+  --color-warning: #D97706;
+  --color-warning-ink: #92400E;
+  --color-warning-soft: #FEF3C7;
   --color-success: #12733A;
   --color-success-soft: #DCF2E3;
   --color-error: #D7263D;
@@ -61,8 +64,8 @@
   --spacing-xxl: 48px;
 
   --shadow-*: initial;
-  --shadow-subtle: 0 1px 2px rgba(15, 31, 28, 0.06), 0 1px 3px rgba(15, 31, 28, 0.04);
-  --shadow-raised: 0 12px 32px -8px rgba(15, 31, 28, 0.18), 0 2px 6px rgba(15, 31, 28, 0.06);
+  --shadow-subtle: 0 1px 2px color-mix(in srgb, var(--color-ink) 6%, transparent), 0 1px 3px color-mix(in srgb, var(--color-ink) 4%, transparent);
+  --shadow-raised: 0 12px 32px -8px color-mix(in srgb, var(--color-ink) 18%, transparent), 0 2px 6px color-mix(in srgb, var(--color-ink) 6%, transparent);
 
   --container-content: 1200px;
 }

@@ -407,7 +407,7 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
                 </div>
                 {wallet.qrUrl ? (
                   <div className="rounded-lg bg-surface-soft p-md text-center">
-                    <img src={wallet.qrUrl} alt={`${PROVIDER_NAMES[wallet.provider]} QR`} className="mx-auto size-56 rounded-md bg-canvas object-contain" />
+                    <img src={wallet.qrUrl} alt={interpolate(c.walletQrAlt, { provider: PROVIDER_NAMES[wallet.provider] })} className="mx-auto size-56 rounded-md bg-canvas object-contain" />
                     <p className="mt-xs text-caption text-muted">{interpolate(c.walletQr, { provider: PROVIDER_NAMES[wallet.provider], amount: sendDisplay(payableMinor ?? dueMinor) })}</p>
                   </div>
                 ) : null}

@@ -8,7 +8,7 @@ import { DEFAULT_BRAND_NAME, interpolate } from "~/lib/i18n";
 import { metaT, pageMeta } from "~/lib/meta";
 import { requireLocale } from "~/lib/route.server";
 import { saveSettings } from "~/lib/setting-store.server";
-import { whiteContrast } from "~/lib/color";
+import { readableBrandColor } from "~/lib/color";
 import { ALERT_EVENTS } from "~/lib/alerts";
 import { timeZoneOptions } from "~/lib/timezone";
 import { AlertError, getNotifySettings, notifySchema, sendToChannel } from "~/lib/notify.server";
@@ -80,8 +80,11 @@ export async function action({ request, params }: Route.ActionArgs) {
     color: String(form.get("brandColorOn") ?? "") === "on" ? form.get("brandColor") : "",
   });
   if (!branding.success) return data({ error: t.errors.invalid }, { status: 400 });
-  // White text on buttons must stay readable.
-  if (branding.data.color && whiteContrast(branding.data.color) < 4.5) return data({ error: t.admin.settings.brandColorLowContrast }, { status: 400 });
+  // White text on buttons and the colour as link text must both stay readable.
+  if (branding.data.color && !readableBrandColor(branding.data.color)) return data({ error: t.admin.settings.brandColorLowContrast }, { status: 400 });
+  // Once anything is branded, nothing of Lenden's may show, its name included.
+  const b = branding.data;
+  if ((b.iconUrl || b.logoUrl || b.logoDarkUrl || b.color) && !b.name && !b.nameBn) return data({ error: t.admin.settings.brandNameRequired }, { status: 400 });
   // Extra SMS sender ids per provider, tidied to a comma-separated list.
   const senders = Object.fromEntries(PROVIDERS.map((provider) => [provider, splitSenders(String(form.get(`sender_${provider}`) ?? "")).join(", ")]));
   await saveSettings({ general: parsed.data, branding: branding.data, senders });

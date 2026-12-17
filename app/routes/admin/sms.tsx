@@ -2,6 +2,7 @@ import { clsx } from "clsx";
 import { CheckCheck, EyeOff, RefreshCw, RotateCcw } from "lucide-react";
 import { useState } from "react";
 import { data, Form, Link, useSearchParams } from "react-router";
+import { z } from "zod";
 import type { Route } from "./+types/sms";
 import { AddButton, EmptyRow, FormError, PageHeader, Pager, Pill, SearchBox, Select, smallBtn, Table, tabClass, tabsNav, tone } from "~/components/admin/ui";
 import { Modal } from "~/components/ui/Modal";
@@ -86,30 +87,34 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
   };
 }
 
+const inboxAction = z.object({ id: z.string().min(1).max(40), intent: z.enum(["ignore", "approve", "reread", "restore"]) });
+
 export async function action({ request, params }: Route.ActionArgs) {
   const t = getDictionary(requireLocale(params));
   await requireStaff(request);
-  const form = await request.formData();
-  const id = String(form.get("id") ?? "");
+  const parsed = inboxAction.safeParse(Object.fromEntries(await request.formData()));
+  if (!parsed.success) return { ok: false };
+  const { id, intent } = parsed.data;
   const sms = await db.walletSms.findUnique({ where: { id } });
   if (!sms) return { ok: false };
   // An SMS that paid a payment stays as it is: it is that payment's proof.
   if (await db.payment.findUnique({ where: { smsId: id }, select: { id: true } })) return { ok: false };
-  if (form.get("intent") === "ignore" && sms.status === "PARSED") {
-    await db.walletSms.update({ where: { id }, data: { status: "IGNORED" } });
-    return okToast(request, t.admin.sms.ignored, { ok: true });
+  if (intent === "ignore") {
+    // Also leaves the held queue: restoring runs the balance check afresh.
+    const ignored = await db.walletSms.updateMany({ where: { id, status: "PARSED", payment: null }, data: { status: "IGNORED", needsReview: false, expectedBalanceMinor: null } });
+    return ignored.count ? okToast(request, t.admin.sms.ignored, { ok: true }) : { ok: false };
   }
-  if (form.get("intent") === "approve") {
+  if (intent === "approve") {
     if (!(await approveHeldSms(id))) return { ok: false };
     return okToast(request, t.admin.sms.approved, { ok: true });
   }
-  if (form.get("intent") === "reread") {
+  if (intent === "reread") {
     const result = await rereadSms(id);
     if (result === "parsed") return okToast(request, t.admin.sms.rereadParsed, { ok: true });
     return data({ ok: false, error: result === "duplicate" ? t.admin.sms.duplicate : t.admin.sms.rereadUnchanged }, { status: 400 });
   }
   // Only an SMS that was read as incoming money can go back to the inbox.
-  if (form.get("intent") === "restore" && (await restoreSms(id))) {
+  if (intent === "restore" && (await restoreSms(id))) {
     return okToast(request, t.admin.sms.restored, { ok: true });
   }
   return { ok: false };
@@ -156,7 +161,11 @@ export default function SmsInbox({ loaderData, actionData }: Route.ComponentProp
         title={
           viewing ? (
             <span className="flex items-center gap-xs">
-              {viewing.provider ? <ProviderBadge provider={viewing.provider} logoUrl={viewing.wallet?.logoUrl} size="sm" /> : null}
+              {viewing.provider ? (
+                <span aria-hidden>
+                  <ProviderBadge provider={viewing.provider} logoUrl={viewing.wallet?.logoUrl} size="sm" />
+                </span>
+              ) : null}
               {viewing.provider ? PROVIDER_NAMES[viewing.provider] : viewing.sender}
             </span>
           ) : null
@@ -223,7 +232,7 @@ export default function SmsInbox({ loaderData, actionData }: Route.ComponentProp
                 {x.provider ? (
                   <span className="flex items-center gap-xs">
                     <ProviderBadge provider={x.provider} logoUrl={x.wallet?.logoUrl} size="sm" />
-                    <span className="text-body-sm">{x.wallet?.label ?? <span className="text-accent-ink">{s.noWallet}</span>}</span>
+                    <span className="text-body-sm">{x.wallet?.label ?? <span className="text-warning-ink">{s.noWallet}</span>}</span>
                   </span>
                 ) : (
                   <span className="text-caption text-muted">{x.sender}</span>

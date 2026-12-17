@@ -13,8 +13,8 @@ import { walletName } from "./wallets";
 
 /**
  * Owner alerts in chat apps, next to the owner emails: Telegram (bot token + chat id), Discord and
- * Slack (incoming webhook URLs). Each event can be turned off in Settings. Messages are in Bangla,
- * like the owner emails. Sending never blocks or breaks the request (`queueEmail` runs it later).
+ * Slack (incoming webhook URLs). Each event can be turned off in Settings. Messages are in the
+ * owner's notification language (Settings), like the owner emails. Sending never blocks or breaks the request (`queueEmail` runs it later).
  */
 
 

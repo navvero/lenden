@@ -7,8 +7,9 @@ import { queueEmail, sendDeviceOfflineEmail } from "./mail.server";
  * Android phones that forward wallet SMS. A device is created in the admin, then paired by
  * scanning a one-time QR code: the app sends the code to /api/device/pair and gets a long-lived
  * API key back. Only hashes are stored; the key is shown to nobody but the app.
- * A long-lived code lasts LONG_LIVED_TTL_MS and pairs any number of times: for setting up several
- * phones, pairing again after a reset, or someone who sets the phone up elsewhere.
+ * A long-lived code lasts LONG_LIVED_TTL_MS and pairs any number of times: for pairing again after
+ * a reset or reinstall, or someone who sets the phone up elsewhere. A device holds one key, so each
+ * pairing replaces the previous phone's.
  */
 const PAIR_TTL_MS = 10 * 60 * 1000;
 const LONG_LIVED_TTL_MS = 30 * 24 * 60 * 60 * 1000;

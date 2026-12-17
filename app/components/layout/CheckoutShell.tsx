@@ -2,6 +2,7 @@ import { ShieldCheck } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 import { BrandMark } from "~/components/brand/Brand";
+import { monogram } from "~/lib/branding";
 import { DeveloperCredit } from "~/components/layout/DeveloperCredit";
 import { localizePath, stripLocale } from "~/lib/i18n";
 import { formatPhone, telHref } from "~/lib/phone";
@@ -24,7 +25,7 @@ export function CheckoutShell({ business, wide, children }: { business: Checkout
             <img src={business.logoUrl} alt="" className="size-10 rounded-md border border-hairline bg-canvas object-contain" />
           ) : business.name ? (
             <span className="grid size-10 shrink-0 place-items-center rounded-md bg-surface-dark text-title-md text-accent" aria-hidden>
-              {business.name.trim().charAt(0).toUpperCase()}
+              {monogram(business.name)}
             </span>
           ) : (
             <BrandMark className="size-10 shrink-0" />

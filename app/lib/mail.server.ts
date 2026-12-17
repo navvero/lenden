@@ -79,8 +79,9 @@ const siteUrl = () => publicOrigin();
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-/** Stands in for the brand colour in `button()`; `layout()` fills it in. */
+/** Stand in for palette colours in the body helpers (`button()`, `rowsTable()`); `layout()` fills them in. */
 const BRAND_COLOR = "{{brandColor}}";
+const HAIRLINE = "{{hairline}}";
 
 async function layout(locale: Locale, title: string, bodyHtml: string) {
   const [t, general, branding] = await Promise.all([brandDictionary(locale), getGeneralSettings(), siteBranding(locale)]);
@@ -88,21 +89,23 @@ async function layout(locale: Locale, title: string, bodyHtml: string) {
   const name = general.businessName || t.brand.name;
   const primary = branding.color?.primary ?? DEFAULT_BRAND_COLOR;
   const ink = branding.color?.ink ?? "#0F1F1C";
+  // The rest of the palette: Lenden's own greys, or the brand's tinted ones.
+  const c = { surfaceSoft: "#F7F6F2", body: "#33403C", hairlineSoft: "#EEECE5", muted: "#5D6A66", ...branding.color };
   // The business logo, else the brand's icon; a customised brand without one gets its monogram, never Lenden's mark.
   const iconUrl = general.logoUrl || branding.iconUrl || (branding.custom ? null : `${siteUrl()}${DEFAULT_ICONS.png192}`);
   const icon = iconUrl
     ? `<img src="${esc(iconUrl)}" width="32" height="32" alt="" style="width:32px;height:32px;border-radius:8px;object-fit:contain;vertical-align:middle;margin-right:10px">`
     : `<span style="display:inline-block;width:32px;height:32px;border-radius:8px;background:${primary};color:#ffffff;text-align:center;line-height:32px;font-size:18px;vertical-align:middle;margin-right:10px">${esc(monogram(name))}</span>`;
   return `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head>
-<body style="margin:0;background:#F7F6F2;font-family:'Anek Bangla','Hind Siliguri',Arial,sans-serif;color:#33403C">
+<body style="margin:0;background:${c.surfaceSoft};font-family:'Anek Bangla','Hind Siliguri',Arial,sans-serif;color:${c.body}">
 <div style="max-width:560px;margin:0 auto;padding:24px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border-radius:12px 12px 0 0;overflow:hidden"><tr><td style="height:6px;background:#E2136E;font-size:0;line-height:0">&nbsp;</td><td style="height:6px;background:#EC1C24;font-size:0;line-height:0">&nbsp;</td><td style="height:6px;background:#8C3494;font-size:0;line-height:0">&nbsp;</td><td style="height:6px;background:#FFC20E;font-size:0;line-height:0">&nbsp;</td><td style="height:6px;background:#0B7A3E;font-size:0;line-height:0">&nbsp;</td><td style="height:6px;background:#0077C8;font-size:0;line-height:0">&nbsp;</td><td style="height:6px;background:#0E8C87;font-size:0;line-height:0">&nbsp;</td></tr></table>
-<div style="background:#ffffff;border-bottom:1px solid #EEECE5;padding:16px 24px;font-size:18px;font-weight:700;color:${ink}">${icon}${esc(name)}</div>
+<div style="background:#ffffff;border-bottom:1px solid ${c.hairlineSoft};padding:16px 24px;font-size:18px;font-weight:700;color:${ink}">${icon}${esc(name)}</div>
 <div style="background:#ffffff;border-radius:0 0 12px 12px;padding:24px;font-size:15px;line-height:1.6">
 <h1 style="font-size:20px;color:${ink};margin:0 0 12px">${esc(title)}</h1>
-${bodyHtml.replaceAll(BRAND_COLOR, primary)}
+${bodyHtml.replaceAll(BRAND_COLOR, primary).replaceAll(HAIRLINE, c.hairlineSoft)}
 </div>
-<p style="font-size:12px;color:#5D6A66;text-align:center;margin-top:16px">${esc(t.mail.footer)}</p>
+<p style="font-size:12px;color:${c.muted};text-align:center;margin-top:16px">${esc(t.mail.footer)}</p>
 </div></body></html>`;
 }
 
@@ -111,7 +114,7 @@ const button = (href: string, label: string) =>
   `<p style="margin:20px 0 4px"><a href="${esc(href)}" style="background:${BRAND_COLOR};color:#ffffff;padding:12px 18px;border-radius:10px;text-decoration:none;font-weight:bold;display:inline-block">${esc(label)}</a></p>`;
 const rowsTable = (rows: [string, string][]) =>
   `<table style="width:100%;border-collapse:collapse;font-size:14px;margin:8px 0">${rows
-    .map(([a, b]) => `<tr><td style="padding:6px 0;border-bottom:1px solid #EEECE5">${esc(a)}</td><td style="padding:6px 0;border-bottom:1px solid #EEECE5;text-align:right">${esc(b)}</td></tr>`)
+    .map(([a, b]) => `<tr><td style="padding:6px 0;border-bottom:1px solid ${HAIRLINE}">${esc(a)}</td><td style="padding:6px 0;border-bottom:1px solid ${HAIRLINE};text-align:right">${esc(b)}</td></tr>`)
     .join("")}</table>`;
 
 

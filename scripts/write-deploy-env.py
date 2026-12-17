@@ -106,9 +106,10 @@ def main() -> int:
     with out.open("w", encoding="utf-8") as handle:
         for key in keys:
             handle.write(f"{key}={single_quote(key, values[key])}\n")
-    # Left readable to others on purpose: the Docker deploy bind-mounts this file into the
-    # container, which runs as its own `node` user and couldn't open a 0600 file owned by the
-    # server's deploy user.
+    # Readable to others on purpose (whatever the runner's umask): the Docker deploy bind-mounts
+    # this file into the container, which runs as its own `node` user and couldn't open a 0600
+    # file owned by the server's deploy user.
+    out.chmod(0o644)
 
     print(f"Wrote {out.name} ({len(keys)} keys)")
     return 0

@@ -14,21 +14,25 @@ function luminance(hex: string) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-/** Contrast ratio of white text on this colour (4.5 or more reads well for button text). */
-export const whiteContrast = (hex: string) => 1.05 / (luminance(hex) + 0.05);
 
 export const HEX = /^#[0-9A-Fa-f]{6}$/;
 
 const mix = (a: Rgb, b: Rgb, t: number) => a.map((c, i) => c + (b[i] - c) * t) as Rgb;
 const BLACK: Rgb = [10, 10, 10];
 const WHITE: Rgb = [255, 255, 255];
-const ON_DARK: Rgb = toRgb("#F1EFE8");
 
 /** Contrast ratio between two colours (WCAG). */
 function contrast(a: string, b: string) {
   const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
   return (hi + 0.05) / (lo + 0.05);
 }
+
+/**
+ * Whether a brand colour works both ways it is used: white button text on it, and it as link text
+ * on the page background (DESIGN.md `surface-soft`, a little darker than white, so it is the
+ * stricter check). Both need 4.5:1.
+ */
+export const readableBrandColor = (hex: string) => contrast(hex, "#F7F6F2") >= 4.5;
 
 /** `hex` mixed towards `target` just enough to reach `ratio` contrast against `background`. */
 function readableOn(hex: string, target: Rgb, background: string, ratio: number) {
@@ -79,8 +83,28 @@ function vividOn(hex: string, background: string, ratio: number) {
  * that stays readable on those surfaces. Provider colours (and the ribbon made of them) and the
  * success/error colours are not Lenden's, so they stay.
  */
+/** Lenden's greys and cream surfaces (DESIGN.md), re-tinted to the brand's hue at the same lightness. */
+const NEUTRALS = {
+  body: "#33403C",
+  bodyStrong: "#1E2B28",
+  muted: "#5D6A66",
+  mutedSoft: "#7C8783",
+  hairline: "#E3E1D8",
+  hairlineSoft: "#EEECE5",
+  surfaceSoft: "#F7F6F2",
+  surfaceCard: "#EFEDE6",
+  onDark: "#F1EFE8",
+} as const;
+
+function tinted(hue: number, base: string, maxSaturation: number) {
+  const [, s, l] = toHsl(toRgb(base));
+  return toHex(fromHsl(hue, Math.min(s, maxSaturation), l));
+}
+
 export function brandPalette(hex: string) {
   const rgb = toRgb(hex);
+  const [hue] = toHsl(rgb);
+  const neutrals = Object.fromEntries(Object.entries(NEUTRALS).map(([key, base]) => [key, tinted(hue, base, 0.12)])) as Record<keyof typeof NEUTRALS, string>;
   const surfaceDark = toHex(mix(rgb, BLACK, 0.84));
   const accent = vividOn(hex, surfaceDark, 6);
   return {
@@ -92,7 +116,8 @@ export function brandPalette(hex: string) {
     surfaceDark,
     surfaceDarkSoft: toHex(mix(rgb, BLACK, 0.76)),
     surfaceDarkElevated: toHex(mix(rgb, BLACK, 0.64)),
-    onDarkSoft: toHex(mix(ON_DARK, toRgb(surfaceDark), 0.36)),
+    onDarkSoft: toHex(mix(toRgb(neutrals.onDark), toRgb(surfaceDark), 0.36)),
+    ...neutrals,
     accent,
     accentInk: readableOn(toHex(rgb.map((c) => c * 0.78) as Rgb), BLACK, "#FFFFFF", 4.5),
     accentSoft: toHex(mix(rgb, WHITE, 0.86)),

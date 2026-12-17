@@ -10,6 +10,11 @@ on:
 permissions:
   contents: read
 
+# One deploy at a time, in push order.
+concurrency:
+  group: vercel-deploy
+  cancel-in-progress: false
+
 env:
   GITHUB_ACTOR: ${{ github.actor }}
 
@@ -20,7 +25,11 @@ env:
 
 jobs:
   deploy:
+    # Runs only when this deployment is set up (the VC_SITE_URL repository variable): the workflow
+    # of the deployment you don't use skips itself.
+    if: vars.VC_SITE_URL != ''
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     environment: production
     steps:
       - uses: actions/checkout@v7
@@ -39,7 +48,7 @@ jobs:
           git commit --amend --reset-author --no-edit
 
       - name: Install Vercel CLI
-        run: npm install --global vercel@latest
+        run: npm install --global vercel@69.4.0
 
       - name: Pull Vercel Environment Information
         run: vercel pull --yes --environment=production --token="$VERCEL_TOKEN"

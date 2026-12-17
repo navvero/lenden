@@ -6,7 +6,6 @@ import { useLocale } from "~/lib/use-app";
 
 interface IProps {
   compact?: boolean;
-  allowImages?: boolean;
   ariaLabel?: string;
   disabled?: boolean;
   makePublicFile?: boolean;
@@ -41,7 +40,6 @@ export function RichTextField({
   placeholder,
   required,
   compact,
-  allowImages,
   labelHidden,
   className,
 }: {
@@ -53,7 +51,6 @@ export function RichTextField({
   placeholder?: string;
   required?: boolean;
   compact?: boolean;
-  allowImages?: boolean;
   labelHidden?: boolean;
   className?: string;
 }) {
@@ -72,7 +69,6 @@ export function RichTextField({
           onChange={setHtml}
           placeholder={placeholder}
           compact={compact}
-          allowImages={allowImages}
           ariaLabel={label}
         />
       </div>

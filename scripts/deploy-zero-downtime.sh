@@ -179,6 +179,8 @@ cleanup_on_error() {
   if [ "$exit_code" -ne 0 ]; then
     echo "Deploy failed (exit ${exit_code}); removing candidate ${candidate_name}"
     docker rm -f "$candidate_name" >/dev/null 2>&1 || true
+    # The upstream file may already name the candidate: point it back, so the proxy still starts after a restart.
+    if is_running "$active_name"; then write_upstream "$active" || true; fi
   fi
 }
 trap cleanup_on_error EXIT
@@ -227,7 +229,10 @@ fi
 
 echo "Draining ${active_name} for ${DRAIN_SEC}s..."
 sleep "$DRAIN_SEC"
-docker rm -f "$active_name" >/dev/null 2>&1 || true
+# A normal stop (SIGTERM, then up to 30s) lets in-flight requests and the emails/webhooks they
+# started finish; only then is the container removed.
+docker stop --time 30 "$active_name" >/dev/null 2>&1 || true
+docker rm "$active_name" >/dev/null 2>&1 || true
 
 echo "$candidate" > "$STATE_FILE"
 prune_old_images

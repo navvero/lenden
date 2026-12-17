@@ -2,7 +2,7 @@ import type { Prisma } from "~/generated/prisma/client";
 import { addDays, dateKey, zonedTime } from "./timezone";
 import { SOURCES, type Source } from "./reports";
 
-export { SOURCES, sourceOf, type Source } from "./reports";
+export { sourceOf } from "./reports";
 
 
 const SOURCE_WHERE: Record<Source, Prisma.PaymentWhereInput> = {

@@ -4,7 +4,7 @@ import type { Route } from "./+types/login";
 import { AuthLayout } from "~/components/layout/AuthLayout";
 import { Button } from "~/components/ui/Button";
 import { Input } from "~/components/ui/Input";
-import { createUserSession, getUser, safeNext, verifyPassword } from "~/lib/auth.server";
+import { createUserSession, dummyHash, getUser, safeNext, verifyPassword } from "~/lib/auth.server";
 import { db } from "~/lib/db.server";
 import { getDictionary, interpolate, localizePath } from "~/lib/i18n";
 import { metaT, pageMeta } from "~/lib/meta";
@@ -36,7 +36,8 @@ export async function action({ request, params }: Route.ActionArgs) {
     return data({ errors: { form: "tooMany" }, phone: parsed.data.phone }, { status: 429 });
   }
   const user = await db.user.findUnique({ where: { phone: parsed.data.phone } });
-  const ok = user?.isActive && (await verifyPassword(user.passwordHash, parsed.data.password));
+  // An unknown phone still costs one hash check, so the reply time doesn't tell which phones have accounts.
+  const ok = (await verifyPassword(user?.passwordHash ?? (await dummyHash()), parsed.data.password)) && Boolean(user?.isActive);
   if (!user || !ok) {
     hit(limitKey, 15 * 60 * 1000);
     return data({ errors: { form: "badCredentials" }, phone: parsed.data.phone }, { status: 400 });
@@ -45,7 +46,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   const next = safeNext(new URL(request.url).searchParams.get("next"), localizePath("/admin", locale));
   const session = await getSession(request);
   session.flash("toast", { kind: "success", message: interpolate(getDictionary(locale).auth.welcome, { name: user.name }) });
-  return createUserSession(request, user.id, next, session);
+  return createUserSession(request, user, next, session);
 }
 
 export const meta: Route.MetaFunction = ({ matches }) =>

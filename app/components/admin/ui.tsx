@@ -86,7 +86,7 @@ export function SearchBox({ children }: { children?: ReactNode }) {
           defaultValue={params.get("q") ?? ""}
           placeholder={t.admin.search}
           aria-label={t.admin.search}
-          className="h-10 w-full rounded-md border border-hairline bg-canvas pl-9 pr-3 text-body-sm outline-hidden focus:border-primary"
+          className="h-10 w-full rounded-md border border-hairline bg-canvas pl-9 pr-3 text-body-sm outline-hidden transition-shadow focus:border-primary focus:ring-[3px] focus:ring-primary/20"
         />
       </label>
       {children}
@@ -113,7 +113,7 @@ export function RowActions({
   return (
     <div className="flex items-center justify-end gap-xxs">
       <Link to={lp(editTo)} className={smallBtn} aria-label={t.admin.edit}>
-        <Pencil className="size-3.5" /> <span className="hidden sm:inline">{t.admin.edit}</span>
+        <Pencil className="size-3.5" /> <span className="sr-only sm:not-sr-only">{t.admin.edit}</span>
       </Link>
       {deleteId ? (
         <Form method="post">

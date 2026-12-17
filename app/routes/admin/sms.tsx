@@ -6,7 +6,7 @@ import { AddButton, EmptyRow, FormError, PageHeader, Pager, Pill, SearchBox, Sel
 import { ProviderBadge } from "~/components/wallet/ProviderBadge";
 import type { Prisma } from "~/generated/prisma/client";
 import { okToast, requireStaff } from "~/lib/admin.server";
-import { approveHeldSms, rereadSms } from "~/lib/sms.server";
+import { approveHeldSms, rereadSms, restoreSms } from "~/lib/sms.server";
 import { db } from "~/lib/db.server";
 import { formatDateTime, formatPrice } from "~/lib/format";
 import { getDictionary, interpolate } from "~/lib/i18n";
@@ -107,8 +107,7 @@ export async function action({ request, params }: Route.ActionArgs) {
     return data({ ok: false, error: result === "duplicate" ? t.admin.sms.duplicate : t.admin.sms.rereadUnchanged }, { status: 400 });
   }
   // Only an SMS that was read as incoming money can go back to the inbox.
-  if (form.get("intent") === "restore" && sms.status === "IGNORED" && sms.trxId && sms.amountMinor) {
-    await db.walletSms.update({ where: { id }, data: { status: "PARSED" } });
+  if (form.get("intent") === "restore" && (await restoreSms(id))) {
     return okToast(request, t.admin.sms.restored, { ok: true });
   }
   return { ok: false };
@@ -220,7 +219,7 @@ export default function SmsInbox({ loaderData, actionData }: Route.ComponentProp
                     <input type="hidden" name="id" value={x.id} />
                     <input type="hidden" name="intent" value="approve" />
                     <button type="submit" className={smallBtn} title={s.approveHint}>
-                      <CheckCheck className="size-3.5" /> <span className="hidden sm:inline">{s.approve}</span>
+                      <CheckCheck className="size-3.5" /> <span className="sr-only sm:not-sr-only">{s.approve}</span>
                     </button>
                   </Form>
                 ) : null}
@@ -229,7 +228,7 @@ export default function SmsInbox({ loaderData, actionData }: Route.ComponentProp
                     <input type="hidden" name="id" value={x.id} />
                     <input type="hidden" name="intent" value="reread" />
                     <button type="submit" className={smallBtn} title={s.rereadHint}>
-                      <RefreshCw className="size-3.5" /> <span className="hidden sm:inline">{s.reread}</span>
+                      <RefreshCw className="size-3.5" /> <span className="sr-only sm:not-sr-only">{s.reread}</span>
                     </button>
                   </Form>
                 ) : !x.paymentId && (x.status === "PARSED" || x.canRestore) ? (
@@ -238,7 +237,7 @@ export default function SmsInbox({ loaderData, actionData }: Route.ComponentProp
                     <input type="hidden" name="intent" value={x.status === "PARSED" ? "ignore" : "restore"} />
                     <button type="submit" className={smallBtn}>
                       {x.status === "PARSED" ? <EyeOff className="size-3.5" /> : <RotateCcw className="size-3.5" />}
-                      <span className="hidden sm:inline">{x.status === "PARSED" ? s.ignore : s.restore}</span>
+                      <span className="sr-only sm:not-sr-only">{x.status === "PARSED" ? s.ignore : s.restore}</span>
                     </button>
                   </Form>
                 ) : null}

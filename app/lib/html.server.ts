@@ -1,5 +1,4 @@
 import sanitizeHtml from "sanitize-html";
-import { looksLikeHtml } from "./html";
 
 /**
  * Rich text from the editor (wallet instructions, invoice notes). Only formatting survives: no
@@ -40,10 +39,14 @@ const RICH_TEXT: sanitizeHtml.IOptions = {
   },
 };
 
-/** Clean editor HTML. Plain text is kept as text (escaped when rendered). Empty editor → "". */
+const escapeText = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/** Clean editor HTML to the tags and styles RichContent renders. An empty editor gives "". */
 export function sanitizeRichText(value: string): string {
   const v = value.trim();
-  if (!v || !looksLikeHtml(v)) return v;
-  const clean = sanitizeHtml(v, RICH_TEXT).trim();
+  if (!v) return "";
+  // The editor always sends HTML; anything else (a form posted without it) becomes paragraphs.
+  const html = /<\/?[a-z][\s\S]*?>/i.test(v) ? v : v.split(/\n{2,}/).map((block) => `<p>${escapeText(block).replace(/\n/g, "<br>")}</p>`).join("");
+  const clean = sanitizeHtml(html, RICH_TEXT).trim();
   return clean.replace(/<p>(\s|&nbsp;|<br\s*\/?>)*<\/p>/gi, "").trim() ? clean : "";
 }

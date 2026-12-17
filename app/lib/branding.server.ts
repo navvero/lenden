@@ -3,8 +3,9 @@ import { brandShades, HEX } from "./color";
 import type { Branding } from "./branding";
 import { DEFAULT_BRAND_NAME, getDictionary, type Locale } from "./i18n";
 import { readSetting } from "./setting-store.server";
+import { httpUrl } from "./validation";
 
-const mediaUrl = z.union([z.literal(""), z.url()]).default("");
+const mediaUrl = z.union([z.literal(""), httpUrl()]).default("");
 
 /** Admin → Settings → Branding, stored in the "branding" setting row. Empty means Lenden's own. */
 export const brandingSchema = z.object({
@@ -20,15 +21,9 @@ export const brandingSchema = z.object({
 });
 type BrandingSettings = z.infer<typeof brandingSchema>;
 
-/** Read field by field, so one bad stored value never blanks the rest. */
-const lenientSchema = z.object(
-  Object.fromEntries(Object.entries(brandingSchema.shape).map(([key, field]) => [key, field.catch("")])) as {
-    [K in keyof typeof brandingSchema.shape]: z.ZodCatch<(typeof brandingSchema.shape)[K]>;
-  },
-);
-
+/** The stored branding (only ever saved through the schema above), with defaults for anything not set. */
 export async function getBrandingSettings(): Promise<BrandingSettings> {
-  return lenientSchema.parse(await readSetting("branding")) as BrandingSettings;
+  return brandingSchema.parse(await readSetting("branding"));
 }
 
 /** The site's branding for pages in `locale`. */

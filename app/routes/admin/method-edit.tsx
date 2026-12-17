@@ -1,5 +1,6 @@
 import { data, Form } from "react-router";
 import { z } from "zod";
+import { httpUrl } from "~/lib/validation";
 import type { Route } from "./+types/method-edit";
 import { MediaUrlField } from "~/components/admin/MediaUrlField";
 import { Check, DangerZone, Field, FormError, FormFooter, FormSection, PageHeader, Panel, Select } from "~/components/admin/ui";
@@ -28,8 +29,8 @@ const optionalMinor = z.number().int().min(0).nullable();
 const schema = z.object({
   kind: z.enum(["BANK", "QR"]),
   label: z.string().trim().min(2).max(60),
-  logoUrl: z.union([z.literal(""), z.url()]).transform((v) => v || null),
-  qrUrl: z.union([z.literal(""), z.url()]).transform((v) => v || null),
+  logoUrl: z.union([z.literal(""), httpUrl()]).transform((v) => v || null),
+  qrUrl: z.union([z.literal(""), httpUrl()]).transform((v) => v || null),
   bankName: text(80),
   accountName: text(80),
   accountNumber: text(40),

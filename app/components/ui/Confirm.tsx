@@ -46,7 +46,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
         }}
         onClick={(e) => e.target === ref.current && finish(false)}
         aria-labelledby="confirm-title"
-        className="m-auto w-[min(26rem,calc(100%-32px))] rounded-xl bg-canvas p-0 text-ink shadow-lg backdrop:bg-surface-dark/60"
+        className="m-auto w-[min(26rem,calc(100%-32px))] rounded-xl bg-canvas p-0 text-ink shadow-raised backdrop:bg-surface-dark/60"
       >
         {state ? (
           <div className="flex flex-col gap-md p-lg">
@@ -54,7 +54,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
               <span
                 className={clsx(
                   "inline-flex size-10 shrink-0 items-center justify-center rounded-full",
-                  tone === "danger" ? "bg-error/10 text-error" : "bg-primary/20 text-ink",
+                  tone === "danger" ? "bg-error-soft text-error" : "bg-primary-soft text-ink",
                 )}
               >
                 <AlertTriangle className="size-5" />

@@ -6,7 +6,7 @@ import { PhoneField } from "~/components/ui/PhoneField";
 import { redirectToast, requireStaff, takaToMinor } from "~/lib/admin.server";
 import { getDictionary, localizePath } from "~/lib/i18n";
 import { metaT, pageMeta } from "~/lib/meta";
-import { createPayment } from "~/lib/payments.server";
+import { createPayment, MAX_PAYMENT_MINOR } from "~/lib/payments.server";
 import { requireLocale } from "~/lib/route.server";
 import { paymentExpiryMinutes } from "~/lib/settings.server";
 import { useT } from "~/lib/use-app";
@@ -20,7 +20,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 }
 
 const schema = z.object({
-  amountMinor: z.number().int().min(100).max(100_000_000),
+  amountMinor: z.number().int().min(100).max(MAX_PAYMENT_MINOR),
   description: z.string().trim().min(2).max(200),
   customerName: z.string().trim().max(80),
   customerPhone: z.union([z.literal(""), bdPhone]),

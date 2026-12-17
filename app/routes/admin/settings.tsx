@@ -11,7 +11,7 @@ import { saveSettings } from "~/lib/setting-store.server";
 import { whiteContrast } from "~/lib/color";
 import { ALERT_EVENTS } from "~/lib/alerts";
 import { timeZoneOptions } from "~/lib/timezone";
-import { getNotifySettings, notifySchema, sendToChannel } from "~/lib/notify.server";
+import { AlertError, getNotifySettings, notifySchema, sendToChannel } from "~/lib/notify.server";
 import { brandDictionary, brandingSchema, getBrandingSettings } from "~/lib/branding.server";
 import { DEFAULT_BRAND_COLOR } from "~/lib/branding";
 import { generalSettingsSchema, getExtraSenders, getGeneralSettings, splitSenders } from "~/lib/settings.server";
@@ -60,7 +60,8 @@ export async function action({ request, params }: Route.ActionArgs) {
       await sendToChannel(parsed.data, channel, t.alerts.test);
       return okToast(request, t.admin.settings.alertsTestSent, { error: null as string | null });
     } catch (error) {
-      return data({ error: interpolate(t.admin.settings.alertsTestFailed, { reason: error instanceof Error ? error.message : "?" }) }, { status: 400 });
+      if (!(error instanceof AlertError)) throw error;
+      return data({ error: t.admin.settings.alertsTestFailed[error.reason] }, { status: 400 });
     }
   }
   const parsed = generalSettingsSchema.safeParse(Object.fromEntries(form));

@@ -1,6 +1,12 @@
 import { z } from "zod";
 
 /**
+ * A web address (http or https only). Plain `z.url()` also takes `javascript:` and `data:` URLs,
+ * which would run script when the page links or redirects to them.
+ */
+export const httpUrl = () => z.url({ protocol: /^https?$/ });
+
+/**
  * Bangladeshi mobile number (013–019), stored with the country code: +8801XXXXXXXXX.
  * Accepts +880, 880 or 0 prefixes, spaces, dashes and Bangla digits.
  */

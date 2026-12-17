@@ -9,12 +9,13 @@ import { CopyButton } from "~/components/ui/CopyButton";
 import { ProviderBadge } from "~/components/wallet/ProviderBadge";
 import { okToast, requireStaff, takaToMinor } from "~/lib/admin.server";
 import { db } from "~/lib/db.server";
+import { deliveryProblem } from "~/lib/delivery-error";
 import { formatDateTime, formatPrice } from "~/lib/format";
 import { getDictionary, interpolate } from "~/lib/i18n";
 import { metaT, pageMeta } from "~/lib/meta";
 import { approveProof, rejectProof, submissionFields } from "~/lib/methods.server";
 import { isWaiting } from "~/lib/payment-state";
-import { cancelPayment, confirmSmartManually, expireStalePayments, markPaidWithoutSms, matchManually, refundableMinor, refundPayment, reverseSmartPayment } from "~/lib/payments.server";
+import { cancelPayment, confirmSmartManually, expireStalePayments, markPaidWithoutSms, matchManually, MAX_PAYMENT_MINOR, refundableMinor, refundPayment, reverseSmartPayment } from "~/lib/payments.server";
 import { checkoutUrl } from "~/lib/site.server";
 import { redeliver } from "~/lib/webhooks.server";
 import { formatPhone } from "~/lib/phone";
@@ -142,7 +143,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   }
   if (intent === "approve-proof") {
     const received = takaToMinor(form.get("received"));
-    if (!received) return data({ error: t.admin.wallets.badAmount }, { status: 400 });
+    if (!received || received > MAX_PAYMENT_MINOR) return data({ error: t.admin.wallets.badAmount }, { status: 400 });
     const note = String(form.get("note") ?? "").trim().slice(0, 300) || null;
     return (await approveProof(id, user.id, received, note)) ? okToast(request, p.markedPaid, { error: null as string | null }) : data({ error: p.notOpen }, { status: 400 });
   }
@@ -456,7 +457,7 @@ export default function PaymentDetail({ loaderData, actionData }: Route.Componen
                     <td>
                       <Pill className={webhookTone[d.status]}>{t.admin.apps.statuses[d.status]}</Pill>
                     </td>
-                    <td className="text-caption">{d.code ?? d.error ?? "—"}</td>
+                    <td className="text-caption">{deliveryProblem(t, d.code, d.error)}</td>
                     <td>
                       <Form method="post" className="flex justify-end">
                         <input type="hidden" name="intent" value="redeliver" />

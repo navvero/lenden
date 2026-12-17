@@ -23,9 +23,10 @@ export async function findOpenSession(token: string) {
   if (!token || token.length > 64) return null;
   const session = await db.phoneUploadSession.findUnique({
     where: { tokenHash: hashToken(token) },
-    include: { _count: { select: { media: true } } },
+    include: { _count: { select: { media: true } }, user: { select: { isActive: true } } },
   });
-  if (!session || session.closedAt || session.expiresAt < new Date()) return null;
+  // A team member who was turned off can't keep uploading through a link they opened earlier.
+  if (!session || session.closedAt || session.expiresAt < new Date() || !session.user.isActive) return null;
   return session;
 }
 

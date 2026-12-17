@@ -8,10 +8,13 @@ import { db } from "./db.server";
 const TTL_MS = 60_000;
 const cache = new Map<string, { value: Record<string, unknown>; expires: number }>();
 
-/** The stored object for `key`, or `{}` when nothing (or something malformed) is stored. */
-export async function readSetting(key: string): Promise<Record<string, unknown>> {
+/**
+ * The stored object for `key`, or `{}` when nothing is stored. `fresh` skips the copy kept in
+ * memory, for values another instance may have just written (the cron's bookkeeping).
+ */
+export async function readSetting(key: string, { fresh = false } = {}): Promise<Record<string, unknown>> {
   const hit = cache.get(key);
-  if (hit && hit.expires > Date.now()) return hit.value;
+  if (!fresh && hit && hit.expires > Date.now()) return hit.value;
   const row = await db.setting.findUnique({ where: { key } });
   const value = row?.value && typeof row.value === "object" && !Array.isArray(row.value) ? (row.value as Record<string, unknown>) : {};
   cache.set(key, { value, expires: Date.now() + TTL_MS });

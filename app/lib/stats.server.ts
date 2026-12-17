@@ -10,7 +10,7 @@ type Money = { paidAmountMinor: number | null; amountMinor: number; feeMinor: nu
 /** What a paid payment brought in and kept: what arrived (or what was due, when paid without SMS) less refunds. */
 export const received = (p: Money) => (p.paidAmountMinor ?? p.amountMinor + p.feeMinor) - p.refundedMinor;
 
-export type Totals = { count: number; amountMinor: number };
+type Totals = { count: number; amountMinor: number };
 
 function sum(rows: Money[]): Totals {
   return { count: rows.length, amountMinor: rows.reduce((s, p) => s + received(p), 0) };

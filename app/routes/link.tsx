@@ -13,6 +13,7 @@ import { formatPrice } from "~/lib/format";
 import { getDictionary, interpolate, localizePath, pick } from "~/lib/i18n";
 import { linkState, startLinkPayment } from "~/lib/links.server";
 import { methodFields } from "~/lib/methods.server";
+import { MAX_PAYMENT_MINOR } from "~/lib/payments.server";
 import { clientIp, hit, isLimited } from "~/lib/rate-limit.server";
 import { requireLocale } from "~/lib/route.server";
 import { checkoutBusiness, getGeneralSettings } from "~/lib/settings.server";
@@ -60,7 +61,8 @@ export async function action({ request, params }: Route.ActionArgs) {
   if (amountMinor == null) {
     const typed = takaToMinor(form.get("amount"));
     const min = link.minAmountMinor ?? 100;
-    if (typed == null || Number.isNaN(typed) || typed < min || (link.maxAmountMinor != null && typed > link.maxAmountMinor)) errors.amount = t.badAmount;
+    const max = link.maxAmountMinor ?? MAX_PAYMENT_MINOR;
+    if (typed == null || Number.isNaN(typed) || typed < min || typed > max) errors.amount = t.badAmount;
     else amountMinor = typed;
   }
   const name = String(form.get("name") ?? "").trim().slice(0, 80);

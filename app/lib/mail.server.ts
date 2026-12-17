@@ -9,9 +9,8 @@ import { brandDictionary, getBrandingSettings, siteBranding } from "./branding.s
 import { getGeneralSettings, ownerLocale, systemTimeZone } from "./settings.server";
 import { publicOrigin } from "./site.server";
 import { walletName } from "./wallets";
-import { deliver } from "~/lib/platform/mail-transport.server";
-import type { SmtpConfig } from "~/lib/platform/mail-types";
-import { runAfterResponse } from "~/lib/platform/context.server";
+import nodemailer, { type Transporter } from "nodemailer";
+import { runAfterResponse } from "./background.server";
 
 /**
  * Transactional email over SMTP, configured from env:
@@ -22,9 +21,10 @@ import { runAfterResponse } from "~/lib/platform/context.server";
  * MAIL_FROM_NAME, MAIL_FROM_EMAIL   sender
  * ADMIN_NOTIFY_EMAIL          owner notifications; falls back to the email in Admin → Settings
  *
- * Sending never throws: a failed email must not break a payment or an admin action. The transport
- * is nodemailer (platform/mail-transport.server.ts).
+ * Sending never throws: a failed email must not break a payment or an admin action.
  */
+type SmtpConfig = { host: string; port: number; secure: boolean; user?: string; pass?: string };
+
 function smtpConfig(): SmtpConfig | null {
   const host = process.env.SMTP_HOST?.trim();
   if (!host) return null;
@@ -41,14 +41,25 @@ async function sender() {
   return { name, email };
 }
 
-export async function send(to: string | null | undefined, subject: string, html: string) {
+/** One nodemailer transport per process. */
+let transporter: Transporter | undefined;
+
+function transport(smtp: SmtpConfig) {
+  transporter ??= nodemailer.createTransport({ host: smtp.host, port: smtp.port, secure: smtp.secure, auth: smtp.user ? { user: smtp.user, pass: smtp.pass } : undefined });
+  return transporter;
+}
+
+/** Send one email. Never throws; true when the SMTP server accepted it. */
+async function send(to: string | null | undefined, subject: string, html: string) {
   const smtp = smtpConfig();
   const from = await sender();
-  if (!smtp || !from || !to) return;
+  if (!smtp || !from || !to) return false;
   try {
-    await deliver(smtp, { fromName: from.name, fromEmail: from.email, to, subject, html });
+    await transport(smtp).sendMail({ from: `"${from.name.replace(/"/g, "")}" <${from.email}>`, to, subject, html });
+    return true;
   } catch (error) {
     console.error("Email failed:", subject, error);
+    return false;
   }
 }
 
@@ -71,7 +82,7 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
 /** Stands in for the brand colour in `button()`; `layout()` fills it in. */
 const BRAND_COLOR = "{{brandColor}}";
 
-export async function layout(locale: Locale, title: string, bodyHtml: string) {
+async function layout(locale: Locale, title: string, bodyHtml: string) {
   const [t, general, branding] = await Promise.all([brandDictionary(locale), getGeneralSettings(), getBrandingSettings()]);
   // Payers see the business; the team's own emails carry the product name.
   const name = general.businessName || t.brand.name;
@@ -89,8 +100,8 @@ ${bodyHtml.replaceAll(BRAND_COLOR, branding.color || DEFAULT_BRAND_COLOR)}
 </div></body></html>`;
 }
 
-export const p = (text: string) => `<p style="margin:0 0 12px">${esc(text)}</p>`;
-export const button = (href: string, label: string) =>
+const p = (text: string) => `<p style="margin:0 0 12px">${esc(text)}</p>`;
+const button = (href: string, label: string) =>
   `<p style="margin:20px 0 4px"><a href="${esc(href)}" style="background:${BRAND_COLOR};color:#ffffff;padding:12px 18px;border-radius:10px;text-decoration:none;font-weight:bold;display:inline-block">${esc(label)}</a></p>`;
 const rowsTable = (rows: [string, string][]) =>
   `<table style="width:100%;border-collapse:collapse;font-size:14px;margin:8px 0">${rows
@@ -274,8 +285,7 @@ export async function sendInvoiceEmail(invoiceId: string, link: string) {
     [m.total, formatPrice(invoice.totalMinor, locale)],
     ...(invoice.dueDate ? [[m.due, formatDate(invoice.dueDate, locale, await systemTimeZone())] as [string, string]] : []),
   ];
-  await send(invoice.customerEmail, subject, await layout(locale, subject, p(interpolate(m.body, { name: invoice.customerName.split(" ")[0] })) + rowsTable(rows) + button(link, m.cta)));
-  return true;
+  return send(invoice.customerEmail, subject, await layout(locale, subject, p(interpolate(m.body, { name: invoice.customerName.split(" ")[0] })) + rowsTable(rows) + button(link, m.cta)));
 }
 
 /** A reminder for an open invoice: due soon, or overdue. */

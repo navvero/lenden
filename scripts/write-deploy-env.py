@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
 """
-Write the production .env from GitHub Actions secrets and variables.
+Write the production settings file from GitHub Actions secrets and variables.
 
-The keys come from .env.example, so a new setting only needs a line there and an entry in the
-workflow's "Generate .env" step. Every value is single-quoted so the entrypoint can source the
-file with sh; a value containing a single quote is rejected instead of being written wrongly.
+  scripts/write-deploy-env.py           .env for the Docker server (production.yml)
+  scripts/write-deploy-env.py --vercel  .env.production for the Vercel function (vercel.yml)
+
+The keys come from .env.example, so a new setting only needs a line there and an entry in each
+workflow. Every value is single-quoted, so neither the entrypoint's sh nor Node's env-file reader
+expands `$`, backticks or `#` in it; a value containing a single quote is rejected instead of
+being written wrongly. The first admin's SEED_ADMIN_* values are written only while RUN_DB_SEED is
+"true" (Docker); Vercel never gets them, because the workflow seeds from the runner.
 """
 from __future__ import annotations
 
+import argparse
 import os
 import re
 import sys
@@ -16,6 +22,10 @@ from pathlib import Path
 KEY_RE = re.compile(r"^([A-Z][A-Z0-9_]*)=")
 
 REQUIRED_KEYS = ["DATABASE_URL", "SESSION_SECRET", "SITE_URL", "CRON_SECRET"]
+
+# Read only by the Docker container (entrypoint.sh), never by the app itself.
+CONTAINER_KEYS = {"PORT", "RUN_DB_MIGRATIONS", "RUN_DB_SEED", "CRON_INTERVAL_SECONDS"}
+SEED_PREFIX = "SEED_ADMIN_"
 
 DEFAULTS = {
     "PORT": "3000",
@@ -50,6 +60,9 @@ def single_quote(key: str, value: str) -> str:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--vercel", action="store_true", help="write .env.production for the Vercel function")
+    vercel = parser.parse_args().vercel
     root = Path.cwd()
     example = root / ".env.example"
     if not example.is_file():
@@ -57,6 +70,8 @@ def main() -> int:
         return 1
 
     keys = keys_from_example(example)
+    if vercel:
+        keys = [key for key in keys if key not in CONTAINER_KEYS and not key.startswith(SEED_PREFIX)]
     if not keys:
         print(f"No keys found in {example}", file=sys.stderr)
         return 1
@@ -68,22 +83,32 @@ def main() -> int:
             raw = DEFAULTS[key]
         values[key] = raw.replace("\r\n", "\n")
 
+    if not vercel and values.get("RUN_DB_SEED") != "true":
+        for key in keys:
+            if key.startswith(SEED_PREFIX):
+                values[key] = ""
+
     missing = [key for key in REQUIRED_KEYS if not values.get(key)]
     if missing:
         print(f"Missing required settings: {', '.join(missing)}", file=sys.stderr)
         return 1
 
+    if not values["SITE_URL"].startswith(("https://", "http://")):
+        print("SITE_URL must be the full address, e.g. https://pay.example.com", file=sys.stderr)
+        return 1
+
     for key in ("PORT", "CRON_INTERVAL_SECONDS"):
-        if not values[key].isdigit():
+        if key in values and not values[key].isdigit():
             print(f"{key} must be a number (got: {values[key]})", file=sys.stderr)
             return 1
 
-    out = root / ".env"
+    out = root / (".env.production" if vercel else ".env")
     with out.open("w", encoding="utf-8") as handle:
         for key in keys:
             handle.write(f"{key}={single_quote(key, values[key])}\n")
+    out.chmod(0o600)
 
-    print(f"Wrote {out} ({len(keys)} keys, PORT={values['PORT']})")
+    print(f"Wrote {out.name} ({len(keys)} keys)")
     return 0
 
 

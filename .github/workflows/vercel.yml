@@ -7,6 +7,9 @@ on:
 
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 env:
   GITHUB_ACTOR: ${{ github.actor }}
 
@@ -20,11 +23,11 @@ jobs:
     runs-on: ubuntu-latest
     environment: production
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
-          node-version: 22
+          node-version-file: .nvmrc
 
       - name: Enable Yarn
         run: corepack enable
@@ -41,32 +44,32 @@ jobs:
       - name: Pull Vercel Environment Information
         run: vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
 
+      # Values go through env and a script that single-quotes them, so `$`, backticks or `#` in a
+      # secret are written as they are (see scripts/write-deploy-env.py).
       - name: Inject env from GitHub Secrets
-        run: |
-          cat > .env.production << EOF
-          DATABASE_URL=${{ secrets.VC_DATABASE_URL }}
-          SESSION_SECRET=${{ secrets.VC_SESSION_SECRET }}
-          SITE_URL=${{ vars.VC_SITE_URL }}
-          S3_PROVIDER=${{ vars.VC_S3_PROVIDER }}
-          S3_ENDPOINT=${{ vars.VC_S3_ENDPOINT }}
-          S3_REGION=${{ vars.VC_S3_REGION }}
-          S3_BUCKET=${{ vars.VC_S3_BUCKET }}
-          S3_ACCESS_KEY_ID=${{ secrets.VC_S3_ACCESS_KEY_ID }}
-          S3_SECRET_ACCESS_KEY=${{ secrets.VC_S3_SECRET_ACCESS_KEY }}
-          S3_PUBLIC_URL=${{ vars.VC_S3_PUBLIC_URL }}
-          S3_FOLDER=${{ vars.VC_S3_FOLDER }}
-          S3_PUBLIC_ACL=${{ vars.VC_S3_PUBLIC_ACL }}
-          SMTP_HOST=${{ vars.VC_SMTP_HOST }}
-          SMTP_PORT=${{ vars.VC_SMTP_PORT }}
-          SMTP_SECURE=${{ vars.VC_SMTP_SECURE }}
-          SMTP_USER=${{ secrets.VC_SMTP_USER }}
-          SMTP_PASS=${{ secrets.VC_SMTP_PASS }}
-          MAIL_FROM_NAME=${{ vars.VC_MAIL_FROM_NAME }}
-          MAIL_FROM_EMAIL=${{ vars.VC_MAIL_FROM_EMAIL }}
-          ADMIN_NOTIFY_EMAIL=${{ vars.VC_ADMIN_NOTIFY_EMAIL }}
-          CRON_SECRET=${{ secrets.VC_CRON_SECRET }}
-          EOF
-          sed -i 's/^[[:space:]]*//' .env.production
+        env:
+          DATABASE_URL: ${{ secrets.VC_DATABASE_URL }}
+          SESSION_SECRET: ${{ secrets.VC_SESSION_SECRET }}
+          SITE_URL: ${{ vars.VC_SITE_URL }}
+          S3_PROVIDER: ${{ vars.VC_S3_PROVIDER }}
+          S3_ENDPOINT: ${{ vars.VC_S3_ENDPOINT }}
+          S3_REGION: ${{ vars.VC_S3_REGION }}
+          S3_BUCKET: ${{ vars.VC_S3_BUCKET }}
+          S3_ACCESS_KEY_ID: ${{ secrets.VC_S3_ACCESS_KEY_ID }}
+          S3_SECRET_ACCESS_KEY: ${{ secrets.VC_S3_SECRET_ACCESS_KEY }}
+          S3_PUBLIC_URL: ${{ vars.VC_S3_PUBLIC_URL }}
+          S3_FOLDER: ${{ vars.VC_S3_FOLDER }}
+          S3_PUBLIC_ACL: ${{ vars.VC_S3_PUBLIC_ACL }}
+          SMTP_HOST: ${{ vars.VC_SMTP_HOST }}
+          SMTP_PORT: ${{ vars.VC_SMTP_PORT }}
+          SMTP_SECURE: ${{ vars.VC_SMTP_SECURE }}
+          SMTP_USER: ${{ secrets.VC_SMTP_USER }}
+          SMTP_PASS: ${{ secrets.VC_SMTP_PASS }}
+          MAIL_FROM_NAME: ${{ vars.VC_MAIL_FROM_NAME }}
+          MAIL_FROM_EMAIL: ${{ vars.VC_MAIL_FROM_EMAIL }}
+          ADMIN_NOTIFY_EMAIL: ${{ vars.VC_ADMIN_NOTIFY_EMAIL }}
+          CRON_SECRET: ${{ secrets.VC_CRON_SECRET }}
+        run: python3 scripts/write-deploy-env.py --vercel
 
       - name: Build Project Artifacts
         env:

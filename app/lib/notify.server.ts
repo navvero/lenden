@@ -32,29 +32,38 @@ export const notifySchema = z.object({
 type NotifySettings = z.infer<typeof notifySchema>;
 
 export async function getNotifySettings(): Promise<NotifySettings> {
-  const parsed = notifySchema.safeParse(await readSetting("notify"));
-  return parsed.success ? parsed.data : notifySchema.parse({});
+  return notifySchema.parse(await readSetting("notify"));
 }
 
 const TIMEOUT_MS = 8000;
 
+/** Why a chat alert didn't go out: the service refused it, or it couldn't be reached. */
+export class AlertError extends Error {
+  constructor(readonly reason: "rejected" | "unreachable") {
+    super(reason);
+  }
+}
+
 async function post(url: string, body: unknown) {
-  const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(TIMEOUT_MS) });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  let response: Response;
+  try {
+    response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(TIMEOUT_MS) });
+  } catch (error) {
+    console.error("Chat alert failed:", error);
+    throw new AlertError("unreachable");
+  }
+  if (!response.ok) throw new AlertError("rejected");
 }
 
 type Channel = "telegram" | "discord" | "slack";
 
-/** Send one text to one channel; throws on failure (the settings test shows it). */
+/** Send one text to one configured channel; throws an AlertError on failure (the settings test shows it). */
 export async function sendToChannel(settings: NotifySettings, channel: Channel, text: string) {
   if (channel === "telegram") {
-    if (!settings.telegramToken || !settings.telegramChatId) throw new Error("not configured");
-    await post(`https://api.telegram.org/bot${settings.telegramToken}/sendMessage`, { chat_id: settings.telegramChatId, text, disable_web_page_preview: true });
+    if (settings.telegramToken && settings.telegramChatId) await post(`https://api.telegram.org/bot${settings.telegramToken}/sendMessage`, { chat_id: settings.telegramChatId, text, disable_web_page_preview: true });
   } else if (channel === "discord") {
-    if (!settings.discordUrl) throw new Error("not configured");
-    await post(settings.discordUrl, { content: text.slice(0, 1900) });
-  } else {
-    if (!settings.slackUrl) throw new Error("not configured");
+    if (settings.discordUrl) await post(settings.discordUrl, { content: text.slice(0, 1900) });
+  } else if (settings.slackUrl) {
     await post(settings.slackUrl, { text });
   }
 }

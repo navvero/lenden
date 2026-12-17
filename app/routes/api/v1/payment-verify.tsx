@@ -11,10 +11,9 @@ import { PROVIDER_SLUGS } from "~/lib/wallets";
 const PROBLEMS = {
   closed: "The payment is no longer pending.",
   used: "This TrxID has already paid a payment.",
-  amount_low: "The money sent with this TrxID is less than the payment.",
+  amount_low: "The money sent with this TrxID is less than the payment and its fee.",
   too_old: "This TrxID's SMS is from before the payment was made.",
   ignored: "This TrxID's SMS was set aside and can't pay a payment.",
-  wallet: "No wallet can take this payment.",
 } as const;
 
 const schema = z.object({
@@ -41,7 +40,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   const payment = await db.payment.findFirst({ where: { publicId: params.id, appId: app.id } });
   if (!payment) return apiError(404, "not_found", "No such payment for this app.");
   const provider = body.provider.toUpperCase();
-  const wallet = (await walletsFor(payment.amountMinor)).find((w) => w.provider === provider && (trxId || w.matchByPayer));
+  const wallet = (await walletsFor(payment.amountMinor, { dailyLimit: false })).find((w) => w.provider === provider && (trxId || w.matchByPayer));
   if (!wallet) return apiError(422, "no_wallet", `No active ${body.provider} wallet can take this amount${trxId ? "" : " by payer number"}.`);
   const result = trxId ? await submitTrxId(payment, wallet, trxId) : await submitPayer(payment, wallet, payer!.data!);
   const fresh = await db.payment.findUniqueOrThrow({ where: { id: payment.id }, include: { wallet: { select: { provider: true, number: true } } } });

@@ -1,6 +1,7 @@
 import { createCookieSessionStorage } from "react-router";
 
-type SessionData = { userId: string };
+/** `v` is the user's `sessionVersion` when the cookie was issued. */
+type SessionData = { userId: string; v: number };
 type FlashData = { toast: { kind: "success" | "error"; message: string } };
 
 const secret = process.env.SESSION_SECRET;

@@ -14,9 +14,9 @@ export async function dailySummary(now = new Date()) {
   const zone = await systemTimeZone();
   if (hourIn(now, zone) < SUMMARY_HOUR) return false;
   const yesterday = dateKey(dayStart(now, zone, 1), zone);
-  const jobs = await readSetting("jobs");
+  const jobs = await readSetting("jobs", { fresh: true });
   if (jobs.dailySummaryFor === yesterday) return false;
-  // Marked first, so two cron runs at once can't both send it.
+  // Marked before sending; cron runs never overlap (see the cron route), so it goes out once.
   await saveSettings({ jobs: { ...jobs, dailySummaryFor: yesterday } as Record<string, string> });
   queueEmail(() => sendDailySummaryEmail(dayStart(now, zone, 1), dayStart(now, zone)));
   return true;

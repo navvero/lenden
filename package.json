@@ -80,5 +80,9 @@
   "engines": {
     "node": "22.x"
   },
-  "packageManager": "yarn@4.19.0"
+  "packageManager": "yarn@4.19.0",
+  "resolutions": {
+    "effect": "3.22.6",
+    "node-gyp": "13.2.0"
+  }
 }

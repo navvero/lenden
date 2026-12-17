@@ -4,19 +4,19 @@ import type { WalletProvider } from "~/generated/prisma/enums";
 import { readSetting } from "./setting-store.server";
 import { DEFAULT_TIME_ZONE, isTimeZone } from "./timezone";
 import { PROVIDER_SENDERS } from "./sms-parser";
-import { bdPhone } from "./validation";
+import { bdPhone, httpUrl } from "./validation";
 
 /** Admin → Settings → General: who payers see on public pages and where notifications go. */
 export const generalSettingsSchema = z.object({
   /** Business or personal name shown on checkout pages, links and invoices. */
   businessName: z.string().trim().max(80).default(""),
   /** Logo from the media library (full URL). */
-  logoUrl: z.union([z.literal(""), z.url()]).default(""),
+  logoUrl: z.union([z.literal(""), httpUrl()]).default(""),
   /** Owner email: notifications and the contact line on public pages. */
   email: z.union([z.literal(""), z.email()]).default(""),
   /** Support phone with country code (+8801XXXXXXXXX). */
   phone: z.union([z.literal(""), bdPhone]).default(""),
-  website: z.union([z.literal(""), z.url()]).default(""),
+  website: z.union([z.literal(""), httpUrl()]).default(""),
   /** System timezone: where days start for the server's own work (see app/lib/timezone.ts). */
   timeZone: z.string().trim().refine(isTimeZone).default(DEFAULT_TIME_ZONE),
   /** Minutes a payer has to pay before a payment expires. */
@@ -38,21 +38,14 @@ export const generalSettingsSchema = z.object({
 });
 type GeneralSettings = z.infer<typeof generalSettingsSchema>;
 
-/** Read settings field by field, so one bad stored value never blanks the rest. */
-const lenientSchema = z.object(
-  Object.fromEntries(Object.entries(generalSettingsSchema.shape).map(([key, field]) => [key, (field as z.ZodType).catch("")])) as {
-    [K in keyof typeof generalSettingsSchema.shape]: z.ZodCatch<(typeof generalSettingsSchema.shape)[K]>;
-  },
-);
-
+/** The stored settings (only ever saved through the schema above), with defaults for anything not set. */
 export async function getGeneralSettings(): Promise<GeneralSettings> {
-  return lenientSchema.parse(await readSetting("general")) as GeneralSettings;
+  return generalSettingsSchema.parse(await readSetting("general"));
 }
 
 /** The system timezone from Settings (Asia/Dhaka until changed). */
 export async function systemTimeZone() {
-  const zone = (await getGeneralSettings()).timeZone;
-  return isTimeZone(zone) ? zone : DEFAULT_TIME_ZONE;
+  return (await getGeneralSettings()).timeZone;
 }
 
 /** Language of the owner's emails and chat alerts (Settings), Bangla by default. */

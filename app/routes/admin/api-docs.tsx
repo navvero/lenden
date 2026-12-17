@@ -81,9 +81,36 @@ curl -X POST ${base}/api/v1/payments/<id>/verify -H "Authorization: Bearer lak_�
 
 # The order was cancelled
 curl -X POST ${base}/api/v1/payments/<id>/cancel -H "Authorization: Bearer lak_…"`;
-  const errors = `HTTP 401 { "error": { "code": "unauthorized", "message": "…" } }
-HTTP 422 { "error": { "code": "invalid_request", "message": "amount: …" } }
-HTTP 429 { "error": { "code": "rate_limited", "message": "…" } }`;
+  const errors = `Every error: HTTP <status> { "error": { "code": "…", "message": "…" } }
+
+Any endpoint
+  401 unauthorized           missing, wrong or turned-off API key
+  404 not_found              no such payment for this app (or no payment with that externalId)
+  405 method_not_allowed     wrong HTTP method
+  429 rate_limited           more than 120 requests a minute
+
+POST /api/v1/payments
+  413 body_too_large         the body is larger than 256 KB
+  422 invalid_request        a field is missing or wrong; the message names it ("amount: …")
+  422 url_not_allowed        successUrl or cancelUrl isn't on the app's allowed domains
+  409 external_id_conflict   an open or paid payment with this externalId has another amount
+
+GET /api/v1/payments?externalId=…
+  400 missing_external_id    no externalId given
+
+POST /api/v1/payments/<id>/verify
+  422 invalid_request        send { trxId or payerNumber, provider }
+  422 invalid_trx_id         trxId isn't 6-20 letters and digits
+  422 invalid_payer_number   payerNumber isn't a Bangladeshi mobile number
+  422 no_wallet              no active wallet of that provider takes this amount
+  409 closed                 the payment is no longer pending
+  422 used                   this TrxID already paid a payment
+  422 amount_low             the money sent is less than the payment and its fee
+  422 too_old                the TrxID's SMS is from before the payment was made
+  422 ignored                the TrxID's SMS was set aside
+
+POST /api/v1/payments/<id>/cancel
+  409 not_pending            only pending payments can be cancelled`;
   const webhook = `POST <your webhook URL>
 X-Lenden-Event: payment.paid          // payment.paid | payment.expired | payment.cancelled | payment.refunded | ping
                                       // payment.cancelled can follow payment.paid when the owner reverses

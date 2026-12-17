@@ -90,7 +90,7 @@ export default function InvoicePage({ loaderData, actionData }: Route.ComponentP
           </div>
           <div className="sm:text-right">
             <p className="text-display-sm text-ink">{v.title}</p>
-            <p className="text-code text-[16px] text-body">{x.number}</p>
+            <p className="text-code text-body">{x.number}</p>
             {stamp ? (
               <span
                 className={clsx(

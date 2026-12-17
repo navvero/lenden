@@ -2,6 +2,7 @@ import { Eye, EyeOff, KeyRound, RefreshCw, Send } from "lucide-react";
 import { useState } from "react";
 import { data, Form, Link, useActionData } from "react-router";
 import { z } from "zod";
+import { httpUrl } from "~/lib/validation";
 import type { Route } from "./+types/app-edit";
 import { MediaUrlField } from "~/components/admin/MediaUrlField";
 import { Check, DangerZone, EmptyRow, Field, FormError, FormFooter, FormSection, PageHeader, Panel, Pill, smallBtn, smallPrimary, Table, TextArea, webhookTone } from "~/components/admin/ui";
@@ -10,6 +11,8 @@ import { CopyButton } from "~/components/ui/CopyButton";
 import { okToast, redirectToast, requireAdmin } from "~/lib/admin.server";
 import { newWebhookSecret, parseDomains, returnUrlAllowed, revokeApiKey, rotateApiKey } from "~/lib/apps.server";
 import { db } from "~/lib/db.server";
+import { deliveryProblem } from "~/lib/delivery-error";
+import { isPublicUrl } from "~/lib/net.server";
 import { formatDateTime, formatNumber } from "~/lib/format";
 import { getDictionary, interpolate, localizePath } from "~/lib/i18n";
 import { metaT, pageMeta } from "~/lib/meta";
@@ -55,7 +58,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   };
 }
 
-const optionalUrl = z.union([z.literal(""), z.url().max(500)]).transform((v) => v || null);
+const optionalUrl = z.union([z.literal(""), httpUrl().max(500)]).transform((v) => v || null);
 const schema = z.object({
   name: z.string().trim().min(2).max(60),
   logoUrl: optionalUrl,
@@ -108,6 +111,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   const { isActive, ...v } = parsed.data;
   const values = { ...v, allowedDomains: parseDomains(v.allowedDomains).join(", "), isActive: Boolean(isActive) };
   if (values.webhookUrl && process.env.NODE_ENV === "production" && !values.webhookUrl.startsWith("https://")) return data<ActionResult>({ error: a.httpsOnly }, { status: 400 });
+  if (values.webhookUrl && !(await isPublicUrl(values.webhookUrl))) return data<ActionResult>({ error: a.privateUrl }, { status: 400 });
   for (const url of [values.successUrl, values.cancelUrl]) {
     if (url && !returnUrlAllowed(values, url)) return data<ActionResult>({ error: interpolate(a.notAllowed, { url }) }, { status: 400 });
   }
@@ -231,7 +235,7 @@ export default function AppEdit({ loaderData }: Route.ComponentProps) {
             </div>
             {result?.ping ? (
               <p role="status" className={`mt-sm rounded-md p-sm text-body-sm ${result.ping.ok ? "bg-success-soft text-ink" : "bg-error-soft text-error"}`}>
-                {result.ping.ok ? interpolate(a.pingOk, { code: String(result.ping.code) }) : interpolate(a.pingFailed, { error: result.ping.error ?? "" })}
+                {result.ping.ok ? interpolate(a.pingOk, { code: String(result.ping.code) }) : interpolate(a.pingFailed, { error: deliveryProblem(t, result.ping.code, result.ping.error) })}
               </p>
             ) : null}
           </Panel>
@@ -267,13 +271,13 @@ export default function AppEdit({ loaderData }: Route.ComponentProps) {
                     <td>
                       {formatNumber(d.attempts, locale)}/{formatNumber(loaderData.maxAttempts, locale)}
                     </td>
-                    <td className="max-w-[16rem] break-words text-caption">{d.code ?? d.error ?? "—"}</td>
+                    <td className="max-w-[16rem] break-words text-caption">{deliveryProblem(t, d.code, d.error)}</td>
                     <td>
                       <Form method="post" className="flex justify-end">
                         <input type="hidden" name="intent" value="redeliver" />
                         <input type="hidden" name="deliveryId" value={d.id} />
                         <button type="submit" className={smallBtn}>
-                          <RefreshCw className="size-3.5" /> <span className="hidden sm:inline">{a.resend}</span>
+                          <RefreshCw className="size-3.5" /> <span className="sr-only sm:not-sr-only">{a.resend}</span>
                         </button>
                       </Form>
                     </td>

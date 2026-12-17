@@ -3,8 +3,6 @@ generator client {
   output   = "../app/generated/prisma"
 }
 
-/// The same client built for Cloudflare Workers (loads its query compiler as a Wasm module).
-
 datasource db {
   provider = "postgresql"
 }
@@ -31,6 +29,8 @@ model User {
   role         Role     @default(STAFF)
   locale       Locale   @default(bn)
   isActive     Boolean  @default(true)
+  /// Stored in the sign-in cookie; bumped when the password changes, so older cookies stop working.
+  sessionVersion Int    @default(0)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -492,7 +492,7 @@ model WebhookDelivery {
   id             String        @id @default(cuid())
   appId          String
   paymentId      String?
-  /// payment.paid | payment.expired | payment.cancelled | ping
+  /// payment.paid | payment.expired | payment.cancelled | payment.refunded | ping
   event          String
   payload        Json
   status         WebhookStatus @default(PENDING)

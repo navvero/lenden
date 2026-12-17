@@ -71,11 +71,14 @@ export async function alertOfflineDevices() {
     where: { isActive: true, keyHash: { not: null }, offlineAlertedAt: null, lastSeenAt: { lt: new Date(Date.now() - OFFLINE_ALERT_MS) } },
     select: { id: true },
   });
-  if (!quiet.length) return 0;
-  await db.device.updateMany({ where: { id: { in: quiet.map((d) => d.id) } }, data: { offlineAlertedAt: new Date() } });
+  let alerted = 0;
   for (const { id } of quiet) {
+    // Claimed one by one, so a phone that checked in meanwhile (or another run) isn't reported.
+    const claimed = await db.device.updateMany({ where: { id, offlineAlertedAt: null, lastSeenAt: { lt: new Date(Date.now() - OFFLINE_ALERT_MS) } }, data: { offlineAlertedAt: new Date() } });
+    if (!claimed.count) continue;
     queueEmail(() => sendDeviceOfflineEmail(id));
     alertOwner("offline", id);
+    alerted++;
   }
-  return quiet.length;
+  return alerted;
 }

@@ -46,4 +46,4 @@ curl -H "Authorization: Bearer $CRON_SECRET" http://localhost:5173/api/cron/run
 | `yarn db:seed` | First admin (never overwrites) |
 | `yarn db:studio` | Browse the database |
 
-Production runs either in Docker on your own server (GitHub Actions, blue/green switch on every push) or on Vercel (a second workflow, run by hand). Settings, both setups and the launch checklist: [DEPLOYMENT.md](DEPLOYMENT.md).
+Production runs either in Docker on your own server (GitHub Actions, blue/green switch on every push) or on Vercel (a second workflow). Both run on every push to `main`, so disable the one you don't use. Settings, both setups and the launch checklist: [DEPLOYMENT.md](DEPLOYMENT.md).

@@ -212,7 +212,7 @@ postgresql://lenden:<password>@100.x.y.z:5432/lenden
 
 1. Fill in [2.1](#21-app-settings-both-deployments) (plain names) and [2.2](#22-docker-only). Set `RUN_DB_SEED` to `true`.
 2. **Actions → Lenden Production Deployment.** If GitHub shows the workflow as disabled, select **Enable workflow**. Then **Run workflow** (or push to `main`). The new container applies the migrations and creates the first admin.
-3. Set `RUN_DB_SEED` back to `false`. The seed never touches an existing account, but the password need not stay in the server's `.env`.
+3. Set `RUN_DB_SEED` back to `false`. The next deploy writes the `SEED_ADMIN_*` values empty, so the password doesn't stay in the server's `.env` (the seed never touches an existing account anyway).
 4. Open `SITE_URL`, sign in at `/login` and change the password.
 
 After that, every push to `main` deploys.
@@ -239,7 +239,7 @@ On every push to `main` (or **Actions → CI-VERCEL-PRODUCTION → Run workflow*
 
 1. **Bypass Vercel Git Blocking**: makes `VERCEL_USER_EMAIL` the commit author, because Vercel refuses deployments whose commit author is not on the Vercel account.
 2. **Install Vercel CLI** and **Pull Vercel Environment Information** (links the runner to the project).
-3. **Inject env from GitHub Secrets**: writes the app settings (`VC_*`) into `.env.production`. `api/index.js` loads that file when a function starts; `vercel build` copies it into the function.
+3. **Inject env from GitHub Secrets**: `scripts/write-deploy-env.py --vercel` writes the app settings (`VC_*`) into `.env.production`, single-quoted so `$`, backticks and `#` survive (a single quote itself isn't allowed). `api/index.js` loads that file when a function starts; `vercel build` copies it into the function.
 4. **Build Project Artifacts**: `vercel build --prod`.
 5. **Apply Database Migrations** (unless `VC_RUN_DB_MIGRATIONS=false`) and **Create the First Admin** (only with `VC_RUN_DB_SEED=true`), from the runner.
 6. **Deploy Project Artifacts to Vercel**: `vercel deploy --prebuilt --prod`.
@@ -254,7 +254,7 @@ It is the same build. `api/index.js` is the Vercel function: it hands every requ
 |---|---|---|
 | Server | One long-running Node process per container | Node functions that start and stop with traffic |
 | Database | Pool of up to 10 connections per container | Up to 3 per function instance, idle ones closed after 5 seconds |
-| Background work (emails, webhooks, alerts) | Runs after the response | Kept alive with `waitUntil` (`app/lib/platform/context.server.ts`) |
+| Background work (emails, webhooks, alerts) | Runs after the response | Kept alive with `waitUntil` (`app/lib/background.server.ts`) |
 | Cron | Container loop every `CRON_INTERVAL_SECONDS` | Vercel Cron once a day (Hobby), plus an outside scheduler for every 5 minutes ([4.5](#45-background-jobs)) |
 | Rate limits (sign-in, checkout) | Per container | Per function instance, so looser |
 | Client IP | `CF-Connecting-IP` from Cloudflare | `X-Real-IP` from Vercel |
@@ -295,6 +295,8 @@ Every push to `main` deploys again.
 
 - **Vercel Cron** (`vercel.json`) calls it once a day at 03:00 UTC. It sends the header only when `CRON_SECRET` is also set in the Vercel project (**Settings → Environment Variables**, Production), with the same value as `VC_CRON_SECRET`. On Pro you can change the schedule to `*/5 * * * *`.
 - **On Hobby**, add an outside scheduler such as [cron-job.org](https://cron-job.org) (free): URL `https://<your domain>/api/cron/run`, every 5 minutes, request header `Authorization: Bearer <CRON_SECRET>`.
+
+Runs never overlap: one that starts while another is still going (Vercel Cron and the scheduler at the same minute) answers `{ "skipped": … }` and does nothing. Webhook retries go last and stop starting new tries after 25 seconds, so a hanging endpoint can't use up the function's time.
 
 ### 4.6 Day to day
 

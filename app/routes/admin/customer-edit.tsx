@@ -60,7 +60,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   if (form.get("intent") === "delete" && id) {
     await requireAdmin(request);
     // Payments keep their own copy of the details; they just lose the link.
-    await db.customer.delete({ where: { id } });
+    await db.customer.deleteMany({ where: { id } });
     return redirectToast(request, list, t.admin.deleted);
   }
 

@@ -14,7 +14,7 @@ import { metaT, pageMeta } from "~/lib/meta";
 import { requireLocale } from "~/lib/route.server";
 import { formatNumber } from "~/lib/format";
 import { useLocale, useT } from "~/lib/use-app";
-import { bdPhone } from "~/lib/validation";
+import { bdPhone, httpUrl } from "~/lib/validation";
 import { PROVIDER_NAMES, PROVIDERS, WALLET_TYPES } from "~/lib/wallets";
 
 export async function loader({ request, params }: Route.LoaderArgs) {
@@ -38,7 +38,7 @@ const schema = z.object({
   type: z.enum(["PERSONAL", "AGENT", "MERCHANT"]),
   number: bdPhone,
   label: z.string().trim().min(2).max(60),
-  logoUrl: z.union([z.literal(""), z.url()]).transform((v) => v || null),
+  logoUrl: z.union([z.literal(""), httpUrl()]).transform((v) => v || null),
   instructionsBn: z.string().max(20000),
   instructionsEn: z.string().max(20000),
   deviceId: z.string().transform((v) => v || null),

@@ -1,3 +1,4 @@
+import { localizeDigits } from "~/lib/format";
 import { getDictionary } from "~/lib/i18n";
 
 /**
@@ -14,9 +15,7 @@ export function setEditorLocale(locale: "bn" | "en") {
 /** English source text in the current editor language; `{n}` is filled from `values`. */
 export function tr(text: string, values: Record<string, string | number> = {}): string {
   const heading = /^Heading (\d)$/.exec(text);
-  if (heading) {
-    return current === "bn" ? `শিরোনাম ${String.fromCharCode(0x09e6 + Number(heading[1]))}` : text;
-  }
+  if (heading) return tr("Heading {n}", { n: localizeDigits(heading[1], current) });
   const dictionary = getDictionary(current).editor as Record<string, string>;
   const template = dictionary[text] ?? text;
   return template.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ""));

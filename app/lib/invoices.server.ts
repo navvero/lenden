@@ -3,7 +3,7 @@ import type { Invoice } from "~/generated/prisma/client";
 import { takaToMinor } from "./admin.server";
 import { db } from "./db.server";
 import { localizePath, type Locale } from "./i18n";
-import { cancelPayment, createPayment } from "./payments.server";
+import { closeOpenTries, createPayment, MAX_PAYMENT_MINOR } from "./payments.server";
 import { getGeneralSettings } from "./settings.server";
 import { publicOrigin } from "./site.server";
 
@@ -26,13 +26,14 @@ export function readLines(form: FormData): InvoiceLine[] | null {
     const price = takaToMinor(prices[i] ?? null);
     if (!description && !qty && price == null) continue;
     const quantity = Number(qty);
-    if (!description || description.length > 200 || !Number.isInteger(quantity) || quantity < 1 || quantity > 100_000 || price == null || Number.isNaN(price) || price > 100_000_000) return null;
+    if (!description || description.length > 200 || !Number.isInteger(quantity) || quantity < 1 || quantity > 100_000 || price == null || Number.isNaN(price) || price > MAX_PAYMENT_MINOR) return null;
     lines.push({ description, quantity, unitPriceMinor: price });
   }
-  return lines.length && lines.length <= MAX_LINES ? lines : null;
+  if (!lines.length || lines.length > MAX_LINES) return null;
+  return lines.reduce((sum, l) => sum + l.quantity * l.unitPriceMinor, 0) <= MAX_PAYMENT_MINOR ? lines : null;
 }
 
-export function totals(lines: InvoiceLine[], discountMinor: number) {
+function totals(lines: InvoiceLine[], discountMinor: number) {
   const subtotalMinor = lines.reduce((sum, l) => sum + l.quantity * l.unitPriceMinor, 0);
   return { subtotalMinor, discountMinor, totalMinor: Math.max(0, subtotalMinor - discountMinor) };
 }
@@ -68,19 +69,14 @@ export async function createInvoice(fields: InvoiceFields, lines: InvoiceLine[],
   });
 }
 
-/** Save changes to a draft or open invoice. If the total changed, open payment tries for the old total are cancelled. */
+/** Save changes to a draft or open invoice. If the total changed, payment tries for the old total are closed. */
 export async function updateInvoice(invoice: Invoice, fields: InvoiceFields, lines: InvoiceLine[]) {
   const sums = totals(lines, fields.discountMinor);
   await db.$transaction([
     db.invoiceItem.deleteMany({ where: { invoiceId: invoice.id } }),
     db.invoice.update({ where: { id: invoice.id }, data: { ...fields, ...sums, items: { create: lines.map((l, i) => ({ ...l, sortOrder: i })) } } }),
   ]);
-  if (sums.totalMinor !== invoice.totalMinor) await cancelOpenPayments(invoice.id);
-}
-
-export async function cancelOpenPayments(invoiceId: string) {
-  const open = await db.payment.findMany({ where: { invoiceId, status: "PENDING" }, select: { id: true } });
-  for (const p of open) await cancelPayment(p.id, null);
+  if (sums.totalMinor !== invoice.totalMinor) await closeOpenTries({ invoiceId: invoice.id });
 }
 
 export function invoiceUrl(invoice: Pick<Invoice, "publicId" | "locale">, request?: Request) {

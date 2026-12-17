@@ -85,20 +85,35 @@ export async function rereadSms(id: string): Promise<"parsed" | "unchanged" | "d
   const parsed = provider ? parseSms(provider, sms.body) : null;
   if (!parsed) return "unchanged";
   if (await db.walletSms.findUnique({ where: { provider_trxId: { provider: parsed.provider, trxId: parsed.trxId } }, select: { id: true } })) return "duplicate";
-  await db.walletSms.update({
-    where: { id },
-    data: {
-      provider: parsed.provider,
-      status: "PARSED",
-      amountMinor: parsed.amountMinor,
-      trxId: parsed.trxId,
-      payerNumber: parsed.payerNumber,
-      balanceMinor: parsed.balanceMinor,
-      walletId: sms.walletId ?? (await walletFor(parsed.provider, sms.deviceId, null)),
-    },
-  });
+  try {
+    await db.walletSms.update({
+      where: { id },
+      data: {
+        provider: parsed.provider,
+        status: "PARSED",
+        amountMinor: parsed.amountMinor,
+        trxId: parsed.trxId,
+        payerNumber: parsed.payerNumber,
+        balanceMinor: parsed.balanceMinor,
+        walletId: sms.walletId ?? (await walletFor(parsed.provider, sms.deviceId, null)),
+      },
+    });
+  } catch (error) {
+    // The phone reported the same SMS meanwhile: that copy stays.
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return "duplicate";
+    throw error;
+  }
   await afterParsed(id, Boolean(sms.addedById));
   return "parsed";
+}
+
+/** Staff take back "ignore": the SMS is incoming money again and, like a new one, may pay a payment. */
+export async function restoreSms(id: string) {
+  const restored = await db.walletSms.updateMany({ where: { id, status: "IGNORED", trxId: { not: null }, amountMinor: { not: null } }, data: { status: "PARSED" } });
+  if (!restored.count) return false;
+  const sms = await db.walletSms.findUniqueOrThrow({ where: { id }, select: { addedById: true } });
+  await afterParsed(id, Boolean(sms.addedById));
+  return true;
 }
 
 /**

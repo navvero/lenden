@@ -29,7 +29,6 @@ export async function redirectToast(request: Request, to: string, message: strin
   throw redirect(to, { headers: { "Set-Cookie": await sessionStorage.commitSession(session) } });
 }
 
-/** Parse a Taka amount from a form field into poisha. Returns null for blank. */
 /** A percentage from a form ("1.85") as basis points (185); empty is 0, anything else NaN. */
 export function percentToBasisPoints(value: FormDataEntryValue | null): number {
   const s = String(value ?? "").trim();
@@ -38,6 +37,7 @@ export function percentToBasisPoints(value: FormDataEntryValue | null): number {
   return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : NaN;
 }
 
+/** A Taka amount from a form field in poisha: null for blank, NaN for anything that isn't a non-negative number. */
 export function takaToMinor(value: FormDataEntryValue | null): number | null {
   const s = String(value ?? "").trim();
   if (!s) return null;

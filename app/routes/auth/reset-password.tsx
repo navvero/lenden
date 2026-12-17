@@ -27,10 +27,16 @@ export async function action({ request, params }: Route.ActionArgs) {
   if (!row) return data({ error: "invalid" as const }, { status: 400 });
   const parsed = password.safeParse(String(form.get("password") ?? ""));
   if (!parsed.success) return data({ error: "passwordMin" as const }, { status: 400 });
-  await db.$transaction([
-    db.user.update({ where: { id: row.userId }, data: { passwordHash: await hashPassword(parsed.data) } }),
-    db.passwordResetToken.update({ where: { id: row.id }, data: { usedAt: new Date() } }),
-  ]);
+  const passwordHash = await hashPassword(parsed.data);
+  // The token is claimed first, so two requests with the same link can't both use it.
+  const used = await db.$transaction(async (tx) => {
+    const claimed = await tx.passwordResetToken.updateMany({ where: { id: row.id, usedAt: null }, data: { usedAt: new Date() } });
+    if (!claimed.count) return false;
+    // Every session signed in with the old password ends.
+    await tx.user.update({ where: { id: row.userId }, data: { passwordHash, sessionVersion: { increment: 1 } } });
+    return true;
+  });
+  if (!used) return data({ error: "invalid" as const }, { status: 400 });
   queueEmail(() => sendPasswordChangedEmail(row.userId));
   const session = await getSession(request);
   session.flash("toast", { kind: "success", message: getDictionary(locale).auth.resetDone });

@@ -1,12 +1,13 @@
 import { Info } from "lucide-react";
-import { data, Form } from "react-router";
+import { data, Form, redirect } from "react-router";
 import { z } from "zod";
 import type { Route } from "./+types/user-edit";
 import { Check, Field, FormError, FormFooter, FormSection, PageHeader, Panel, Select } from "~/components/admin/ui";
 import { PhoneField } from "~/components/ui/PhoneField";
 import type { Role } from "~/generated/prisma/enums";
 import { redirectToast, requireStaff } from "~/lib/admin.server";
-import { hashPassword, type SessionUser } from "~/lib/auth.server";
+import { getSession, sessionStorage } from "~/lib/session.server";
+import { hashPassword, signIn, verifyPassword, type SessionUser } from "~/lib/auth.server";
 import { db } from "~/lib/db.server";
 import { formatDate } from "~/lib/format";
 import { getDictionary, localizePath } from "~/lib/i18n";
@@ -52,6 +53,7 @@ const schema = z.object({
   email: z.union([z.literal(""), z.email()]).transform((v) => (v ? v.toLowerCase() : null)),
   locale: z.enum(["bn", "en"]),
   password: z.union([z.literal(""), password]),
+  currentPassword: z.string().max(128).default(""),
   isActive: z.literal("on").optional(),
   role: z.enum(["STAFF", "ADMIN"]).optional(),
 });
@@ -86,8 +88,14 @@ export async function action({ request, params }: Route.ActionArgs) {
 
   const user = await db.user.findUnique({ where: { id } });
   if (!user) throw data("Not Found", { status: 404 });
+  // Changing your own sign-in (phone, email or password) needs your current password, so a
+  // session left open somewhere can't lock you out of your account.
+  const changesSignIn = Boolean(newPassword) || phone !== user.phone || email !== user.email;
+  if (access.self && changesSignIn && !(await verifyPassword(user.passwordHash, parsed.data.currentPassword))) {
+    return data({ error: t.admin.users.currentWrong }, { status: 400 });
+  }
   const nextRole = access.canRole && role ? role : user.role;
-  await db.user.update({
+  const updated = await db.user.update({
     where: { id },
     data: {
       name,
@@ -96,12 +104,16 @@ export async function action({ request, params }: Route.ActionArgs) {
       locale: parsed.data.locale,
       role: nextRole,
       ...(access.canToggle ? { isActive: Boolean(isActive) } : {}),
-      ...(newPassword ? { passwordHash: await hashPassword(newPassword) } : {}),
+      // A new password signs the account out everywhere else.
+      ...(newPassword ? { passwordHash: await hashPassword(newPassword), sessionVersion: { increment: 1 } } : {}),
     },
   });
   if (nextRole !== user.role) queueEmail(() => sendAccessEmail(id, nextRole, false));
   if (newPassword) queueEmail(() => sendPasswordChangedEmail(id));
-  return redirectToast(request, list, t.admin.saved);
+  // Your own new password: this browser stays signed in with a fresh cookie.
+  const session = await getSession(request);
+  session.flash("toast", { kind: "success", message: t.admin.saved });
+  throw redirect(list, { headers: { "Set-Cookie": access.self && newPassword ? await signIn(session, updated) : await sessionStorage.commitSession(session) } });
 }
 
 export const meta: Route.MetaFunction = ({ loaderData, matches }) =>
@@ -152,6 +164,7 @@ export default function UserEdit({ loaderData, actionData }: Route.ComponentProp
             </FormSection>
             <FormSection title={t.admin.users.passwordTitle} description={u ? t.admin.users.passwordKeep : t.admin.users.passwordNew}>
               <Field label={t.auth.password} name="password" type="password" autoComplete="new-password" minLength={8} required={!u} />
+              {access.self ? <Field label={t.admin.users.currentPassword} name="currentPassword" type="password" autoComplete="current-password" hint={t.admin.users.currentHint} /> : null}
             </FormSection>
           </fieldset>
         </Panel>

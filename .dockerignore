@@ -20,6 +20,10 @@ app/generated/
 deploy/
 docker/
 docker-compose.yml
+api/
+vercel.json
+.vercel/
+.impeccable/
 *.md
 *.log
 .DS_Store

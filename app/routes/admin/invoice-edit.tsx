@@ -13,10 +13,10 @@ import { db } from "~/lib/db.server";
 import { formatDateTime, formatPrice } from "~/lib/format";
 import { sanitizeRichText } from "~/lib/html.server";
 import { getDictionary, localizePath } from "~/lib/i18n";
-import { cancelOpenPayments, createInvoice, invoiceUrl, readLines, updateInvoice } from "~/lib/invoices.server";
+import { createInvoice, invoiceUrl, readLines, updateInvoice } from "~/lib/invoices.server";
 import { sendInvoiceEmail } from "~/lib/mail.server";
 import { metaT, pageMeta } from "~/lib/meta";
-import { createPayment, markPaidWithoutSms } from "~/lib/payments.server";
+import { closeOpenTries, createPayment, markPaidWithoutSms, MAX_PAYMENT_MINOR } from "~/lib/payments.server";
 import { requireLocale } from "~/lib/route.server";
 import { systemTimeZone } from "~/lib/settings.server";
 import { dateKey, zonedTime } from "~/lib/timezone";
@@ -69,7 +69,7 @@ const schema = z.object({
   locale: z.enum(["bn", "en"]),
   issueDate: date,
   dueDate: z.union([z.literal(""), date]),
-  discountMinor: z.number().int().min(0).max(100_000_000),
+  discountMinor: z.number().int().min(0).max(MAX_PAYMENT_MINOR),
   note: z.string().max(20000),
 });
 
@@ -89,22 +89,41 @@ export async function action({ request, params }: Route.ActionArgs) {
   if (invoice) {
     if (intent === "send") {
       if (invoice.status !== "OPEN" || !invoice.customerEmail) return data({ error: v.cantSend }, { status: 400 });
-      await sendInvoiceEmail(invoice.id, invoiceUrl(invoice, request));
+      // Sent while the owner waits, so the page can say whether it actually went out.
+      if (!(await sendInvoiceEmail(invoice.id, invoiceUrl(invoice, request)))) return data({ error: v.sendFailed }, { status: 502 });
       return okToast(request, v.sent, { error: null as string | null });
     }
     if (intent === "void") {
       if (invoice.status === "PAID" || invoice.status === "VOID") return data({ error: v.cantVoid }, { status: 400 });
       await db.invoice.update({ where: { id: invoice.id }, data: { status: "VOID" } });
-      await cancelOpenPayments(invoice.id);
+      await closeOpenTries({ invoiceId: invoice.id });
       return okToast(request, v.voided, { error: null as string | null });
     }
     if (intent === "paid-without-sms") {
       if (user.role !== "ADMIN") return data({ error: t.admin.users.adminOnly }, { status: 403 });
-      if (invoice.status !== "OPEN") return data({ error: v.notOpen }, { status: 400 });
       const note = z.string().trim().min(3).max(300).safeParse(form.get("note"));
       if (!note.success) return data({ error: t.admin.payments.noteRequired }, { status: 400 });
-      const payment = await createPayment({ amountMinor: invoice.totalMinor, description: invoice.number, customerName: invoice.customerName, customerEmail: invoice.customerEmail, invoiceId: invoice.id, locale: invoice.locale, createdById: user.id });
-      await markPaidWithoutSms(payment.id, user.id, note.data);
+      // One "mark paid" per invoice at a time (advisory lock), so a double submit can't pay it twice.
+      const paid = await db.$transaction(
+        async (tx) => {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invoice:${invoice.id}`}))`;
+          const current = await tx.invoice.findUnique({ where: { id: invoice.id }, select: { status: true } });
+          if (current?.status !== "OPEN") return false;
+          const payment = await createPayment({
+            amountMinor: invoice.totalMinor,
+            description: invoice.number,
+            customerName: invoice.customerName,
+            customerPhone: invoice.customerPhone,
+            customerEmail: invoice.customerEmail,
+            invoiceId: invoice.id,
+            locale: invoice.locale,
+            createdById: user.id,
+          });
+          return markPaidWithoutSms(payment.id, user.id, note.data);
+        },
+        { timeout: 15_000 },
+      );
+      if (!paid) return data({ error: v.notOpen }, { status: 400 });
       return okToast(request, v.markedPaid, { error: null as string | null });
     }
     if (intent === "delete") {

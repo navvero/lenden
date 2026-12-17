@@ -22,17 +22,6 @@ export function RichTextEditor({ placeholder, value = "", ...rest }: IProps) {
   return <SimpleEditor placeholder={placeholder} value={value} {...rest} />;
 }
 
-const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-
-/** Plain text (one paragraph per blank-line block, line breaks kept) to editor HTML; HTML passes through. */
-function toEditorHtml(value: string) {
-  if (!value || /<\/?[a-z][\s\S]*?>/i.test(value)) return value;
-  return value
-    .split(/\n{2,}/)
-    .map((block) => `<p>${escapeHtml(block).replace(/\n/g, "<br>")}</p>`)
-    .join("");
-}
-
 const isBlank = (html: string) =>
   !html
     .replace(/<(br|p|\/p)\s*\/?>/gi, "")
@@ -69,8 +58,7 @@ export function RichTextField({
   className?: string;
 }) {
   const id = useId();
-  // Older entries are plain text: keep their paragraphs when they open in the editor.
-  const [html, setHtml] = useState(() => toEditorHtml(defaultValue));
+  const [html, setHtml] = useState(defaultValue);
   const blank = isBlank(html);
 
   return (

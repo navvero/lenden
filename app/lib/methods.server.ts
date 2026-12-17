@@ -2,11 +2,11 @@ import { z } from "zod";
 import type { PayMethod, Payment, Prisma } from "~/generated/prisma/client";
 import { db } from "./db.server";
 import { alertOwner } from "./notify.server";
-import { pick, type Locale } from "./i18n";
+import { getDictionary, pick, type Locale } from "./i18n";
 import { queueEmail, sendProofRejectedEmail, sendProofSubmittedEmail } from "./mail.server";
 import { SIGNATURES } from "./media.server";
 import { afterPaid, withFee } from "./payments.server";
-import { putObject, StorageError } from "./storage.server";
+import { deleteObject, putObject, StorageError } from "./storage.server";
 
 /**
  * Bank transfer and Bangla QR: methods staff check by hand. The payer sends money to the account
@@ -34,9 +34,12 @@ export function methodFields(method: Pick<PayMethod, "fields">): MethodField[] {
 
 /** Fields a new method starts with: a reference number and a proof file. */
 export function defaultFields(kind: PayMethod["kind"]): MethodField[] {
+  const bn = getDictionary("bn").admin.methods.starterFields;
+  const en = getDictionary("en").admin.methods.starterFields;
+  const reference = kind === "QR" ? "qrReference" : "bankReference";
   return [
-    { id: "reference", type: "text", labelBn: kind === "QR" ? "TrxID / রেফারেন্স নম্বর" : "লেনদেন / রেফারেন্স নম্বর", labelEn: kind === "QR" ? "TrxID / reference number" : "Transaction / reference number", required: true, options: [] },
-    { id: "proof", type: "file", labelBn: "পেমেন্টের প্রমাণ (স্ক্রিনশট বা PDF)", labelEn: "Payment proof (screenshot or PDF)", required: kind === "BANK", options: [] },
+    { id: "reference", type: "text", labelBn: bn[reference], labelEn: en[reference], required: true, options: [] },
+    { id: "proof", type: "file", labelBn: bn.proof, labelEn: en.proof, required: kind === "BANK", options: [] },
   ];
 }
 
@@ -79,23 +82,29 @@ export const PROOF_ACCEPT = PROOF_TYPES.map((t) => t.type).join(",");
 type ProofProblem = "required" | "file_type" | "file_size" | "storage" | "closed";
 type Submitted = { label: string; type: MethodField["type"]; value: string };
 
-async function uploadProof(file: File): Promise<{ url: string } | ProofProblem> {
+/** A proof file that passed the checks, ready to upload. */
+type CheckedProof = { bytes: Buffer; ext: string; type: string };
+
+async function checkProof(file: File): Promise<CheckedProof | ProofProblem> {
   if (file.size > PROOF_MAX_BYTES) return "file_size";
   const bytes = Buffer.from(await file.arrayBuffer());
   const kind = PROOF_TYPES.find((t) => t.test(bytes));
-  if (!kind) return "file_type";
-  try {
-    return { url: (await putObject(bytes, `proof.${kind.ext}`, kind.type)).url };
-  } catch (error) {
-    if (error instanceof StorageError) return "storage";
-    throw error;
-  }
+  return kind ? { bytes, ext: kind.ext, type: kind.type } : "file_type";
 }
 
-/** The payer paid by a bank/QR method and sends what it asks for: the payment moves to REVIEW. */
+/** Remove files uploaded for a submission that didn't go through. */
+async function discard(keys: string[]) {
+  for (const key of keys) await deleteObject(key).catch((error) => console.error("Proof cleanup failed:", error));
+}
+
+/**
+ * The payer paid by a bank/QR method and sends what it asks for: the payment moves to REVIEW.
+ * Every field is checked before anything is uploaded, and files are removed again when the
+ * payment can't take the submission, so failed tries leave nothing in storage.
+ */
 export async function submitProof(open: Payment, method: PayMethod, form: FormData, locale: Locale): Promise<{ ok: true } | { ok: false; problem: ProofProblem; field?: string }> {
   if (open.status !== "PENDING" || open.expiresAt < new Date()) return { ok: false, problem: "closed" };
-  const submitted: Submitted[] = [];
+  const answers: ({ label: string; type: MethodField["type"]; value: string } | { label: string; type: "file"; proof: CheckedProof })[] = [];
   for (const field of methodFields(method)) {
     const label = pick(field, "label", locale);
     if (field.type === "file") {
@@ -104,9 +113,9 @@ export async function submitProof(open: Payment, method: PayMethod, form: FormDa
         if (field.required) return { ok: false, problem: "required", field: label };
         continue;
       }
-      const uploaded = await uploadProof(file);
-      if (typeof uploaded === "string") return { ok: false, problem: uploaded, field: label };
-      submitted.push({ label, type: "file", value: uploaded.url });
+      const proof = await checkProof(file);
+      if (typeof proof === "string") return { ok: false, problem: proof, field: label };
+      answers.push({ label, type: "file", proof });
       continue;
     }
     const value = String(form.get(`field_${field.id}`) ?? "").trim().slice(0, field.type === "textarea" ? 1000 : 200);
@@ -115,7 +124,24 @@ export async function submitProof(open: Payment, method: PayMethod, form: FormDa
       if (field.required) return { ok: false, problem: "required", field: label };
       continue;
     }
-    submitted.push({ label, type: field.type, value });
+    answers.push({ label, type: field.type, value });
+  }
+  const uploadedKeys: string[] = [];
+  const submitted: Submitted[] = [];
+  for (const answer of answers) {
+    if (!("proof" in answer)) {
+      submitted.push(answer);
+      continue;
+    }
+    try {
+      const { key, url } = await putObject(answer.proof.bytes, `proof.${answer.proof.ext}`, answer.proof.type);
+      uploadedKeys.push(key);
+      submitted.push({ label: answer.label, type: "file", value: url });
+    } catch (error) {
+      await discard(uploadedKeys);
+      if (error instanceof StorageError) return { ok: false, problem: "storage", field: answer.label };
+      throw error;
+    }
   }
   const payment = await withFee(open, method);
   const updated = await db.payment.updateMany({
@@ -132,7 +158,10 @@ export async function submitProof(open: Payment, method: PayMethod, form: FormDa
       reviewNote: null,
     },
   });
-  if (!updated.count) return { ok: false, problem: "closed" };
+  if (!updated.count) {
+    await discard(uploadedKeys);
+    return { ok: false, problem: "closed" };
+  }
   await db.paymentEvent.create({ data: { paymentId: payment.id, type: "PROOF_SUBMITTED" } });
   queueEmail(() => sendProofSubmittedEmail(payment.id));
   alertOwner("review", payment.id);

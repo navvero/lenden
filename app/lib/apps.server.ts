@@ -60,6 +60,8 @@ export function returnUrlAllowed(app: Pick<App, "allowedDomains">, url: string) 
 /** Where the payer goes after the checkout, with the payment's id and result added. */
 export function returnUrl(base: string, publicId: string, status: Payment["status"]) {
   const url = new URL(base);
+  // Only web addresses: the checkout links and redirects to it.
+  if (url.protocol !== "https:" && url.protocol !== "http:") return null;
   url.searchParams.set("payment_id", publicId);
   url.searchParams.set("status", status.toLowerCase());
   return url.toString();

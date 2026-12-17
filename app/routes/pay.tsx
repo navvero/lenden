@@ -38,12 +38,15 @@ export async function loader({ params, url }: Route.LoaderArgs) {
   if (!payment) throw data("Not Found", { status: 404 });
   const general = await getGeneralSettings();
   const open = payment.status === "PENDING";
-  const [wallets, methods] = open ? await Promise.all([walletsFor(payment.amountMinor), methodsFor(payment.amountMinor)]) : [[], []];
+  const [wallets, usable, methods] = open
+    ? await Promise.all([walletsFor(payment.amountMinor), walletsFor(payment.amountMinor, { dailyLimit: false }), methodsFor(payment.amountMinor)])
+    : [[], [], []];
   const chosenMethod = methods.find((m) => m.id === url.searchParams.get("method")) ?? null;
   // "?pick=1" reopens the picker even when the payer already chose a wallet.
   const picking = url.searchParams.has("pick");
   const requested = url.searchParams.get("wallet") ?? (!picking && (payment.submittedTrxId || payment.submittedPayer || payment.payableMinor != null) ? payment.walletId : null);
-  const chosenWallet = wallets.find((w) => w.id === requested) ?? null;
+  // The chosen wallet stays chosen even when the payer's own money has since filled its daily limit.
+  const chosenWallet = usable.find((w) => w.id === requested) ?? null;
   // Exact-amount wallets: hold a unique amount for this payer while they stay on that wallet.
   const payableMinor = chosenWallet?.exactAmount && !payment.submittedTrxId ? await reserveExactAmount(payment, chosenWallet) : null;
   // Back to the app that asked for the payment: its success page once paid, otherwise its cancel page.
@@ -70,7 +73,7 @@ export async function loader({ params, url }: Route.LoaderArgs) {
       reviewNote: payment.reviewNote,
     },
     backUrl: back ? returnUrl(back, payment.publicId, payment.status) : null,
-    wallets: wallets.map((w) => ({
+    wallets: (chosenWallet && !wallets.some((w) => w.id === chosenWallet.id) ? [...wallets, chosenWallet] : wallets).map((w) => ({
       id: w.id,
       provider: w.provider,
       type: w.type,
@@ -134,7 +137,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   if (form.has("payerNumber")) {
     const phone = bdPhone.safeParse(String(form.get("payerNumber") ?? ""));
     if (!phone.success) return data({ error: t.errors.payerNumber }, { status: 400 });
-    const wallet = (await walletsFor(payment.amountMinor)).find((w) => w.id === String(form.get("walletId") ?? "") && w.matchByPayer);
+    const wallet = (await walletsFor(payment.amountMinor, { dailyLimit: false })).find((w) => w.id === String(form.get("walletId") ?? "") && w.matchByPayer);
     if (!wallet) return data({ error: t.errors.wallet }, { status: 400 });
     const result = await submitPayer(payment, wallet, phone.data);
     if (!result.ok) {
@@ -146,7 +149,7 @@ export async function action({ request, params }: Route.ActionArgs) {
 
   const trxId = normalizeTrxId(String(form.get("trxId") ?? ""));
   if (!TRX_ID.test(trxId)) return data({ error: t.errors.format }, { status: 400 });
-  const wallet = (await walletsFor(payment.amountMinor)).find((w) => w.id === String(form.get("walletId") ?? ""));
+  const wallet = (await walletsFor(payment.amountMinor, { dailyLimit: false })).find((w) => w.id === String(form.get("walletId") ?? ""));
   if (!wallet) return data({ error: t.errors.wallet }, { status: 400 });
   const result = await submitTrxId(payment, wallet, trxId);
   if (!result.ok) {
@@ -473,7 +476,7 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
                       <div key={key} className="flex items-center justify-between gap-sm">
                         <span className="min-w-0">
                           <dt className="block text-caption text-muted">{c.bank[key]}</dt>
-                          <dd className={clsx("block break-words text-ink", key === "accountNumber" || key === "routingNumber" || key === "swift" ? "text-code text-[15px]" : "")}>{value}</dd>
+                          <dd className={clsx("block break-words text-ink", key === "accountNumber" || key === "routingNumber" || key === "swift" ? "text-code" : "")}>{value}</dd>
                         </span>
                         {key === "accountNumber" ? <CopyButton value={value} /> : null}
                       </div>
@@ -552,7 +555,7 @@ function BackLink({ href, label, auto }: { href: string; label: string; auto?: b
     return () => clearInterval(timer);
   }, [auto]);
   useEffect(() => {
-    if (auto && left === 0) window.location.assign(href);
+    if (auto && left === 0 && /^https?:\/\//.test(href)) window.location.assign(href);
   }, [auto, left, href]);
   return (
     <div className="mt-lg">

@@ -2,6 +2,7 @@ import { ExternalLink } from "lucide-react";
 import { useState } from "react";
 import { data, Form } from "react-router";
 import { z } from "zod";
+import { httpUrl } from "~/lib/validation";
 import type { Route } from "./+types/link-edit";
 import { MethodFields } from "~/components/methods/MethodFields";
 import { Check, DangerZone, Field, FormError, FormFooter, FormSection, PageHeader, Panel, Select, smallBtn, TextArea } from "~/components/admin/ui";
@@ -12,6 +13,7 @@ import { methodFields, readFieldRows } from "~/lib/methods.server";
 import { getDictionary, localizePath } from "~/lib/i18n";
 import { linkUrl, newSlug, SLUG } from "~/lib/links.server";
 import { metaT, pageMeta } from "~/lib/meta";
+import { MAX_PAYMENT_MINOR } from "~/lib/payments.server";
 import { requireLocale } from "~/lib/route.server";
 import { toLocalInput, zonedTime } from "~/lib/timezone";
 import { viewerTimeZone } from "~/lib/timezone.server";
@@ -34,7 +36,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   };
 }
 
-const minor = z.number().int().min(100).max(100_000_000).nullable();
+const minor = z.number().int().min(100).max(MAX_PAYMENT_MINOR).nullable();
 const schema = z.object({
   title: z.string().trim().min(2).max(100),
   description: z.string().trim().max(1000),
@@ -49,7 +51,7 @@ const schema = z.object({
   singleUse: z.literal("on").optional(),
   isActive: z.literal("on").optional(),
   expiresAt: z.string().trim().max(20),
-  successUrl: z.union([z.literal(""), z.url().max(500)]).transform((v) => v || null),
+  successUrl: z.union([z.literal(""), httpUrl().max(500)]).transform((v) => v || null),
 });
 
 export async function action({ request, params }: Route.ActionArgs) {

@@ -15,7 +15,7 @@ export function clientIp(request: Request): string {
   return request.headers.get("cf-connecting-ip")?.trim() || request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
 }
 
-/** Returns true while the key is under its limit; call `hit` on each failed attempt. */
+/** True once the key has reached its limit (refuse the attempt); call `hit` on each failed attempt. */
 export function isLimited(key: string, limit: number): boolean {
   const bucket = buckets.get(key);
   if (!bucket || bucket.resetAt < Date.now()) return false;

@@ -1,9 +1,10 @@
 import { createHmac } from "node:crypto";
-import { runAfterResponse } from "~/lib/platform/context.server";
+import { runAfterResponse } from "./background.server";
 import type { Prisma } from "~/generated/prisma/client";
 import { serializePayment } from "./apps.server";
 import { siteBranding } from "./branding.server";
 import { db } from "./db.server";
+import { isPublicUrl } from "./net.server";
 
 /**
  * Payment events for apps. Every event is stored as a `WebhookDelivery`, tried at once and then
@@ -20,8 +21,13 @@ type WebhookEvent = "payment.paid" | "payment.expired" | "payment.cancelled" | "
 const BACKOFF_MINUTES = [1, 5, 15, 60, 180, 360, 720, 1440];
 export const MAX_ATTEMPTS = BACKOFF_MINUTES.length + 1;
 const TIMEOUT_MS = 10_000;
+/** A delivery being sent is held this long, so a second sender (cron, another instance) skips it. */
+const CLAIM_MS = TIMEOUT_MS + 30_000;
+/** Retries the cron route sends at once, and how long it keeps starting new ones. */
+const CONCURRENCY = 5;
+const RUN_BUDGET_MS = 25_000;
 
-export function sign(secret: string, timestamp: number, body: string) {
+function sign(secret: string, timestamp: number, body: string) {
   return createHmac("sha256", secret).update(`${timestamp}.${body}`).digest("hex");
 }
 
@@ -47,18 +53,46 @@ export async function sendPing(appId: string) {
   return db.webhookDelivery.findUniqueOrThrow({ where: { id: delivery.id } });
 }
 
-/** Try one delivery now. Returns true when the app accepted it. */
+/**
+ * What went wrong with the last try, stored in `lastError` and shown (translated) in the admin:
+ * "http" means the app answered with a non-2xx status (`lastStatusCode`).
+ */
+type DeliveryError = "no_url" | "app_off" | "private_url" | "http" | "timeout" | "network";
+
+/** Mark a delivery as failed for good, without trying it. */
+function fail(deliveryId: string, lastError: DeliveryError) {
+  return db.webhookDelivery.update({ where: { id: deliveryId }, data: { status: "FAILED", lastError } });
+}
+
+/**
+ * Try one delivery now. Returns true when the app accepted it. The row is claimed first (its next
+ * try moved past the request timeout), so a delivery is never sent twice at once: the cron route,
+ * the request that created it and another instance may all reach it at the same moment.
+ */
 async function deliver(deliveryId: string) {
-  const d = await db.webhookDelivery.findUnique({ where: { id: deliveryId }, include: { app: true } });
-  if (!d || d.status === "DELIVERED") return d?.status === "DELIVERED";
+  const now = new Date();
+  const claimed = await db.webhookDelivery.updateMany({
+    where: { id: deliveryId, status: "PENDING", nextAttemptAt: { lte: now } },
+    data: { nextAttemptAt: new Date(now.getTime() + CLAIM_MS) },
+  });
+  if (!claimed.count) return false;
+  const d = await db.webhookDelivery.findUniqueOrThrow({ where: { id: deliveryId }, include: { app: true } });
   if (!d.app.webhookUrl) {
-    await db.webhookDelivery.update({ where: { id: d.id }, data: { status: "FAILED", lastError: "The app has no webhook URL." } });
+    await fail(d.id, "no_url");
+    return false;
+  }
+  if (!d.app.isActive) {
+    await fail(d.id, "app_off");
+    return false;
+  }
+  if (!(await isPublicUrl(d.app.webhookUrl))) {
+    await fail(d.id, "private_url");
     return false;
   }
   const body = JSON.stringify({ id: d.id, event: d.event, createdAt: d.createdAt.toISOString(), data: d.payload });
   const t = Math.floor(Date.now() / 1000);
   let statusCode: number | null = null;
-  let error: string | null = null;
+  let error: DeliveryError | null = null;
   try {
     const res = await fetch(d.app.webhookUrl, {
       method: "POST",
@@ -74,9 +108,10 @@ async function deliver(deliveryId: string) {
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     statusCode = res.status;
-    if (!res.ok) error = `HTTP ${res.status}`;
+    if (!res.ok) error = "http";
   } catch (e) {
-    error = e instanceof Error ? e.message.slice(0, 200) : "Request failed";
+    error = e instanceof Error && e.name === "TimeoutError" ? "timeout" : "network";
+    console.error(`Webhook ${d.id} to app ${d.appId} failed:`, e);
   }
   const attempts = d.attempts + 1;
   const ok = !error;
@@ -94,17 +129,26 @@ async function deliver(deliveryId: string) {
   return ok;
 }
 
-/** Send again by hand (also revives a FAILED delivery for one more round of tries). */
+/** Send again by hand: a fresh round of tries, whatever happened before. */
 export async function redeliver(deliveryId: string) {
-  await db.webhookDelivery.updateMany({ where: { id: deliveryId, status: { not: "DELIVERED" } }, data: { status: "PENDING", attempts: 0 } });
-  await db.webhookDelivery.updateMany({ where: { id: deliveryId, status: "DELIVERED" }, data: { status: "PENDING" } });
+  await db.webhookDelivery.update({ where: { id: deliveryId }, data: { status: "PENDING", attempts: 0, nextAttemptAt: new Date() } });
   return deliver(deliveryId);
 }
 
-/** Retries that are due; called by the cron route. */
+/**
+ * Retries that are due; called by the cron route. A few at a time, and no new ones after
+ * RUN_BUDGET_MS, so endpoints that hang can't keep the run going past a function's time limit.
+ */
 export async function runDueDeliveries(limit = 50) {
+  const started = Date.now();
   const due = await db.webhookDelivery.findMany({ where: { status: "PENDING", nextAttemptAt: { lte: new Date() } }, orderBy: { nextAttemptAt: "asc" }, take: limit, select: { id: true } });
+  let tried = 0;
   let delivered = 0;
-  for (const { id } of due) if (await deliver(id)) delivered++;
-  return { tried: due.length, delivered };
+  for (let i = 0; i < due.length && Date.now() - started < RUN_BUDGET_MS; i += CONCURRENCY) {
+    const batch = due.slice(i, i + CONCURRENCY);
+    const results = await Promise.allSettled(batch.map(({ id }) => deliver(id)));
+    tried += batch.length;
+    delivered += results.filter((r) => r.status === "fulfilled" && r.value).length;
+  }
+  return { tried, delivered };
 }

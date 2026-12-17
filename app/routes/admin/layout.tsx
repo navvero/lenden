@@ -1,6 +1,6 @@
 import { clsx } from "clsx";
 import { Banknote, Blocks, Contact, ChartColumn, FileText, Images, Landmark, Link2, LayoutDashboard, LogOut, Menu, MessageSquareText, Settings, Smartphone, Users, Wallet, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Form, Link, NavLink, Outlet, useLocation } from "react-router";
 import type { Route } from "./+types/layout";
 import { BrandLogo } from "~/components/brand/Brand";
@@ -29,6 +29,14 @@ export default function AdminLayout({ loaderData }: Route.ComponentProps) {
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [pathname]);
+  // The phone menu is a modal <dialog>: focus moves into it, Escape closes it, the page behind is inert.
+  const drawer = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = drawer.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+  }, [open]);
   const isAdmin = loaderData.user.role === "ADMIN";
 
   type NavItem = { to: string; label: string; icon: typeof Users; end?: boolean; badge?: number };
@@ -113,16 +121,27 @@ export default function AdminLayout({ loaderData }: Route.ComponentProps) {
   return (
     <div className="min-h-dvh bg-surface-soft lg:grid lg:grid-cols-[248px_minmax(0,1fr)]">
       <aside className="hidden bg-surface-dark lg:sticky lg:top-0 lg:block lg:h-dvh">{sidebar}</aside>
-      {open ? (
-        <div className="fixed inset-0 z-50 lg:hidden">
-          <div className="absolute inset-0 bg-surface-dark/70" onClick={() => setOpen(false)} aria-hidden />
-          <aside className="absolute inset-y-0 left-0 w-[264px] bg-surface-dark shadow-raised">{sidebar}</aside>
-        </div>
-      ) : null}
+      <dialog
+        ref={drawer}
+        aria-label={t.nav.menu}
+        onClose={() => setOpen(false)}
+        onClick={(e) => e.target === drawer.current && setOpen(false)}
+        className="m-0 h-dvh max-h-none w-[264px] max-w-none bg-surface-dark p-0 shadow-raised backdrop:bg-surface-dark/70 lg:hidden"
+      >
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          aria-label={t.nav.close}
+          className="absolute right-sm top-md z-10 inline-flex size-9 items-center justify-center rounded-full text-on-dark-soft transition-colors hover:bg-surface-dark-soft hover:text-on-dark"
+        >
+          <X className="size-5" />
+        </button>
+        {sidebar}
+      </dialog>
       <div className="flex min-w-0 flex-col">
         <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-md border-b border-hairline bg-surface-soft/90 px-md backdrop-blur-md lg:px-xl">
-          <button type="button" className="inline-flex size-10 items-center justify-center rounded-full text-ink hover:bg-canvas lg:hidden" onClick={() => setOpen(true)} aria-label={t.nav.menu}>
-            {open ? <X className="size-5" /> : <Menu className="size-5" />}
+          <button type="button" className="inline-flex size-10 items-center justify-center rounded-full text-ink hover:bg-canvas lg:hidden" onClick={() => setOpen(true)} aria-label={t.nav.menu} aria-expanded={open} aria-haspopup="dialog">
+            <Menu className="size-5" />
           </button>
           <span className="text-title-sm text-ink lg:invisible">{t.admin.title}</span>
           <div className="flex items-center gap-sm">
@@ -141,7 +160,7 @@ export default function AdminLayout({ loaderData }: Route.ComponentProps) {
                 className="inline-flex h-9 items-center gap-xs rounded-pill border border-hairline bg-canvas px-3 text-caption font-semibold text-ink transition-colors hover:border-ink/30"
               >
                 <LogOut className="size-4" />
-                <span className="hidden sm:inline">{t.nav.logout}</span>
+                <span className="sr-only sm:not-sr-only">{t.nav.logout}</span>
               </button>
             </Form>
           </div>

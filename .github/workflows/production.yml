@@ -60,6 +60,8 @@ jobs:
           cache-to: type=gha,mode=max
 
   Prepare:
+    # After the image is built, so a failed build never leaves the new .env beside the old image.
+    needs: Build
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

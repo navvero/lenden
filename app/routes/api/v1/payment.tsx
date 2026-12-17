@@ -1,6 +1,6 @@
 import type { Route } from "./+types/payment";
 import { requireApp } from "~/lib/api-auth.server";
-import { apiError, apiOk, methodNotAllowed } from "~/lib/api.server";
+import { apiError, apiOk, getOnly } from "~/lib/api.server";
 import { serializePayment } from "~/lib/apps.server";
 import { db } from "~/lib/db.server";
 import { expireStalePayments } from "~/lib/payments.server";
@@ -15,4 +15,4 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   return apiOk({ payment: serializePayment(payment, request) });
 }
 
-export const action = methodNotAllowed;
+export const action = getOnly;

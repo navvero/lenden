@@ -85,7 +85,10 @@ export async function action({ request, params }: Route.ActionArgs) {
   }
 
   if (intent === "delete") {
-    const result = await deleteMedia(String(form.get("id")), form.get("force") === "1", locale);
+    // Deleting a file that wallets, methods, apps or settings still use is an admin decision.
+    const force = form.get("force") === "1";
+    if (force && user.role !== "ADMIN") return data<MediaActionData>({ error: t.admin.users.adminOnly }, { status: 403 });
+    const result = await deleteMedia(String(form.get("id") ?? ""), force, locale);
     if (!result.ok) {
       if ("usage" in result && result.usage) return data<MediaActionData>({ error: t.admin.media.inUse }, { status: 409 });
       return data<MediaActionData>({ error: t.admin.media.storageError }, { status: 502 });

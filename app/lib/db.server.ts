@@ -1,4 +1,4 @@
 import { createDb } from "~/lib/platform/db-client.server";
 
-/** The database. On Cloudflare Workers the build swaps in platform/db-client.worker.ts. */
+/** The database. */
 export const db = createDb();

@@ -1,0 +1,95 @@
+name: CI-VERCEL-PRODUCTION
+
+on:
+  # push:
+  #   branches:
+  #     - main
+
+  workflow_dispatch:
+
+env:
+  GITHUB_ACTOR: ${{ github.actor }}
+
+  VERCEL_USER_EMAIL: ${{ secrets.VERCEL_USER_EMAIL }}
+  VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+  VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+  VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Enable Yarn
+        run: corepack enable
+
+      - name: Bypass Vercel Git Blocking
+        run: |
+          git config --global user.name "$GITHUB_ACTOR"
+          git config --global user.email "$VERCEL_USER_EMAIL"
+          git commit --amend --reset-author --no-edit
+
+      - name: Install Vercel CLI
+        run: npm install --global vercel@latest
+
+      - name: Pull Vercel Environment Information
+        run: vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+
+      - name: Inject env from GitHub Secrets
+        run: |
+          cat > .env.production << EOF
+          DATABASE_URL=${{ secrets.VC_DATABASE_URL }}
+          SESSION_SECRET=${{ secrets.VC_SESSION_SECRET }}
+          SITE_URL=${{ vars.VC_SITE_URL }}
+          S3_PROVIDER=${{ vars.VC_S3_PROVIDER }}
+          S3_ENDPOINT=${{ vars.VC_S3_ENDPOINT }}
+          S3_REGION=${{ vars.VC_S3_REGION }}
+          S3_BUCKET=${{ vars.VC_S3_BUCKET }}
+          S3_ACCESS_KEY_ID=${{ secrets.VC_S3_ACCESS_KEY_ID }}
+          S3_SECRET_ACCESS_KEY=${{ secrets.VC_S3_SECRET_ACCESS_KEY }}
+          S3_PUBLIC_URL=${{ vars.VC_S3_PUBLIC_URL }}
+          S3_FOLDER=${{ vars.VC_S3_FOLDER }}
+          S3_PUBLIC_ACL=${{ vars.VC_S3_PUBLIC_ACL }}
+          SMTP_HOST=${{ vars.VC_SMTP_HOST }}
+          SMTP_PORT=${{ vars.VC_SMTP_PORT }}
+          SMTP_SECURE=${{ vars.VC_SMTP_SECURE }}
+          SMTP_USER=${{ secrets.VC_SMTP_USER }}
+          SMTP_PASS=${{ secrets.VC_SMTP_PASS }}
+          MAIL_FROM_NAME=${{ vars.VC_MAIL_FROM_NAME }}
+          MAIL_FROM_EMAIL=${{ vars.VC_MAIL_FROM_EMAIL }}
+          ADMIN_NOTIFY_EMAIL=${{ vars.VC_ADMIN_NOTIFY_EMAIL }}
+          CRON_SECRET=${{ secrets.VC_CRON_SECRET }}
+          EOF
+          sed -i 's/^[[:space:]]*//' .env.production
+
+      - name: Build Project Artifacts
+        env:
+          DATABASE_URL: ${{ secrets.VC_DATABASE_URL }}
+        run: vercel build --prod --token="$VERCEL_TOKEN"
+
+      - name: Apply Database Migrations
+        if: vars.VC_RUN_DB_MIGRATIONS != 'false'
+        env:
+          DATABASE_URL: ${{ secrets.VC_DATABASE_URL }}
+        run: yarn db:deploy
+
+      - name: Create the First Admin
+        if: vars.VC_RUN_DB_SEED == 'true'
+        env:
+          DATABASE_URL: ${{ secrets.VC_DATABASE_URL }}
+          SEED_ADMIN_NAME: ${{ vars.VC_SEED_ADMIN_NAME }}
+          SEED_ADMIN_PHONE: ${{ vars.VC_SEED_ADMIN_PHONE }}
+          SEED_ADMIN_EMAIL: ${{ vars.VC_SEED_ADMIN_EMAIL }}
+          SEED_ADMIN_PASSWORD: ${{ secrets.VC_SEED_ADMIN_PASSWORD }}
+        run: yarn db:seed
+
+      - name: Deploy Project Artifacts to Vercel
+        run: vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+
+      - run: echo "Deploy Done! 😊"

@@ -1,7 +1,7 @@
 import nodemailer, { type Transporter } from "nodemailer";
 import type { Mail, SmtpConfig } from "./mail-types";
 
-/** SMTP with nodemailer (one pooled transport). On Cloudflare Workers the build swaps in platform/mail-transport.worker.ts. */
+/** SMTP with nodemailer (one transport per process). */
 let transporter: Transporter | undefined;
 
 export async function deliver(smtp: SmtpConfig, mail: Mail) {

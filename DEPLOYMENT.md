@@ -2,18 +2,18 @@
 
 Lenden is one app that can run in two places. Pick one and point it at your database; never run both against the same database at once.
 
-| | Docker on your server | Cloudflare Workers |
+| | Docker on your server | Vercel |
 |---|---|---|
-| Workflow | `.github/workflows/production.yml` ("Lenden Production Deployment") | `.github/workflows/cloudflare.yml` ("Lenden Cloudflare Deployment") |
+| Workflow | `.github/workflows/production.yml` ("Lenden Production Deployment") | `.github/workflows/vercel.yml` ("CI-VERCEL-PRODUCTION") |
 | When it runs | Every push to `main`, or by hand | Only by hand (Actions → Run workflow) |
-| Where the app runs | Blue/green containers on your Linux server, behind nginx | Cloudflare's network |
-| Database | Reached from your server (same machine, or NetBird); never needs to be open to the internet | Open to the internet with TLS, or private behind a Cloudflare Tunnel + Hyperdrive |
+| Where the app runs | Blue/green containers on your Linux server, behind nginx | Vercel functions |
+| Database | Reached from your server (same machine, or NetBird); never needs to be open to the internet | Open to the internet with TLS |
 | Migrations | Each new container runs them when it starts | The workflow runs them from GitHub's runner |
-| Background jobs | The container calls `/api/cron/run` every `CRON_INTERVAL_SECONDS` | A Cron Trigger every 5 minutes |
-| GitHub settings | Plain names (`DATABASE_URL`, …) | `CF_` prefix (`CF_DATABASE_URL`, …) plus `CLOUDFLARE_*` |
-| Cost | Your server | Workers Paid plan ($5/month) |
+| Background jobs | The container calls `/api/cron/run` every `CRON_INTERVAL_SECONDS` | Vercel Cron daily, plus an outside scheduler every 5 minutes |
+| GitHub settings | Plain names (`DATABASE_URL`, …) | `VC_` prefix (`VC_DATABASE_URL`, …) |
+| Cost | Your server | Hobby (free, non-commercial) or Pro ($20/month) |
 
-Contents: [1. What you need](#1-what-you-need) · [2. Settings](#2-settings) · [3. Docker deployment](#3-docker-deployment) · [4. Cloudflare Workers deployment](#4-cloudflare-workers-deployment) · [5. PostgreSQL with SSL](#5-postgresql-with-ssl-for-hyperdrive) · [6. The wallet phone](#6-the-wallet-phone) · [7. Launch checklist](#7-launch-checklist)
+Contents: [1. What you need](#1-what-you-need) · [2. Settings](#2-settings) · [3. Docker deployment](#3-docker-deployment) · [4. Vercel deployment](#4-vercel-deployment) · [5. PostgreSQL with SSL](#5-postgresql-with-ssl) · [6. The wallet phone](#6-the-wallet-phone) · [7. Launch checklist](#7-launch-checklist)
 
 ## 1. What you need
 
@@ -35,37 +35,37 @@ Set them in GitHub: **Settings → Secrets and variables → Actions**. "Secret"
 
 ### 2.1 App settings (both deployments)
 
-The same settings with two names: the Docker workflow reads the plain name, the Cloudflare workflow the `CF_` one, so the two never share values.
+The same settings with two names: the Docker workflow reads the plain name, the Vercel workflow the `VC_` one, so the two never share values.
 
-| Docker name | Cloudflare name | Type | Required? | What it is |
+| Docker name | Vercel name | Type | Required? | What it is |
 |---|---|---|---|---|
-| `DATABASE_URL` | `CF_DATABASE_URL` | secret | **Required** | `postgresql://lenden:<password>@<host>:5432/lenden`. Docker: the address as seen from your server ([3.3](#33-database-connection)). Cloudflare: see [4.2](#42-how-cloudflare-reaches-the-database) |
-| `SESSION_SECRET` | `CF_SESSION_SECRET` | secret | **Required** | Signs sign-in cookies. `openssl rand -hex 32`. Changing it signs everyone out |
-| `SITE_URL` | `CF_SITE_URL` | variable | **Required** | `https://pay.example.com`, no trailing slash |
-| `CRON_SECRET` | `CF_CRON_SECRET` | secret | **Required** | Protects `/api/cron/run`. `openssl rand -hex 24` |
-| `SEED_ADMIN_PHONE` | `CF_SEED_ADMIN_PHONE` | variable | Only for the first deploy (`RUN_DB_SEED=true`) | First admin's phone, `+8801XXXXXXXXX` |
-| `SEED_ADMIN_PASSWORD` | `CF_SEED_ADMIN_PASSWORD` | secret | Only for the first deploy | First admin's password; change it after signing in |
-| `SEED_ADMIN_NAME` | `CF_SEED_ADMIN_NAME` | variable | Optional | First admin's name (default `Admin`) |
-| `SEED_ADMIN_EMAIL` | `CF_SEED_ADMIN_EMAIL` | variable | Optional | First admin's email; enables password reset |
-| `S3_BUCKET` | `CF_S3_BUCKET` | variable | Needed for uploads | Bucket name |
-| `S3_ACCESS_KEY_ID` | `CF_S3_ACCESS_KEY_ID` | secret | Needed for uploads | Key that can read, write and delete in the bucket |
-| `S3_SECRET_ACCESS_KEY` | `CF_S3_SECRET_ACCESS_KEY` | secret | Needed for uploads | Its secret |
-| `S3_PROVIDER` | `CF_S3_PROVIDER` | variable | Optional | `aws_s3` (default), `cloudflare_r2`, `digitalocean`, `supabase`, `backblaze`, `minio` or `custom` |
-| `S3_ENDPOINT` | `CF_S3_ENDPOINT` | variable | Needed for every provider except AWS | API endpoint, e.g. `https://<account>.r2.cloudflarestorage.com` |
-| `S3_REGION` | `CF_S3_REGION` | variable | Optional | Default `us-east-1`; R2 uses `auto` |
-| `S3_PUBLIC_URL` | `CF_S3_PUBLIC_URL` | variable | Needed for R2; optional otherwise | Public base URL of the files (CDN or custom domain) |
-| `S3_FOLDER` | `CF_S3_FOLDER` | variable | Optional | Key prefix, e.g. `media` |
-| `S3_PUBLIC_ACL` | `CF_S3_PUBLIC_ACL` | variable | Optional | `true` only for buckets that use ACLs (default `false`) |
-| `SMTP_HOST` | `CF_SMTP_HOST` | variable | Needed for email | SMTP server |
-| `MAIL_FROM_EMAIL` | `CF_MAIL_FROM_EMAIL` | variable | Needed for email | Sender address; email stays off until it is set |
-| `SMTP_PORT` | `CF_SMTP_PORT` | variable | Optional | Default `587`. Workers can't use port 25 |
-| `SMTP_SECURE` | `CF_SMTP_SECURE` | variable | Optional | `true` for TLS from the start (port 465); default: `true` only on 465 |
-| `SMTP_USER` | `CF_SMTP_USER` | secret | If the server needs a login | SMTP login |
-| `SMTP_PASS` | `CF_SMTP_PASS` | secret | If the server needs a login | SMTP password |
-| `MAIL_FROM_NAME` | `CF_MAIL_FROM_NAME` | variable | Optional | Sender name (default: the product name from Settings → Branding) |
-| `ADMIN_NOTIFY_EMAIL` | `CF_ADMIN_NOTIFY_EMAIL` | variable | Optional | Where owner notifications go (default: the email in Admin → Settings) |
-| `RUN_DB_MIGRATIONS` | `CF_RUN_DB_MIGRATIONS` | variable | Optional | `true` (default): apply migrations on deploy |
-| `RUN_DB_SEED` | `CF_RUN_DB_SEED` | variable | Optional | `true` for the first deploy only (creates the first admin), then `false` (default) |
+| `DATABASE_URL` | `VC_DATABASE_URL` | secret | **Required** | `postgresql://lenden:<password>@<host>:5432/lenden`. Docker: the address as seen from your server ([3.3](#33-database-connection)). Vercel: a public address with TLS ([4.2](#42-database)) |
+| `SESSION_SECRET` | `VC_SESSION_SECRET` | secret | **Required** | Signs sign-in cookies. `openssl rand -hex 32`. Changing it signs everyone out |
+| `SITE_URL` | `VC_SITE_URL` | variable | **Required** | `https://pay.example.com`, no trailing slash |
+| `CRON_SECRET` | `VC_CRON_SECRET` | secret | **Required** | Protects `/api/cron/run`. `openssl rand -hex 24` |
+| `SEED_ADMIN_PHONE` | `VC_SEED_ADMIN_PHONE` | variable | Only for the first deploy (`RUN_DB_SEED=true`) | First admin's phone, `+8801XXXXXXXXX` |
+| `SEED_ADMIN_PASSWORD` | `VC_SEED_ADMIN_PASSWORD` | secret | Only for the first deploy | First admin's password; change it after signing in |
+| `SEED_ADMIN_NAME` | `VC_SEED_ADMIN_NAME` | variable | Optional | First admin's name (default `Admin`) |
+| `SEED_ADMIN_EMAIL` | `VC_SEED_ADMIN_EMAIL` | variable | Optional | First admin's email; enables password reset |
+| `S3_BUCKET` | `VC_S3_BUCKET` | variable | Needed for uploads | Bucket name |
+| `S3_ACCESS_KEY_ID` | `VC_S3_ACCESS_KEY_ID` | secret | Needed for uploads | Key that can read, write and delete in the bucket |
+| `S3_SECRET_ACCESS_KEY` | `VC_S3_SECRET_ACCESS_KEY` | secret | Needed for uploads | Its secret |
+| `S3_PROVIDER` | `VC_S3_PROVIDER` | variable | Optional | `aws_s3` (default), `cloudflare_r2`, `digitalocean`, `supabase`, `backblaze`, `minio` or `custom` |
+| `S3_ENDPOINT` | `VC_S3_ENDPOINT` | variable | Needed for every provider except AWS | API endpoint, e.g. `https://<account>.r2.cloudflarestorage.com` |
+| `S3_REGION` | `VC_S3_REGION` | variable | Optional | Default `us-east-1`; R2 uses `auto` |
+| `S3_PUBLIC_URL` | `VC_S3_PUBLIC_URL` | variable | Needed for R2; optional otherwise | Public base URL of the files (CDN or custom domain) |
+| `S3_FOLDER` | `VC_S3_FOLDER` | variable | Optional | Key prefix, e.g. `media` |
+| `S3_PUBLIC_ACL` | `VC_S3_PUBLIC_ACL` | variable | Optional | `true` only for buckets that use ACLs (default `false`) |
+| `SMTP_HOST` | `VC_SMTP_HOST` | variable | Needed for email | SMTP server |
+| `MAIL_FROM_EMAIL` | `VC_MAIL_FROM_EMAIL` | variable | Needed for email | Sender address; email stays off until it is set |
+| `SMTP_PORT` | `VC_SMTP_PORT` | variable | Optional | Default `587` |
+| `SMTP_SECURE` | `VC_SMTP_SECURE` | variable | Optional | `true` for TLS from the start (port 465); default: `true` only on 465 |
+| `SMTP_USER` | `VC_SMTP_USER` | secret | If the server needs a login | SMTP login |
+| `SMTP_PASS` | `VC_SMTP_PASS` | secret | If the server needs a login | SMTP password |
+| `MAIL_FROM_NAME` | `VC_MAIL_FROM_NAME` | variable | Optional | Sender name (default: the product name from Settings → Branding) |
+| `ADMIN_NOTIFY_EMAIL` | `VC_ADMIN_NOTIFY_EMAIL` | variable | Optional | Where owner notifications go (default: the email in Admin → Settings) |
+| `RUN_DB_MIGRATIONS` | `VC_RUN_DB_MIGRATIONS` | variable | Optional | `true` (default): apply migrations on deploy |
+| `RUN_DB_SEED` | `VC_RUN_DB_SEED` | variable | Optional | `true` for the first deploy only (creates the first admin), then `false` (default) |
 
 ### 2.2 Docker only
 
@@ -78,20 +78,16 @@ The same settings with two names: the Docker workflow reads the plain name, the 
 | `PORT` | variable | **Required** | Port on `127.0.0.1` that the host nginx forwards to, e.g. `3000` (must be free) |
 | `CRON_INTERVAL_SECONDS` | variable | Optional | How often the container runs background jobs (default `300`, `0` turns them off) |
 
-### 2.3 Cloudflare only
+### 2.3 Vercel only
 
 | Name | Type | Required? | What it is |
 |---|---|---|---|
-| `CLOUDFLARE_API_TOKEN` | secret | **Required** | API token from the "Edit Cloudflare Workers" template ([4.5](#45-api-token-and-github-settings)) |
-| `CLOUDFLARE_ACCOUNT_ID` | secret | **Required** | Account ID (dashboard → Workers & Pages, right sidebar) |
-| `CLOUDFLARE_DB_ACCESS` | variable | Optional | `public` (default) or `tunnel` ([4.2](#42-how-cloudflare-reaches-the-database)) |
-| `CLOUDFLARE_HYPERDRIVE_ID` | variable | **Required with `tunnel`**; recommended with `public` | ID of the Hyperdrive for the database. With it the Worker never gets `DATABASE_URL` |
-| `CLOUDFLARE_DB_TUNNEL_HOSTNAME` | variable | **Required with `tunnel`** | The tunnel's database hostname, e.g. `db.example.com` |
-| `CLOUDFLARE_DB_ACCESS_CLIENT_ID` | secret | **Required with `tunnel`** | Client ID of the Access service token |
-| `CLOUDFLARE_DB_ACCESS_CLIENT_SECRET` | secret | **Required with `tunnel`** | Its client secret |
-| `CLOUDFLARE_WORKER_NAME` | variable | Optional | Worker name (default `lenden`) |
+| `VERCEL_TOKEN` | secret | **Required** | Vercel access token ([4.3](#43-vercel-project-and-github-settings)) |
+| `VERCEL_ORG_ID` | secret | **Required** | Team ID (`team_…`), or your user ID for a personal account |
+| `VERCEL_PROJECT_ID` | secret | **Required** | The project's ID (`prj_…`) |
+| `VERCEL_USER_EMAIL` | secret | **Required** | The email of your Vercel account. The workflow makes it the commit author, because Vercel refuses deployments whose commit author is not on the account |
 
-A new app setting needs a line in `.env.example`, an entry in the **Generate .env** step of `production.yml` and in the `env` block of `cloudflare.yml`.
+A new app setting needs a line in `.env.example`, an entry in the **Generate .env** step of `production.yml` and in the **Inject env from GitHub Secrets** step of `vercel.yml` (read from the `VC_`-prefixed secret or variable).
 
 ## 3. Docker deployment
 
@@ -237,88 +233,80 @@ docker exec lenden-blue sh -c 'curl -fsS http://127.0.0.1:$PORT/api/health'
 - **Health:** `GET /api/health` answers `{ "ok": true }` (200) when the app and database respond, `503` otherwise. Point an uptime monitor at `https://pay.example.com/api/health`.
 - It is one long-running Node process: background work runs after the response, and the in-memory rate limits (sign-in, checkout) hold per container.
 
-## 4. Cloudflare Workers deployment
+## 4. Vercel deployment
 
-**Actions → Lenden Cloudflare Deployment → Run workflow** (never on push). The workflow installs, checks the settings, opens the database tunnel when `CLOUDFLARE_DB_ACCESS=tunnel`, applies migrations (and the seed), builds with `LENDEN_TARGET=cloudflare` and runs `wrangler deploy`, uploading the app settings as Worker secrets.
+**Actions → CI-VERCEL-PRODUCTION → Run workflow** (never on push). Its steps:
+
+1. **Bypass Vercel Git Blocking**: makes `VERCEL_USER_EMAIL` the commit author, because Vercel refuses deployments whose commit author is not on the Vercel account.
+2. **Install Vercel CLI** and **Pull Vercel Environment Information** (links the runner to the project).
+3. **Inject env from GitHub Secrets**: writes the app settings (`VC_*`) into `.env.production`. `api/index.js` loads that file when a function starts; `vercel build` copies it into the function.
+4. **Build Project Artifacts**: `vercel build --prod`.
+5. **Apply Database Migrations** (unless `VC_RUN_DB_MIGRATIONS=false`) and **Create the First Admin** (only with `VC_RUN_DB_SEED=true`), from the runner.
+6. **Deploy Project Artifacts to Vercel**: `vercel deploy --prebuilt --prod`.
+
+The job runs in the GitHub environment `production`: put the secrets and variables there or at repository level.
 
 ### 4.1 How it differs from Docker
 
-It is the same code. `vite.config.ts` swaps the parts that need Node for Worker versions (`app/lib/platform/*.worker.ts`); `workers/app.ts` is the entry and `wrangler.jsonc` the Worker's config.
+It is the same build. `api/index.js` is the Vercel function: it hands every request that is not a file in `build/client` to React Router, as `server.js` does in Docker. `vercel.json` holds the routing, the asset caching and the cron.
 
-| | Docker | Workers |
+| | Docker | Vercel |
 |---|---|---|
-| Passwords | `@node-rs/argon2` (native) | `@noble/hashes` argon2id; the same hashes, each reads the other's |
-| Email | nodemailer | worker-mailer (SMTP over Cloudflare sockets; port 25 is blocked) |
-| Database | One Prisma client per process | One Prisma client per request (`app/generated/prisma-worker`), closed after the response and its background work |
-| Background work (emails, webhooks, alerts) | Runs after the response | Kept alive with `waitUntil` |
-| Cron | Container loop | Cron Trigger every 5 minutes (`wrangler.jsonc`) |
-| Rate limits | Per container | Per Worker instance, so looser |
+| Server | One long-running Node process per container | Node functions that start and stop with traffic |
+| Database | Pool of up to 10 connections per container | Up to 3 per function instance, idle ones closed after 5 seconds |
+| Background work (emails, webhooks, alerts) | Runs after the response | Kept alive with `waitUntil` (`app/lib/platform/context.server.ts`) |
+| Cron | Container loop every `CRON_INTERVAL_SECONDS` | Vercel Cron once a day (Hobby), plus an outside scheduler for every 5 minutes ([4.5](#45-background-jobs)) |
+| Rate limits (sign-in, checkout) | Per container | Per function instance, so looser |
+| Client IP | `CF-Connecting-IP` from Cloudflare | `X-Real-IP` from Vercel |
 
-**Plan:** Workers Paid ($5/month). The free plan's 10 ms of CPU per request is too little for rendering pages and checking passwords.
+**Plan:** Hobby is free but for non-commercial use only and runs Vercel Cron once a day; Pro ($20/month) allows commercial use and a cron every minute.
 
-### 4.2 How Cloudflare reaches the database
+### 4.2 Database
 
-Two things connect to the database: the **Worker** (every request) and **GitHub's runner** (migrations and the seed, during the workflow). Choose with `CLOUDFLARE_DB_ACCESS`:
+Both the Vercel functions and GitHub's runner (migrations, seed) connect with `VC_DATABASE_URL`, from addresses that change, so the database must accept connections from the internet:
 
-| | `public` (default) | `tunnel` |
-|---|---|---|
-| Use it when | The database is open to the internet with a proper TLS certificate, e.g. a managed database (Neon, Supabase, RDS, …) | The database is not open (your own server, NetBird, a private network) |
-| Worker connects | Through Hyperdrive if `CLOUDFLARE_HYPERDRIVE_ID` is set (recommended: pools connections close to the database), else directly with `CF_DATABASE_URL` | Through Hyperdrive → Cloudflare Access → Cloudflare Tunnel. Hyperdrive is required |
-| Runner connects | Directly with `CF_DATABASE_URL` | Through the same tunnel: `cloudflared access tcp` opens it on `127.0.0.1:15432`, and the workflow replaces the host and port of `CF_DATABASE_URL` (user, password and database stay) |
-| `CF_DATABASE_URL` | The public address, e.g. `postgresql://lenden:<password>@db.provider.com:5432/lenden?sslmode=require` | The database's user, password and name; the host is replaced, e.g. `postgresql://lenden:<password>@db.example.com:5432/lenden` (no `sslmode`) |
-| Database needs SSL | Yes, if Hyperdrive is used (and a public database should have it anyway) | Yes, Hyperdrive requires it ([5](#5-postgresql-with-ssl-for-hyperdrive)) |
+- **Managed database** (Neon, Supabase, RDS, …): use the connection string it gives you, with `?sslmode=require`.
+- **Your own server:** open PostgreSQL's port to the internet only with TLS and a long password. Turn SSL on ([5](#5-postgresql-with-ssl)), in `pg_hba.conf` allow the app's user with `hostssl lenden lenden 0.0.0.0/0 scram-sha-256` (keep `host` lines for local and Docker connections), open the port in the firewall and use `?sslmode=require` in the URL.
 
-With a Hyperdrive the Worker reaches the database only through it: `DATABASE_URL` is uploaded to the Worker empty, so its password lives only in Hyperdrive and GitHub.
+`max_connections` must cover every function instance that may run at once (3 each) plus anything else that uses the database.
 
-### 4.3 Private database: tunnel, Access and Hyperdrive
+### 4.3 Vercel project and GitHub settings
 
-Only for `CLOUDFLARE_DB_ACCESS=tunnel`. `cloudflared` runs next to the database and makes an outbound connection to Cloudflare, so no port is opened. It can run beside NetBird; the Docker deployment is not affected.
+1. Vercel → **Add New → Project**: import the GitHub repository, or create the project with `npx vercel link` from a checkout. The build settings come from `vercel.json`, which also turns off Vercel's own deployments on push (`git.deploymentEnabled: false`), so only the workflow deploys.
+2. **Settings → General**: copy the **Project ID** into the secret `VERCEL_PROJECT_ID`. Your team ID (**Team Settings → General**, `team_…`) or, for a personal account, your user ID (**Account Settings → General**) goes into the secret `VERCEL_ORG_ID`.
+3. **Account Settings → Tokens → Create**, scoped to that team: save it as the secret `VERCEL_TOKEN`. Save your Vercel account's email as the secret `VERCEL_USER_EMAIL`.
+4. Fill in [2.1](#21-app-settings-both-deployments) with the `VC_` names. `VC_SITE_URL` is the full address with `https://`.
 
-1. **PostgreSQL with SSL.** Do [5](#5-postgresql-with-ssl-for-hyperdrive) first and keep `ca.crt`.
-2. **Tunnel.** Cloudflare dashboard → **Networking → Tunnels → Create a tunnel**, name it (e.g. `lenden-db`), then run the install command it shows on the database server (or a machine that can reach the database). Wait until it shows as connected.
-3. **Database hostname.** In the tunnel → **Published application routes → Add**: a subdomain such as `db.example.com`, service type **TCP**, URL `localhost:5432` (the database as seen from `cloudflared`). This is `CLOUDFLARE_DB_TUNNEL_HOSTNAME`. PostgreSQL sees these connections coming from `cloudflared`'s machine (`127.0.0.1` when it runs on the database server), so `pg_hba.conf` must allow that address, e.g. `host lenden lenden 127.0.0.1/32 scram-sha-256`.
-4. **Service token.** **Zero Trust → Access controls → Service credentials → Service Tokens → Create Service Token**, duration **Non-expiring**. Copy the Client ID and Client Secret now (the secret is shown once): they are `CLOUDFLARE_DB_ACCESS_CLIENT_ID` and `CLOUDFLARE_DB_ACCESS_CLIENT_SECRET`, and Hyperdrive uses them too.
-5. **Access application.** **Zero Trust → Access controls → Applications → Create new application → Self-hosted and private.** Add the public hostname `db.example.com`. Create a policy with **Action: Service Auth** and an **Include** rule **Service Token** = the token from step 4. Under **Identity providers** turn off "Accept all available identity providers"; set **Session Duration** to "No duration, expires immediately". Create it.
-6. **CA for Hyperdrive.** Upload the CA from step 1 and enable it for Hyperdrive (once; `cf` is Cloudflare's CLI, `npx cf` works too):
+The settings travel inside each deployment (`.env.production`), so change them in GitHub and run the workflow again. A variable set in the Vercel dashboard wins over the file. The seed settings stay in GitHub.
 
-   ```bash
-   npx wrangler cert upload certificate-authority --ca-cert ca.crt --name lenden-db-ca   # prints the certificate ID
-   npx cf hyperdrive mtls bind --mtls-certificate-id <certificate ID> --enabled
-   ```
+### 4.4 First deploy
 
-7. **Hyperdrive.** **Storage & Databases → Hyperdrive → Create configuration → Private database.** Select the tunnel and the hostname `db.example.com`; for the Access service token and the Access application choose the **existing** ones from steps 4–5 (the workflow needs the same token, so don't let it create new ones). Enter the database name, user and password. Under **Server certificates** choose **Verify CA** and the CA from step 6. Save; Hyperdrive connects once to check. Its ID is `CLOUDFLARE_HYPERDRIVE_ID`.
-
-### 4.4 Public database with Hyperdrive
-
-For `CLOUDFLARE_DB_ACCESS=public`, optional but recommended: **Storage & Databases → Hyperdrive → Create configuration** with the database's public host, port, name, user and password, and put its ID in `CLOUDFLARE_HYPERDRIVE_ID`. Managed databases already have certificates that Hyperdrive's default `require` mode accepts. For your own database, set up SSL as in [5](#5-postgresql-with-ssl-for-hyperdrive) and choose **Server certificates → Verify CA**. The database must also accept GitHub's runners (they have no fixed IPs), so a self-hosted database is usually better off with `tunnel`.
-
-### 4.5 API token and GitHub settings
-
-1. Cloudflare → **My Profile → API Tokens → Create Token → "Edit Cloudflare Workers"** template, limited to your account (and the zone of `SITE_URL`). Save it as `CLOUDFLARE_API_TOKEN`; save the account ID as `CLOUDFLARE_ACCOUNT_ID`.
-2. Fill in [2.1](#21-app-settings-both-deployments) with the `CF_` names and [2.3](#23-cloudflare-only). The workflow stops at **Check settings** and names anything required that is missing.
-
-### 4.6 First deploy
-
-1. Set `CF_RUN_DB_SEED` to `true`.
-2. **Actions → Lenden Cloudflare Deployment → Run workflow.** It applies the migrations, creates the first admin and deploys the Worker.
-3. Set `CF_RUN_DB_SEED` back to `false`.
-4. Worker (`lenden`, or `CLOUDFLARE_WORKER_NAME`) → **Settings → Domains & Routes → Add → Custom domain**: the host of `CF_SITE_URL`. Cloudflare creates the DNS record and certificate. If the same host pointed at the Docker server before, its old DNS record must go first.
-5. Open `CF_SITE_URL`, sign in at `/login` and change the password.
+1. Set `VC_RUN_DB_SEED` to `true`.
+2. **Actions → CI-VERCEL-PRODUCTION → Run workflow.** It applies the migrations, creates the first admin and deploys.
+3. Set `VC_RUN_DB_SEED` back to `false`.
+4. Vercel project → **Settings → Domains → Add**: the host of `VC_SITE_URL`. In Cloudflare DNS add the record Vercel shows (a `CNAME` to `cname.vercel-dns.com`), **DNS only** (grey cloud), and remove any older record for that host.
+5. Open `VC_SITE_URL`, sign in at `/login` and change the password.
 
 Run the workflow again after each push you want live.
 
-### 4.7 Day to day
+### 4.5 Background jobs
 
-- **Logs:** Worker → **Observability** (enabled in `wrangler.jsonc`), or `npx wrangler tail lenden` from a machine signed in to Cloudflare.
-- **Cron:** Worker → **Settings → Trigger Events** shows the `*/5 * * * *` trigger; past runs are under **Observability**.
-- **Roll back:** Worker → **Deployments** → pick an earlier version → **Rollback**, or re-run the workflow of an older commit. Migrations are not rolled back.
-- **Settings:** change them in GitHub and run the workflow again; it uploads them as Worker secrets. Variables added in the dashboard are kept (`keep_vars`).
+`/api/cron/run` needs `Authorization: Bearer <CRON_SECRET>` and should run every 5 minutes: it expires payments, retries webhooks, warns about quiet phones and late SMS, sends reminders and the daily summary.
+
+- **Vercel Cron** (`vercel.json`) calls it once a day at 03:00 UTC. It sends the header only when `CRON_SECRET` is also set in the Vercel project (**Settings → Environment Variables**, Production), with the same value as `VC_CRON_SECRET`. On Pro you can change the schedule to `*/5 * * * *`.
+- **On Hobby**, add an outside scheduler such as [cron-job.org](https://cron-job.org) (free): URL `https://<your domain>/api/cron/run`, every 5 minutes, request header `Authorization: Bearer <CRON_SECRET>`.
+
+### 4.6 Day to day
+
+- **Logs:** Vercel project → **Logs** (functions, cron runs and errors).
+- **Roll back:** **Deployments** → an earlier deployment → **Promote to Production**, or re-run the workflow of an older commit. Migrations are not rolled back.
+- **Settings:** change them in GitHub and run the workflow again.
 - **Health:** `GET /api/health` as with Docker.
-- **Locally:** `LENDEN_TARGET=cloudflare yarn build`, then `LENDEN_TARGET=cloudflare npx vite preview` runs the build in workerd with the settings from `.env`.
+- **Locally:** `npx vercel build` (after `npx vercel link`) produces `.vercel/output`, the same build the workflow deploys.
 
-## 5. PostgreSQL with SSL (for Hyperdrive)
+## 5. PostgreSQL with SSL
 
-Hyperdrive only talks to PostgreSQL over TLS, also through a tunnel. Its default mode (`require`) accepts only certificates from a public authority, which a self-hosted database usually doesn't have, so make your own small certificate authority (CA), sign the server certificate with it, and tell Hyperdrive to trust that CA (**Verify CA**). Docker, NetBird and the runner keep connecting as before: turning SSL on doesn't force it on anyone while `pg_hba.conf` uses `host` lines (not `hostssl`).
+Needed when the database is reached over the internet ([4.2](#42-database)). Managed databases already have it. For your own server, make a small certificate authority (CA), sign the server certificate with it, and connect with `sslmode=require` (encrypted) or `sslmode=verify-ca&sslrootcert=…` (also checks the certificate). Docker and NetBird keep connecting as before: turning SSL on doesn't force it on anyone while `pg_hba.conf` uses `host` lines (not `hostssl`).
 
 Check first whether SSL is already on:
 
@@ -327,7 +315,7 @@ sudo -u postgres psql -c "SHOW ssl;"          # PostgreSQL on the server
 docker exec <db container> psql -U postgres -c "SHOW ssl;"   # PostgreSQL in Docker
 ```
 
-If it says `on` with a certificate you made from your own CA, skip to uploading that CA. Otherwise:
+If it says `on`, you are done. Otherwise:
 
 **1. Make the CA and the server certificate** (on the database server; valid 10 years / 825 days):
 
@@ -340,7 +328,7 @@ openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 
 chmod 600 ca.key server.key
 ```
 
-Keep `ca.key` private and offline; `ca.crt` is what Hyperdrive gets. Use your tunnel hostname instead of `db.example.com`.
+Keep `ca.key` private and offline; `ca.crt` is what clients use to check the server. Use your database hostname instead of `db.example.com`.
 
 **2a. PostgreSQL installed on the server** (Debian/Ubuntu paths; `16` is your version):
 
@@ -383,9 +371,9 @@ services:
 psql "host=localhost user=lenden dbname=lenden sslmode=verify-ca sslrootcert=$HOME/pg-ssl/ca.crt" -c "SELECT ssl, version FROM pg_stat_ssl WHERE pid = pg_backend_pid();"
 ```
 
-It should print `t` and a TLS version. Then upload `ca.crt` to Cloudflare ([4.3](#43-private-database-tunnel-access-and-hyperdrive) step 6) and create the Hyperdrive with **Verify CA**.
+It should print `t` and a TLS version.
 
-**Renewing:** before the server certificate expires (825 days), repeat the two `server` commands of step 1 with the same CA and restart PostgreSQL. Hyperdrive keeps working because it trusts the CA, not the certificate.
+**Renewing:** before the server certificate expires (825 days), repeat the two `server` commands of step 1 with the same CA and restart PostgreSQL. Clients that check with `ca.crt` keep working because they trust the CA, not the certificate.
 
 ## 6. The wallet phone
 
@@ -396,13 +384,13 @@ It should print `t` and a TLS version. Then upload `ca.crt` to Cloudflare ([4.3]
 
 ## 7. Launch checklist
 
-- [ ] `SITE_URL` / `CF_SITE_URL` is the real `https://` address.
+- [ ] `SITE_URL` / `VC_SITE_URL` is the real `https://` address.
 - [ ] Session and cron secrets are long random values, different from development.
 - [ ] Docker: ports 80/443 accept only Cloudflare; PostgreSQL is not open to the internet; `docker logs` shows `GET /api/cron/run 200` every few minutes.
-- [ ] Cloudflare: the custom domain is attached to the Worker; **Observability** shows the cron runs; with `tunnel`, the database port is still closed.
+- [ ] Vercel: the domain is added to the project; **Logs** show the cron runs (Vercel Cron and the outside scheduler); the database accepts only TLS from outside.
 - [ ] Email works: Admin → Team → add yourself with an email, or use "Forgot password" once.
 - [ ] Admin → Settings: business name, logo, notification email, support phone.
 - [ ] At least one wallet with checkout instructions, and its phone paired and online.
 - [ ] A real test: request ৳10, pay it from another number, and watch it turn paid.
 - [ ] For each website: Admin → Apps & API → add the app, copy the API key and webhook secret into the site, and send a test webhook.
-- [ ] `RUN_DB_SEED` / `CF_RUN_DB_SEED` is back to `false`, and the first admin's password is changed.
+- [ ] `RUN_DB_SEED` / `VC_RUN_DB_SEED` is back to `false`, and the first admin's password is changed.

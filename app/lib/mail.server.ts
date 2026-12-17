@@ -23,7 +23,7 @@ import { runAfterResponse } from "~/lib/platform/context.server";
  * ADMIN_NOTIFY_EMAIL          owner notifications; falls back to the email in Admin → Settings
  *
  * Sending never throws: a failed email must not break a payment or an admin action. The transport
- * is nodemailer on Docker and worker-mailer on Cloudflare Workers (platform/mail-transport.*).
+ * is nodemailer (platform/mail-transport.server.ts).
  */
 function smtpConfig(): SmtpConfig | null {
   const host = process.env.SMTP_HOST?.trim();

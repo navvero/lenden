@@ -5,10 +5,13 @@
 const buckets = new Map<string, { count: number; resetAt: number }>();
 
 /**
- * The visitor's IP. Production sits behind Cloudflare, which sets CF-Connecting-IP and appends to
- * (rather than replaces) any X-Forwarded-For the client sent, so its header comes first.
+ * The visitor's IP. On Vercel it is X-Real-IP, which Vercel sets itself (a client could send its
+ * own CF-Connecting-IP there). The Docker server sits behind Cloudflare, which sets
+ * CF-Connecting-IP and appends to (rather than replaces) any X-Forwarded-For the client sent, so
+ * its header comes first.
  */
 export function clientIp(request: Request): string {
+  if (process.env.VERCEL) return request.headers.get("x-real-ip")?.trim() || "local";
   return request.headers.get("cf-connecting-ip")?.trim() || request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
 }
 

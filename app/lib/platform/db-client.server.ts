@@ -5,12 +5,17 @@ declare global {
   var __prisma: PrismaClient | undefined;
 }
 
-/** Docker / dev server: one client for the whole process, reused across dev-server reloads. */
+/**
+ * One client per process, reused across dev-server reloads. On Vercel every function instance has
+ * its own process, so each keeps only a few connections and lets idle ones go quickly; that keeps
+ * many instances from using up the database's connection limit.
+ */
 export function createDb(): PrismaClient {
   if (globalThis.__prisma) return globalThis.__prisma;
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) throw new Error("DATABASE_URL is not set");
-  const client = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+  const pool = process.env.VERCEL ? { max: 3, idleTimeoutMillis: 5_000 } : {};
+  const client = new PrismaClient({ adapter: new PrismaPg({ connectionString, ...pool }) });
   if (process.env.NODE_ENV !== "production") globalThis.__prisma = client;
   return client;
 }

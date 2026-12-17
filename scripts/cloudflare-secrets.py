@@ -4,7 +4,8 @@ Print the Cloudflare Worker's settings as JSON for `wrangler deploy --secrets-fi
 
 The keys come from .env.example, like the Docker .env (scripts/write-deploy-env.py), minus the
 ones only the container uses. Empty values are written too, so a setting removed in GitHub is
-cleared on the Worker as well.
+cleared on the Worker as well. With Hyperdrive (HYPERDRIVE_ID) the Worker reaches the database
+through its binding, so DATABASE_URL is written empty: the password stays out of the Worker.
 """
 from __future__ import annotations
 
@@ -31,7 +32,12 @@ def main() -> int:
         if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
             value = value[1:-1]
         values[key] = value
-    for key in ("DATABASE_URL", "SESSION_SECRET", "SITE_URL", "CRON_SECRET"):
+    required = ["SESSION_SECRET", "SITE_URL", "CRON_SECRET"]
+    if os.environ.get("HYPERDRIVE_ID", "").strip():
+        values["DATABASE_URL"] = ""
+    else:
+        required.append("DATABASE_URL")
+    for key in required:
         if not values.get(key):
             print(f"{key} is required", file=sys.stderr)
             return 1

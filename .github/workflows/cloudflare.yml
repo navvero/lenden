@@ -26,6 +26,12 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       WORKER_NAME: ${{ vars.CLOUDFLARE_WORKER_NAME }}
       HYPERDRIVE_ID: ${{ vars.CLOUDFLARE_HYPERDRIVE_ID }}
+      # How the database is reached: "public" (open to the internet, DATABASE_URL works as is) or
+      # "tunnel" (only through a Cloudflare Tunnel protected by Access; Hyperdrive is then required).
+      DB_ACCESS: ${{ vars.CF_DB_ACCESS || 'public' }}
+      DB_TUNNEL_HOSTNAME: ${{ vars.CF_DB_TUNNEL_HOSTNAME }}
+      DB_ACCESS_CLIENT_ID: ${{ secrets.CF_DB_ACCESS_CLIENT_ID }}
+      DB_ACCESS_CLIENT_SECRET: ${{ secrets.CF_DB_ACCESS_CLIENT_SECRET }}
       DATABASE_URL: ${{ secrets.CF_DATABASE_URL }}
       SESSION_SECRET: ${{ secrets.CF_SESSION_SECRET }}
       SITE_URL: ${{ vars.CF_SITE_URL }}
@@ -75,6 +81,30 @@ jobs:
           for key in DATABASE_URL SESSION_SECRET SITE_URL CRON_SECRET; do
             if [ -z "${!key}" ]; then echo "::error::CF_$key is not set"; exit 1; fi
           done
+          case "$DB_ACCESS" in
+            public) ;;
+            tunnel)
+              [ -n "$HYPERDRIVE_ID" ] || { echo "::error::CF_DB_ACCESS=tunnel needs CLOUDFLARE_HYPERDRIVE_ID (a Hyperdrive for the private database)"; exit 1; }
+              for key in DB_TUNNEL_HOSTNAME DB_ACCESS_CLIENT_ID DB_ACCESS_CLIENT_SECRET; do
+                if [ -z "${!key}" ]; then echo "::error::CF_$key is not set (needed for CF_DB_ACCESS=tunnel)"; exit 1; fi
+              done ;;
+            *) echo "::error::CF_DB_ACCESS must be public or tunnel"; exit 1 ;;
+          esac
+
+      # A private database: open the tunnel on this runner (127.0.0.1:15432) for migrations and the
+      # seed. DATABASE_URL keeps its user, password and database; only its host and port change.
+      - name: Connect to the database through the tunnel
+        if: env.DB_ACCESS == 'tunnel'
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/cloudflared.deb" https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64.deb
+          sudo dpkg -i "$RUNNER_TEMP/cloudflared.deb" >/dev/null
+          nohup cloudflared access tcp --hostname "$DB_TUNNEL_HOSTNAME" --url 127.0.0.1:15432 \
+            --service-token-id "$DB_ACCESS_CLIENT_ID" --service-token-secret "$DB_ACCESS_CLIENT_SECRET" > "$RUNNER_TEMP/cloudflared.log" 2>&1 &
+          for i in $(seq 1 30); do (exec 3<>/dev/tcp/127.0.0.1/15432) 2>/dev/null && break; sleep 1; done
+          (exec 3<>/dev/tcp/127.0.0.1/15432) 2>/dev/null || { cat "$RUNNER_TEMP/cloudflared.log"; echo "::error::The tunnel did not open"; exit 1; }
+          local_url=$(python3 -c 'import os, urllib.parse as u; p = u.urlsplit(os.environ["DATABASE_URL"]); auth = p.netloc.rpartition("@")[0]; print(u.urlunsplit(p._replace(netloc=(auth + "@" if auth else "") + "127.0.0.1:15432")))')
+          echo "::add-mask::$local_url"
+          echo "DATABASE_URL=$local_url" >> "$GITHUB_ENV"
 
       - name: Apply migrations
         if: env.RUN_DB_MIGRATIONS != 'false'

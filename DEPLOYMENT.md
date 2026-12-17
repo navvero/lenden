@@ -227,14 +227,22 @@ Instead of the Docker server, Lenden can run on Cloudflare Workers. It is the sa
 | Background work (emails, webhooks, alerts) | runs after the response | kept alive with `waitUntil` |
 | Cron | the container loop calls `/api/cron/run` | a Cron Trigger every 5 minutes calls it inside the Worker |
 
-**Needs:** the Workers Paid plan (the free plan's 10 ms CPU limit is too small for page rendering and password checks), a PostgreSQL that Cloudflare can reach over the internet (with TLS), an S3-compatible bucket and an SMTP provider. The in-memory rate limits (login, checkout) count per Worker instance, so they are looser than on one container.
+**Needs:** the Workers Paid plan (the free plan's 10 ms CPU limit is too small for page rendering and password checks), a PostgreSQL that is either open to the internet (with TLS) or behind a Cloudflare Tunnel (see below), an S3-compatible bucket and an SMTP provider. The in-memory rate limits (login, checkout) count per Worker instance, so they are looser than on one container.
 
 **Set up**
 
 1. Cloudflare → **My Profile → API Tokens → Create Token** with the "Edit Cloudflare Workers" template. Add it as the repository secret `CLOUDFLARE_API_TOKEN`, and your account id (dashboard sidebar) as `CLOUDFLARE_ACCOUNT_ID`.
-2. Recommended: **Workers → Hyperdrive → Create** for your database (pools connections close to the database) and put its id in the variable `CLOUDFLARE_HYPERDRIVE_ID`. Without it the Worker connects with `DATABASE_URL` directly.
+2. Choose how Cloudflare reaches the database with the variable `CF_DB_ACCESS`:
+   - `public` (default): the database is open to the internet. `CF_DATABASE_URL` is used as it is. A Hyperdrive is optional but recommended (**Workers → Hyperdrive → Create**, put its id in `CLOUDFLARE_HYPERDRIVE_ID`); it pools connections close to the database.
+   - `tunnel`: the database is not open, only reachable through a Cloudflare Tunnel. Set it up once:
+     1. On the database server run `cloudflared` with a tunnel that publishes the database as a TCP service on a hostname, e.g. `db.example.com` → `tcp://localhost:5432`. This can run next to NetBird; the Docker deployment is not affected.
+     2. **Zero Trust → Access → Applications**: a self-hosted application for that hostname, with a policy that allows a **service token** (Zero Trust → Access → Service auth).
+     3. **Workers → Hyperdrive → Create → Private database**: the tunnel hostname, the service token, and the database's user, password and name. Put its id in `CLOUDFLARE_HYPERDRIVE_ID` (required in this mode).
+     4. GitHub: variable `CF_DB_TUNNEL_HOSTNAME` (`db.example.com`), secrets `CF_DB_ACCESS_CLIENT_ID` and `CF_DB_ACCESS_CLIENT_SECRET` (the service token). The workflow opens the tunnel on the runner with `cloudflared access tcp` for migrations and the seed; `CF_DATABASE_URL` keeps the user, password and database name, its host and port are replaced.
+
+   With a Hyperdrive, the Worker reaches the database only through it and never receives `DATABASE_URL`.
 3. Optional: `CLOUDFLARE_WORKER_NAME` (default `lenden`).
-4. Every other setting is a secret or variable from [5. GitHub settings](#5-github-settings) with a `CF_` prefix, so the two deployments never share values: secrets `CF_DATABASE_URL`, `CF_SESSION_SECRET`, `CF_CRON_SECRET`, `CF_SEED_ADMIN_PASSWORD`, `CF_S3_ACCESS_KEY_ID`, `CF_S3_SECRET_ACCESS_KEY`, `CF_SMTP_USER`, `CF_SMTP_PASS`; variables `CF_SITE_URL`, `CF_SEED_ADMIN_*`, `CF_S3_*`, `CF_SMTP_HOST`/`PORT`/`SECURE`, `CF_MAIL_FROM_*`, `CF_ADMIN_NOTIFY_EMAIL`, `CF_RUN_DB_MIGRATIONS`, `CF_RUN_DB_SEED`. `HOST*`, `APP_NAME`, `PORT` and `CRON_INTERVAL_SECONDS` have no Workers counterpart. The database must accept connections from GitHub's runners too, because the workflow applies migrations (`CF_RUN_DB_MIGRATIONS`, default on) and, with `CF_RUN_DB_SEED=true`, creates the first admin.
+4. Every other setting is a secret or variable from [5. GitHub settings](#5-github-settings) with a `CF_` prefix, so the two deployments never share values: secrets `CF_DATABASE_URL`, `CF_SESSION_SECRET`, `CF_CRON_SECRET`, `CF_SEED_ADMIN_PASSWORD`, `CF_S3_ACCESS_KEY_ID`, `CF_S3_SECRET_ACCESS_KEY`, `CF_SMTP_USER`, `CF_SMTP_PASS`; variables `CF_SITE_URL`, `CF_SEED_ADMIN_*`, `CF_S3_*`, `CF_SMTP_HOST`/`PORT`/`SECURE`, `CF_MAIL_FROM_*`, `CF_ADMIN_NOTIFY_EMAIL`, `CF_RUN_DB_MIGRATIONS`, `CF_RUN_DB_SEED`. `HOST*`, `APP_NAME`, `PORT` and `CRON_INTERVAL_SECONDS` have no Workers counterpart. With `CF_DB_ACCESS=public` the database must accept connections from GitHub's runners too, because the workflow applies migrations (`CF_RUN_DB_MIGRATIONS`, default on) and, with `CF_RUN_DB_SEED=true`, creates the first admin.
 5. **Actions → Lenden Cloudflare Deployment → Run workflow.** It installs, migrates, builds and runs `wrangler deploy`, uploading the settings as Worker secrets.
 6. Worker → **Settings → Domains & Routes → Add custom domain** with the host in `SITE_URL`.
 

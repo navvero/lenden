@@ -1,8 +1,10 @@
 import { clsx } from "clsx";
 import { CheckCheck, EyeOff, RefreshCw, RotateCcw } from "lucide-react";
+import { useState } from "react";
 import { data, Form, Link, useSearchParams } from "react-router";
 import type { Route } from "./+types/sms";
 import { AddButton, EmptyRow, FormError, PageHeader, Pager, Pill, SearchBox, Select, smallBtn, Table, tabClass, tabsNav, tone } from "~/components/admin/ui";
+import { Modal } from "~/components/ui/Modal";
 import { ProviderBadge } from "~/components/wallet/ProviderBadge";
 import type { Prisma } from "~/generated/prisma/client";
 import { okToast, requireStaff } from "~/lib/admin.server";
@@ -133,8 +135,47 @@ export default function SmsInbox({ loaderData, actionData }: Route.ComponentProp
     return lp(`/admin/sms${qs ? `?${qs}` : ""}`);
   };
   const label: Record<(typeof TABS)[number], string> = { "": s.all, PARSED: s.incoming, unmatched: s.unmatched, held: s.heldTab, IGNORED: s.ignoredTab };
+  const [viewing, setViewing] = useState<(typeof loaderData.sms)[number] | null>(null);
+  const details: [string, string][] = viewing
+    ? [
+        [s.received, formatDateTime(viewing.receivedAt, locale, timeZone)],
+        [s.sender, viewing.sender],
+        ...(viewing.source ? ([[viewing.byStaff ? s.byStaff : s.phone, viewing.source]] as [string, string][]) : []),
+        [s.wallet, viewing.wallet?.label ?? s.noWallet],
+        [s.amount, viewing.amountMinor != null ? formatPrice(viewing.amountMinor, locale) : "—"],
+        [s.trxId, viewing.trxId ?? "—"],
+        [s.payer, viewing.payerNumber ? formatPhone(viewing.payerNumber, locale) : "—"],
+        [s.balance, viewing.balanceMinor != null ? formatPrice(viewing.balanceMinor, locale) : "—"],
+      ]
+    : [];
   return (
     <div>
+      <Modal
+        open={Boolean(viewing)}
+        onClose={() => setViewing(null)}
+        title={
+          viewing ? (
+            <span className="flex items-center gap-xs">
+              {viewing.provider ? <ProviderBadge provider={viewing.provider} logoUrl={viewing.wallet?.logoUrl} size="sm" /> : null}
+              {viewing.provider ? PROVIDER_NAMES[viewing.provider] : viewing.sender}
+            </span>
+          ) : null
+        }
+      >
+        {viewing ? (
+          <>
+            <p className="whitespace-pre-line break-words rounded-lg bg-surface-soft p-md text-body-sm text-ink">{viewing.body}</p>
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-md gap-y-xs text-body-sm">
+              {details.map(([term, value]) => (
+                <div key={term} className="contents">
+                  <dt className="text-muted">{term}</dt>
+                  <dd className={clsx("break-words text-ink", term === s.trxId && "text-code")}>{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </>
+        ) : null}
+      </Modal>
       <PageHeader title={t.admin.nav.sms} description={s.hint} actions={<AddButton to="/admin/sms/new">{s.add}</AddButton>} />
       <nav className={tabsNav} aria-label={t.admin.crud.status}>
         {TABS.map((key) => (
@@ -187,10 +228,9 @@ export default function SmsInbox({ loaderData, actionData }: Route.ComponentProp
                 ) : (
                   <span className="text-caption text-muted">{x.sender}</span>
                 )}
-                <details className="mt-xxs max-w-[22rem]">
-                  <summary className="cursor-pointer text-caption text-muted">{s.showSms}</summary>
-                  <p className="mt-xxs whitespace-pre-line break-words text-caption text-body">{x.body}</p>
-                </details>
+                <button type="button" onClick={() => setViewing(x)} className="mt-xxs text-caption text-muted underline-offset-4 hover:text-ink hover:underline">
+                  {s.showSms}
+                </button>
               </td>
               <td className="whitespace-nowrap font-semibold text-ink">{x.amountMinor != null ? formatPrice(x.amountMinor, locale) : "—"}</td>
               <td className="text-code">{x.trxId ?? "—"}</td>

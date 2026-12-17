@@ -28,10 +28,10 @@ jobs:
       HYPERDRIVE_ID: ${{ vars.CLOUDFLARE_HYPERDRIVE_ID }}
       # How the database is reached: "public" (open to the internet, DATABASE_URL works as is) or
       # "tunnel" (only through a Cloudflare Tunnel protected by Access; Hyperdrive is then required).
-      DB_ACCESS: ${{ vars.CF_DB_ACCESS || 'public' }}
-      DB_TUNNEL_HOSTNAME: ${{ vars.CF_DB_TUNNEL_HOSTNAME }}
-      DB_ACCESS_CLIENT_ID: ${{ secrets.CF_DB_ACCESS_CLIENT_ID }}
-      DB_ACCESS_CLIENT_SECRET: ${{ secrets.CF_DB_ACCESS_CLIENT_SECRET }}
+      DB_ACCESS: ${{ vars.CLOUDFLARE_DB_ACCESS || 'public' }}
+      DB_TUNNEL_HOSTNAME: ${{ vars.CLOUDFLARE_DB_TUNNEL_HOSTNAME }}
+      DB_ACCESS_CLIENT_ID: ${{ secrets.CLOUDFLARE_DB_ACCESS_CLIENT_ID }}
+      DB_ACCESS_CLIENT_SECRET: ${{ secrets.CLOUDFLARE_DB_ACCESS_CLIENT_SECRET }}
       DATABASE_URL: ${{ secrets.CF_DATABASE_URL }}
       SESSION_SECRET: ${{ secrets.CF_SESSION_SECRET }}
       SITE_URL: ${{ vars.CF_SITE_URL }}
@@ -84,11 +84,11 @@ jobs:
           case "$DB_ACCESS" in
             public) ;;
             tunnel)
-              [ -n "$HYPERDRIVE_ID" ] || { echo "::error::CF_DB_ACCESS=tunnel needs CLOUDFLARE_HYPERDRIVE_ID (a Hyperdrive for the private database)"; exit 1; }
+              [ -n "$HYPERDRIVE_ID" ] || { echo "::error::CLOUDFLARE_DB_ACCESS=tunnel needs CLOUDFLARE_HYPERDRIVE_ID (a Hyperdrive for the private database)"; exit 1; }
               for key in DB_TUNNEL_HOSTNAME DB_ACCESS_CLIENT_ID DB_ACCESS_CLIENT_SECRET; do
-                if [ -z "${!key}" ]; then echo "::error::CF_$key is not set (needed for CF_DB_ACCESS=tunnel)"; exit 1; fi
+                if [ -z "${!key}" ]; then echo "::error::CLOUDFLARE_$key is not set (needed for CLOUDFLARE_DB_ACCESS=tunnel)"; exit 1; fi
               done ;;
-            *) echo "::error::CF_DB_ACCESS must be public or tunnel"; exit 1 ;;
+            *) echo "::error::CLOUDFLARE_DB_ACCESS must be public or tunnel"; exit 1 ;;
           esac
 
       # A private database: open the tunnel on this runner (127.0.0.1:15432) for migrations and the

@@ -1,0 +1,42 @@
+name: Bug report
+description: Something in Lenden doesn't work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Never paste real SMS, phone numbers, TrxIDs, API keys or database URLs: replace them with made-up ones.
+        Security problems go through **Security → Report a vulnerability**, not here.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. …\n2. …\n3. …"
+    validations:
+      required: true
+  - type: dropdown
+    id: deploy
+    attributes:
+      label: Where it runs
+      options:
+        - Docker on my own server
+        - Vercel
+        - Local development
+    validations:
+      required: true
+  - type: input
+    id: commit
+    attributes:
+      label: Commit or date of your copy
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      render: text

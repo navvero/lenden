@@ -1,6 +1,16 @@
 {
   "name": "lenden",
   "private": true,
+  "description": "Self-hosted payment automation for Bangladeshi mobile wallets: an Android phone forwards money-received SMS, and the server matches TrxID and amount.",
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/navvero/lenden.git"
+  },
+  "homepage": "https://github.com/navvero/lenden#readme",
+  "bugs": {
+    "url": "https://github.com/navvero/lenden/issues"
+  },
   "type": "module",
   "scripts": {
     "build": "react-router build",

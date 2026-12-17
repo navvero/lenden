@@ -1,6 +1,14 @@
 # Lenden
 
+[![CI](https://github.com/navvero/lenden/actions/workflows/ci.yml/badge.svg)](https://github.com/navvero/lenden/actions/workflows/ci.yml)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
+
 Self-hosted payment automation for one owner. Payers send money to your own bKash, Nagad, Rocket, Upay, CellFin, Tap, OK Wallet, iPay or Pathao Pay wallet (personal, agent or merchant number) and enter the TrxID; an Android phone with the wallet SIM forwards the money-received SMS, and Lenden matches TrxID + amount, marks the payment paid and tells your website. Bangla at `/`, English at `/en`.
+
+## How it works
+1. You run this web app on your own server (Docker) or on Vercel, with your own PostgreSQL database.
+2. You install the **Lenden Android app** from [Google Play](https://play.google.com/store/apps/details?id=com.navvero.lenden) on the phone that holds your wallet SIM and pair it with a QR code from the panel (Devices → Add device).
+3. The phone forwards only money-received SMS from wallet senders. Lenden reads the amount and TrxID, matches them to open payments, marks them paid, emails you and calls your website's webhook.
 
 ## What's inside
 - **Checkout** (`/pay/<id>`): choose a wallet, send money, enter the TrxID; paid the moment the SMS matches (even if the SMS arrives later).
@@ -8,7 +16,7 @@ Self-hosted payment automation for one owner. Payers send money to your own bKas
 - **Bank transfer & Bangla QR**: payers pay to your bank account or QR code, fill in your own fields and upload proof; you approve or reject it.
 - **Fees, refunds & customers**: optional fixed/percentage fees per wallet or method, full or partial refunds, and a customer list built from payments with CSV import/export.
 - **Alerts & reminders**: owner alerts in Telegram, Discord or Slack, questions on payment links, your own branding (name, icon, logos, colour) across the whole site, and automatic invoice reminders.
-- **Wallets & phones**: your wallet numbers with checkout instructions and limits; Android phones paired by QR code (the Lenden Android app, in its own repository).
+- **Wallets & phones**: your wallet numbers with checkout instructions, limits and an optional QR; Android phones paired by QR code (the Lenden Android app on Google Play).
 - **SMS inbox**: every wallet SMS, read into amount, TrxID and payer; match by hand when a payer typed the wrong TrxID.
 - **Payments**: request a payment by hand, see every payment's history, cancel, or mark paid without SMS.
 - **Payment links** (`/l/<name>`) and **invoices** (`/invoice/<id>`) with line items, email and print.
@@ -47,3 +55,16 @@ curl -H "Authorization: Bearer $(grep '^CRON_SECRET=' .env | cut -d'"' -f2)" htt
 | `yarn db:studio` | Browse the database |
 
 Production runs either in Docker on your own server (GitHub Actions, blue/green switch on every push) or on Vercel (a second workflow). Both start on every push to `main`; each runs only when its own settings exist, so the one you don't set up skips itself. Settings, both setups and the launch checklist: [DEPLOYMENT.md](DEPLOYMENT.md).
+
+## Contributing
+Bug reports, SMS samples for new wordings and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first; [CLAUDE.md](CLAUDE.md) maps the codebase and its conventions, and [DESIGN.md](DESIGN.md) holds the design tokens. Report security problems privately as described in [SECURITY.md](SECURITY.md). Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
+
+## Good to know
+- Lenden reads the SMS your own wallet sends you; it doesn't connect to any wallet provider's systems. Using a personal number to take payments may be limited by your provider's terms, so check them, or use a merchant or agent number.
+- bKash, Nagad, Rocket, Upay, CellFin, Tap, OK Wallet, iPay and Pathao Pay are trademarks of their owners. Lenden is an independent project, not affiliated with or endorsed by any of them, and shows no provider logos.
+- Lenden comes with no warranty (see the license). Check payments in your wallet app before handing over anything valuable until you trust your setup.
+
+## License
+Copyright (C) 2026 Navvero.
+
+Lenden is free software: you can redistribute it and/or modify it under the terms of the [GNU Affero General Public License v3](LICENSE). If you run a modified version for other people over a network, you must offer them its source code too.

@@ -831,7 +831,7 @@ export const en: typeof bn = {
     someFailed: "These couldn't be sent (wrong type or too large): {names}",
   },
   /** The developer's credit (components/layout/DeveloperCredit.tsx): text around the linked name. */
-  credit: { before: "Developed by ", after: "" },
+  credit: { before: "Developed by ", after: "", source: "Source code" },
   editor: {
     Bold: "Bold",
     Italic: "Italic",

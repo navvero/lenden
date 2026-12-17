@@ -829,7 +829,7 @@ export const bn = {
     someFailed: "এগুলো পাঠানো যায়নি (ধরন বা আকার ঠিক নেই): {names}",
   },
   /** The developer's credit (components/layout/DeveloperCredit.tsx): text around the linked name. */
-  credit: { before: "তৈরি করেছে ", after: "" },
+  credit: { before: "তৈরি করেছে ", after: "", source: "সোর্স কোড" },
   editor: {
     Bold: "বোল্ড",
     Italic: "ইটালিক",

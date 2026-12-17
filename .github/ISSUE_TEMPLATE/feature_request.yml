@@ -1,0 +1,22 @@
+name: Feature request
+description: Suggest an improvement.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to do, and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: How you'd like it to work. Lenden stays a self-hosted tool for one owner.
+  - type: textarea
+    id: samples
+    attributes:
+      label: SMS samples (new provider or wording)
+      description: Several messages in the real format, with numbers, amounts and TrxIDs changed.
+      render: text

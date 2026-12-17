@@ -29,7 +29,7 @@ Self-hosted payment automation (লেনদেন) for one owner: payers send m
 - URLs that the app links or redirects to (return URLs, websites, logos, webhooks) are parsed with `httpUrl()` (`app/lib/validation.ts`): plain `z.url()` accepts `javascript:`. Webhook URLs must also resolve to public addresses (`isPublicUrl()`, `app/lib/net.server.ts`).
 - Illustrations come from the Liniqo MCP, saved under `public/illustrations/`, accented with `#0F766E`.
 - Every page is private: `robots.txt` disallows everything and every page is `noindex`.
-- All repository content (code, comments, docs, commit messages) is English. Product copy is bilingual. Never mention other projects anywhere in the repo.
+- All repository content (code, comments, docs, commit messages) is English. Product copy is bilingual. Never mention other projects anywhere in the repo. The one named exception is the developer credit "Developed by Navvero" (`DeveloperCredit`, linking navvero.com), shown on every page whatever the branding.
 
 ## Wallets, devices & SMS
 - `Wallet`: a wallet number of one of the `WalletProvider`s (`PROVIDERS` in `app/lib/wallets.ts`; the API names them by `providerSlug`) (personal, agent or merchant) payers send money to, with checkout instructions (rich text, bn/en), optional min/max/daily limits and the `Device` whose phone holds its SIM. Provider names come from `PROVIDER_NAMES` (`app/lib/wallets.ts`); show providers with `ProviderBadge` (provider colour + initial, or the wallet's own logo), never third-party logos.

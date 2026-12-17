@@ -2,6 +2,7 @@ import { ShieldCheck } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 import { BrandMark } from "~/components/brand/Brand";
+import { DeveloperCredit } from "~/components/layout/DeveloperCredit";
 import { localizePath, stripLocale } from "~/lib/i18n";
 import { formatPhone, telHref } from "~/lib/phone";
 import { useLocale, useT } from "~/lib/use-app";
@@ -41,10 +42,13 @@ export function CheckoutShell({ business, wide, children }: { business: Checkout
       <main className="container-content flex flex-1 justify-center pb-xxl pt-xs print:p-0">
         <div className={wide ? "w-full max-w-[48rem]" : "w-full max-w-[32rem]"}>{children}</div>
       </main>
-      <footer className="container-content flex items-center justify-center gap-xs pb-lg text-caption text-muted print:hidden">
-        <ShieldCheck className="size-4 text-success" aria-hidden />
-        <span>{t.checkout.securedBy}</span>
-        <BrandMark className="size-5" />
+      <footer className="container-content flex flex-col items-center gap-xxs pb-lg text-caption text-muted print:hidden">
+        <span className="flex items-center gap-xs">
+          <ShieldCheck className="size-4 text-success" aria-hidden />
+          <span>{t.checkout.securedBy}</span>
+          <BrandMark className="size-5" />
+        </span>
+        <DeveloperCredit />
       </footer>
     </div>
   );

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 import { BrandLogo } from "~/components/brand/Brand";
+import { DeveloperCredit } from "./DeveloperCredit";
 import { ProviderBadge } from "~/components/wallet/ProviderBadge";
 import { localizePath, stripLocale } from "~/lib/i18n";
 import { useLocale, useT } from "~/lib/use-app";
@@ -57,6 +58,9 @@ export function AuthLayout({ title, body, children }: { title: string; body: str
             {children}
           </div>
         </section>
+        <footer className="flex justify-center px-md pb-lg">
+          <DeveloperCredit />
+        </footer>
       </main>
     </div>
   );

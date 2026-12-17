@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 import { BrandLogo } from "~/components/brand/Brand";
+import { DeveloperCredit } from "./DeveloperCredit";
 import { localizePath, stripLocale } from "~/lib/i18n";
 import { useLocale, useT } from "~/lib/use-app";
 
@@ -25,6 +26,9 @@ export function PublicShell({ children }: { children: ReactNode }) {
         </Link>
       </header>
       <main className="flex flex-1 flex-col">{children}</main>
+      <footer className="container-content flex justify-center pb-lg">
+        <DeveloperCredit />
+      </footer>
     </div>
   );
 }

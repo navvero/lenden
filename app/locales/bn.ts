@@ -820,6 +820,8 @@ export const bn = {
     full: "এই লিংকে আর ছবি পাঠানো যাবে না। কম্পিউটারে নতুন কোড নিন।",
     someFailed: "এগুলো পাঠানো যায়নি (ধরন বা আকার ঠিক নেই): {names}",
   },
+  /** The developer's credit (components/layout/DeveloperCredit.tsx): text around the linked name. */
+  credit: { before: "তৈরি করেছে ", after: "" },
   editor: {
     Bold: "বোল্ড",
     Italic: "ইটালিক",

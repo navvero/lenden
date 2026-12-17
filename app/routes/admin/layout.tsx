@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Form, Link, NavLink, Outlet, useLocation } from "react-router";
 import type { Route } from "./+types/layout";
 import { BrandLogo } from "~/components/brand/Brand";
+import { DeveloperCredit } from "~/components/layout/DeveloperCredit";
 import { requireStaff } from "~/lib/admin.server";
 import { db } from "~/lib/db.server";
 import { waitingWhere } from "~/lib/payment-state";
@@ -114,6 +115,7 @@ export default function AdminLayout({ loaderData }: Route.ComponentProps) {
             <span className="block text-caption text-on-dark-soft">{t.admin.roles[loaderData.user.role]}</span>
           </span>
         </div>
+        <DeveloperCredit tone="dark" className="px-sm" />
       </nav>
     </div>
   );

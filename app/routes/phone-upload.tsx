@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { data, useFetcher } from "react-router";
 import type { Route } from "./+types/phone-upload";
 import { BrandLogo } from "~/components/brand/Brand";
+import { DeveloperCredit } from "~/components/layout/DeveloperCredit";
 import { formatNumber } from "~/lib/format";
 import { getDictionary, interpolate } from "~/lib/i18n";
 import { createMedia, MEDIA_ACCEPT, MEDIA_MAX_BYTES } from "~/lib/media.server";
@@ -125,6 +126,9 @@ export default function PhoneUpload({ loaderData }: Route.ComponentProps) {
           )}
         </section>
       </main>
+      <footer className="flex justify-center px-md pb-lg">
+        <DeveloperCredit />
+      </footer>
     </div>
   );
 }

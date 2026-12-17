@@ -6,7 +6,7 @@
 Self-hosted payment automation for one owner. Payers send money to your own bKash, Nagad, Rocket, Upay, CellFin, Tap, OK Wallet, iPay or Pathao Pay wallet (personal, agent or merchant number) and enter the TrxID; an Android phone with the wallet SIM forwards the money-received SMS, and Lenden matches TrxID + amount, marks the payment paid and tells your website. Bangla at `/`, English at `/en`.
 
 ## Walkthrough
-https://github.com/user-attachments/assets/87f44e8a-ba30-4ece-9f2f-cb7bcd3bae13
+https://github.com/user-attachments/assets/d65cd61c-0768-4a53-bc42-fdeac6721684
 
 A 2¾-minute tour in Bangla: set up the panel, add a wallet, pair the phone, take a payment through a payment link (the SMS arrives and the checkout turns paid on its own), then the API, the WooCommerce plugin, invoices, reports and branding. Everything in it is demo data. The video is also in the repository: [docs/media/walkthrough.mp4](docs/media/walkthrough.mp4).
 

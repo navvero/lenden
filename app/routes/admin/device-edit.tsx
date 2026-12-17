@@ -1,4 +1,4 @@
-import { CircleCheck, QrCode, RefreshCw, ShieldCheck } from "lucide-react";
+import { CalendarClock, CircleCheck, QrCode, RefreshCw } from "lucide-react";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 import { data, Form, Link, useFetcher, useRevalidator } from "react-router";
@@ -54,11 +54,11 @@ export async function action({ request, params }: Route.ActionArgs) {
   const form = await request.formData();
   const intent = form.get("intent");
 
-  if (id && (intent === "pair" || intent === "review")) {
-    const review = intent === "review";
-    const { code, expiresAt } = await createPairCode(id, { review });
+  if (id && (intent === "pair" || intent === "long-lived")) {
+    const longLived = intent === "long-lived";
+    const { code, expiresAt } = await createPairCode(id, { longLived });
     const server = publicOrigin(request);
-    return { error: null, pair: { uri: pairingUri(server, code), code, server, expiresAt: expiresAt.toISOString(), review } };
+    return { error: null, pair: { uri: pairingUri(server, code), code, server, expiresAt: expiresAt.toISOString(), longLived } };
   }
   if (id && intent === "revoke") {
     await revokeDevice(id);
@@ -83,11 +83,11 @@ export async function action({ request, params }: Route.ActionArgs) {
 export const meta: Route.MetaFunction = ({ loaderData, matches }) =>
   pageMeta(matches, loaderData?.device?.name ?? metaT(matches).admin.devices.new);
 
-type Pairing = { uri: string; code: string; server: string; expiresAt: string; review: boolean };
+type Pairing = { uri: string; code: string; server: string; expiresAt: string; longLived: boolean };
 
 /**
  * QR code for the app to scan. While it is open, the page checks every few seconds whether the phone has paired.
- * "Code for app review" makes a code that lasts weeks and pairs more than once, for app store reviewers.
+ * "Long-lived QR code" makes one that lasts 30 days and pairs more than once.
  */
 function PairingPanel({ pairedAt }: { pairedAt: string | null }) {
   const t = useT();
@@ -125,8 +125,8 @@ function PairingPanel({ pairedAt }: { pairedAt: string | null }) {
         <button type="submit" name="intent" value="pair" className={smallPrimary} disabled={fetcher.state !== "idle"}>
           {pair ? <RefreshCw className="size-4" /> : <QrCode className="size-4" />} {pair ? d.newCode : d.showCode}
         </button>
-        <button type="submit" name="intent" value="review" className={smallBtn} disabled={fetcher.state !== "idle"}>
-          <ShieldCheck className="size-4" /> {d.reviewCode}
+        <button type="submit" name="intent" value="long-lived" className={smallBtn} disabled={fetcher.state !== "idle"}>
+          <CalendarClock className="size-4" /> {d.longLivedCode}
         </button>
       </fetcher.Form>
       {pairedNow ? (
@@ -147,7 +147,7 @@ function PairingPanel({ pairedAt }: { pairedAt: string | null }) {
             <p className="text-caption text-muted">{d.code}</p>
             <code className="break-all rounded-md bg-surface-soft px-sm py-xs text-code text-ink">{pair.code}</code>
             <p className={expired ? "text-caption text-error" : "text-caption text-muted"}>
-              {expired ? d.codeExpired : pair.review ? interpolate(d.reviewValid, { date: formatDateTime(pair.expiresAt, locale, timeZone) }) : d.codeValid}
+              {expired ? d.codeExpired : pair.longLived ? interpolate(d.longLivedValid, { date: formatDateTime(pair.expiresAt, locale, timeZone) }) : d.codeValid}
             </p>
           </div>
         </div>

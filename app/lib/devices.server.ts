@@ -7,17 +7,18 @@ import { queueEmail, sendDeviceOfflineEmail } from "./mail.server";
  * Android phones that forward wallet SMS. A device is created in the admin, then paired by
  * scanning a one-time QR code: the app sends the code to /api/device/pair and gets a long-lived
  * API key back. Only hashes are stored; the key is shown to nobody but the app.
- * A review code is for app store reviewers: it lasts REVIEW_TTL_MS and pairs any number of times.
+ * A long-lived code lasts LONG_LIVED_TTL_MS and pairs any number of times: for setting up several
+ * phones, pairing again after a reset, or someone who sets the phone up elsewhere.
  */
 const PAIR_TTL_MS = 10 * 60 * 1000;
-const REVIEW_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const LONG_LIVED_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
 
-/** A fresh pairing code for the device (older codes stop working). `review` makes a review code. */
-export async function createPairCode(deviceId: string, { review = false }: { review?: boolean } = {}) {
+/** A fresh pairing code for the device (older codes stop working). `longLived` makes it last 30 days and pair more than once. */
+export async function createPairCode(deviceId: string, { longLived = false }: { longLived?: boolean } = {}) {
   const code = randomBytes(18).toString("base64url");
-  const expiresAt = new Date(Date.now() + (review ? REVIEW_TTL_MS : PAIR_TTL_MS));
-  await db.device.update({ where: { id: deviceId }, data: { pairTokenHash: sha256(code), pairExpiresAt: expiresAt, pairReusable: review } });
+  const expiresAt = new Date(Date.now() + (longLived ? LONG_LIVED_TTL_MS : PAIR_TTL_MS));
+  await db.device.update({ where: { id: deviceId }, data: { pairTokenHash: sha256(code), pairExpiresAt: expiresAt, pairReusable: longLived } });
   return { code, expiresAt };
 }
 
@@ -26,7 +27,7 @@ export function pairingUri(origin: string, code: string) {
   return `lenden://pair?server=${encodeURIComponent(origin)}&code=${encodeURIComponent(code)}`;
 }
 
-/** Trade a pairing code for an API key. Replaces any key the device had; a review code stays usable. */
+/** Trade a pairing code for an API key. Replaces any key the device had; a long-lived code stays usable. */
 export async function pairDevice(code: string, info: { appVersion?: string | null }) {
   if (!code || code.length > 64) return null;
   const device = await db.device.findUnique({ where: { pairTokenHash: sha256(code) } });

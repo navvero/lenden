@@ -405,7 +405,7 @@ export const en: typeof bn = {
       manualEntry: "If scanning doesn't work, type these two into the app:",
       server: "Server",
       code: "Code",
-      codeValid: "The code works once, for 10 minutes.", reviewCode: "Code for app review", reviewValid: "Review code: works until {date} and pairs more than once, so app store reviewers can use it. Each pairing replaces the phone's key; showing a new code ends it.",
+      codeValid: "The code works once, for 10 minutes.", longLivedCode: "Long-lived QR code", longLivedValid: "Long-lived code: works until {date} and pairs more than once, for setting up several phones, pairing again after a reset, or someone setting the phone up elsewhere. Each pairing replaces the phone's key; showing a new code ends it.",
       codeExpired: "The code has expired. Get a new one.",
       pairedNow: "The phone is paired!",
       revoke: "Disconnect",

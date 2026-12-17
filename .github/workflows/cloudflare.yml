@@ -104,8 +104,15 @@ jobs:
           sudo dpkg -i "$RUNNER_TEMP/cloudflared.deb" >/dev/null
           nohup cloudflared access tcp --hostname "$DB_TUNNEL_HOSTNAME" --url 127.0.0.1:15432 \
             --service-token-id "$DB_ACCESS_CLIENT_ID" --service-token-secret "$DB_ACCESS_CLIENT_SECRET" > "$RUNNER_TEMP/cloudflared.log" 2>&1 &
-          for i in $(seq 1 30); do (exec 3<>/dev/tcp/127.0.0.1/15432) 2>/dev/null && break; sleep 1; done
-          (exec 3<>/dev/tcp/127.0.0.1/15432) 2>/dev/null || { cat "$RUNNER_TEMP/cloudflared.log"; echo "::error::The tunnel did not open"; exit 1; }
+          # cloudflared opens the local port at once and only reaches the database when a client
+          # connects, so ask PostgreSQL itself until it answers.
+          command -v pg_isready >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client >/dev/null; }
+          for i in $(seq 1 15); do pg_isready -h 127.0.0.1 -p 15432 -t 5 >/dev/null && break; sleep 2; done
+          if ! pg_isready -h 127.0.0.1 -p 15432 -t 5; then
+            echo "::group::cloudflared log"; cat "$RUNNER_TEMP/cloudflared.log"; echo "::endgroup::"
+            echo "::error::PostgreSQL did not answer through the tunnel. Check that the Access policy allows this service token, the tunnel route is TCP to the database, and cloudflared on the database server is connected (see the log above)."
+            exit 1
+          fi
           local_url=$(python3 -c 'import os, urllib.parse as u; p = u.urlsplit(os.environ["DATABASE_URL"]); auth = p.netloc.rpartition("@")[0]; print(u.urlunsplit(p._replace(netloc=(auth + "@" if auth else "") + "127.0.0.1:15432")))')
           echo "::add-mask::$local_url"
           echo "DATABASE_URL=$local_url" >> "$GITHUB_ENV"
@@ -117,6 +124,10 @@ jobs:
       - name: Create the first admin
         if: env.RUN_DB_SEED == 'true'
         run: yarn db:seed
+
+      - name: Show the tunnel log
+        if: failure() && env.DB_ACCESS == 'tunnel'
+        run: cat "$RUNNER_TEMP/cloudflared.log" 2>/dev/null || true
 
       - name: Worker name and Hyperdrive
         run: python3 scripts/cloudflare-config.py

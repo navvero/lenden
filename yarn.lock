@@ -399,13 +399,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@babel/runtime@npm:^7.29.7 || ^8.0.0":
-  version: 8.1.5
-  resolution: "@babel/runtime@npm:8.1.5"
-  checksum: 10c0/103d54f09541293cf5ab83e430effd53bea6fcd50fe8272d4dc8e7face57c30a4f432cdb94e0068b2b8fc6332c0e80518e4f35fc8688b750356daaec038a64ab
-  languageName: node
-  linkType: hard
-
 "@babel/template@npm:^7.29.17":
   version: 7.29.17
   resolution: "@babel/template@npm:7.29.17"
@@ -439,51 +432,6 @@ __metadata:
     "@babel/helper-string-parser": "npm:^7.29.17"
     "@babel/helper-validator-identifier": "npm:^7.29.17"
   checksum: 10c0/87295718c2ba76d67d6d0b53c4b0ccefe610bfb1637c622e0e69740cb11fb4537ad7ab6c6d07213b5fff6d323e1be31204bbc875248661a2a7aa7b245f6a2660
-  languageName: node
-  linkType: hard
-
-"@base-ui/react@npm:1.9.0":
-  version: 1.9.0
-  resolution: "@base-ui/react@npm:1.9.0"
-  dependencies:
-    "@babel/runtime": "npm:^7.29.7 || ^8.0.0"
-    "@base-ui/utils": "npm:0.5.0"
-    "@floating-ui/react-dom": "npm:^2.1.9"
-    "@floating-ui/utils": "npm:^0.2.12"
-    use-sync-external-store: "npm:^1.7.0"
-  peerDependencies:
-    "@date-fns/tz": ^1.2.0
-    "@types/react": ^17 || ^18 || ^19
-    date-fns: ^4.0.0
-    react: ^17 || ^18 || ^19
-    react-dom: ^17 || ^18 || ^19
-  peerDependenciesMeta:
-    "@date-fns/tz":
-      optional: true
-    "@types/react":
-      optional: true
-    date-fns:
-      optional: true
-  checksum: 10c0/0495ec9026ad2f5f04580865a1b40c2899b2475d77472d3dcb8b688b1a2a949e14493cc50adb4dd7d33970caef7845ef4a0b93184a8299ed78bda7ff7c288847
-  languageName: node
-  linkType: hard
-
-"@base-ui/utils@npm:0.5.0":
-  version: 0.5.0
-  resolution: "@base-ui/utils@npm:0.5.0"
-  dependencies:
-    "@babel/runtime": "npm:^7.29.7 || ^8.0.0"
-    "@floating-ui/utils": "npm:^0.2.12"
-    reselect: "npm:^5.3.0"
-    use-sync-external-store: "npm:^1.7.0"
-  peerDependencies:
-    "@types/react": ^17 || ^18 || ^19
-    react: ^17 || ^18 || ^19
-    react-dom: ^17 || ^18 || ^19
-  peerDependenciesMeta:
-    "@types/react":
-      optional: true
-  checksum: 10c0/864b572ea60ea557bfdc63ff056026ed585cce4f35e4996c63e86503944befa3d9bc41e8f1da847e1273d8ac0b2f55210eecff936c3cfb1e0ea7ba9bfc5c5b5b
   languageName: node
   linkType: hard
 
@@ -4628,7 +4576,6 @@ __metadata:
   resolution: "lenden@workspace:."
   dependencies:
     "@aws-sdk/client-s3": "npm:^3.1189.0"
-    "@base-ui/react": "npm:1.9.0"
     "@floating-ui/react": "npm:0.27.20"
     "@node-rs/argon2": "npm:^2.2.2"
     "@prisma/adapter-pg": "npm:7.10.1"
@@ -5787,13 +5734,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"reselect@npm:^5.3.0":
-  version: 5.3.0
-  resolution: "reselect@npm:5.3.0"
-  checksum: 10c0/c79728e4f315152bfb2d82456d35075b705392d9e72c485d7d9b1061bd80af628416216d80f02a42f24dbb24d738aec7fec45806930aaa1d17c32e9875fa1bd6
-  languageName: node
-  linkType: hard
-
 "ret@npm:~0.5.0":
   version: 0.5.1
   resolution: "ret@npm:0.5.1"
@@ -6340,7 +6280,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"use-sync-external-store@npm:^1.4.0, use-sync-external-store@npm:^1.7.0":
+"use-sync-external-store@npm:^1.4.0":
   version: 1.7.0
   resolution: "use-sync-external-store@npm:1.7.0"
   peerDependencies:

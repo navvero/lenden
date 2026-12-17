@@ -30,7 +30,7 @@ import { Card, CardBody, CardItemGroup } from "~/components/form/RichTextEditor/
 import { Input } from "~/components/form/RichTextEditor/components/tiptap-ui-primitive/input";
 import { ButtonGroup } from "~/components/form/RichTextEditor/components/tiptap-ui-primitive/button-group";
 
-export interface LinkMainProps {
+interface LinkMainProps {
   /**
    * The URL to set for the link.
    */
@@ -57,7 +57,7 @@ export interface LinkMainProps {
   isActive: boolean;
 }
 
-export interface LinkPopoverProps extends Omit<ButtonProps, "type">, UseLinkPopoverConfig {
+interface LinkPopoverProps extends Omit<ButtonProps, "type">, UseLinkPopoverConfig {
   /**
    * Callback for when the popover opens or closes.
    */
@@ -282,4 +282,3 @@ export const LinkPopover = forwardRef<HTMLButtonElement, LinkPopoverProps>(
 
 LinkPopover.displayName = "LinkPopover";
 
-export default LinkPopover;

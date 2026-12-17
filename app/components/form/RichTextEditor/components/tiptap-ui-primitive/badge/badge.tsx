@@ -1,6 +1,6 @@
 import { forwardRef } from "react";
 
-export interface BadgeProps extends React.HTMLAttributes<HTMLDivElement> {
+interface BadgeProps extends React.HTMLAttributes<HTMLDivElement> {
   variant?: "ghost" | "white" | "gray" | "green" | "yellow" | "default";
   size?: "default" | "small";
   appearance?: "default" | "subdued" | "emphasized";
@@ -27,4 +27,3 @@ export const Badge = forwardRef<HTMLDivElement, BadgeProps>(
 
 Badge.displayName = "Badge";
 
-export default Badge;

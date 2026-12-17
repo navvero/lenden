@@ -20,7 +20,7 @@ import type { ButtonProps } from "~/components/form/RichTextEditor/components/ti
 import { Button } from "~/components/form/RichTextEditor/components/tiptap-ui-primitive/button";
 import { Badge } from "~/components/form/RichTextEditor/components/tiptap-ui-primitive/badge";
 
-export interface CodeBlockButtonProps extends Omit<ButtonProps, "type">, UseCodeBlockConfig {
+interface CodeBlockButtonProps extends Omit<ButtonProps, "type">, UseCodeBlockConfig {
   /**
    * Optional text to display alongside the icon.
    */
@@ -32,7 +32,7 @@ export interface CodeBlockButtonProps extends Omit<ButtonProps, "type">, UseCode
   showShortcut?: boolean;
 }
 
-export function CodeBlockShortcutBadge({ shortcutKeys = CODE_BLOCK_SHORTCUT_KEY }: { shortcutKeys?: string }) {
+function CodeBlockShortcutBadge({ shortcutKeys = CODE_BLOCK_SHORTCUT_KEY }: { shortcutKeys?: string }) {
   return <Badge>{parseShortcutKeys({ shortcutKeys })}</Badge>;
 }
 

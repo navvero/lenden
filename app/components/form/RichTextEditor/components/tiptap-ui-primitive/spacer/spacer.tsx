@@ -1,4 +1,4 @@
-export type SpacerOrientation = "horizontal" | "vertical";
+type SpacerOrientation = "horizontal" | "vertical";
 
 export function Spacer({
   orientation = "horizontal",

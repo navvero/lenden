@@ -18,7 +18,7 @@ import { Button } from "~/components/form/RichTextEditor/components/tiptap-ui-pr
 import { Badge } from "~/components/form/RichTextEditor/components/tiptap-ui-primitive/badge";
 import { useTiptapEditor } from "~/components/form/RichTextEditor/hooks/use-tiptap-editor";
 
-export interface HeadingButtonProps extends Omit<ButtonProps, "type">, UseHeadingConfig {
+interface HeadingButtonProps extends Omit<ButtonProps, "type">, UseHeadingConfig {
   /**
    * Optional text to display alongside the icon.
    */
@@ -30,7 +30,7 @@ export interface HeadingButtonProps extends Omit<ButtonProps, "type">, UseHeadin
   showShortcut?: boolean;
 }
 
-export function HeadingShortcutBadge({
+function HeadingShortcutBadge({
   level,
   shortcutKeys = HEADING_SHORTCUT_KEYS[level],
 }: {

@@ -26,7 +26,7 @@ import { Badge } from "~/components/form/RichTextEditor/components/tiptap-ui-pri
 type IconProps = React.SVGProps<SVGSVGElement>;
 type IconComponent = ({ className, ...props }: IconProps) => React.ReactElement;
 
-export interface TextAlignButtonProps extends Omit<ButtonProps, "type">, UseTextAlignConfig {
+interface TextAlignButtonProps extends Omit<ButtonProps, "type">, UseTextAlignConfig {
   /**
    * Optional text to display alongside the icon.
    */
@@ -42,7 +42,7 @@ export interface TextAlignButtonProps extends Omit<ButtonProps, "type">, UseText
   icon?: React.MemoExoticComponent<IconComponent> | React.FC<IconProps>;
 }
 
-export function TextAlignShortcutBadge({
+function TextAlignShortcutBadge({
   align,
   shortcutKeys = TEXT_ALIGN_SHORTCUT_KEYS[align],
 }: {

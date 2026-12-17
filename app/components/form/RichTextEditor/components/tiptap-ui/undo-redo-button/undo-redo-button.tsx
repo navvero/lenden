@@ -23,7 +23,7 @@ import type { ButtonProps } from "~/components/form/RichTextEditor/components/ti
 import { Button } from "~/components/form/RichTextEditor/components/tiptap-ui-primitive/button";
 import { Badge } from "~/components/form/RichTextEditor/components/tiptap-ui-primitive/badge";
 
-export interface UndoRedoButtonProps extends Omit<ButtonProps, "type">, UseUndoRedoConfig {
+interface UndoRedoButtonProps extends Omit<ButtonProps, "type">, UseUndoRedoConfig {
   /**
    * Optional text to display alongside the icon.
    */
@@ -35,7 +35,7 @@ export interface UndoRedoButtonProps extends Omit<ButtonProps, "type">, UseUndoR
   showShortcut?: boolean;
 }
 
-export function HistoryShortcutBadge({
+function HistoryShortcutBadge({
   action,
   shortcutKeys = UNDO_REDO_SHORTCUT_KEYS[action],
 }: {

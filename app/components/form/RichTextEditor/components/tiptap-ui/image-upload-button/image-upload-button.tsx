@@ -23,7 +23,7 @@ import { Badge } from "~/components/form/RichTextEditor/components/tiptap-ui-pri
 type IconProps = React.SVGProps<SVGSVGElement>;
 type IconComponent = ({ className, ...props }: IconProps) => React.ReactElement;
 
-export interface ImageUploadButtonProps extends Omit<ButtonProps, "type">, UseImageUploadConfig {
+interface ImageUploadButtonProps extends Omit<ButtonProps, "type">, UseImageUploadConfig {
   /**
    * Optional text to display alongside the icon.
    */
@@ -39,7 +39,7 @@ export interface ImageUploadButtonProps extends Omit<ButtonProps, "type">, UseIm
   icon?: React.MemoExoticComponent<IconComponent> | React.FC<IconProps>;
 }
 
-export function ImageShortcutBadge({ shortcutKeys = IMAGE_UPLOAD_SHORTCUT_KEY }: { shortcutKeys?: string }) {
+function ImageShortcutBadge({ shortcutKeys = IMAGE_UPLOAD_SHORTCUT_KEY }: { shortcutKeys?: string }) {
   return <Badge>{parseShortcutKeys({ shortcutKeys })}</Badge>;
 }
 

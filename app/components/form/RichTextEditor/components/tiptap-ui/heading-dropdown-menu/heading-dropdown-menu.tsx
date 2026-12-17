@@ -24,7 +24,7 @@ import {
   DropdownMenuGroup,
 } from "~/components/form/RichTextEditor/components/tiptap-ui-primitive/dropdown-menu";
 
-export interface HeadingDropdownMenuProps extends Omit<ButtonProps, "type">, UseHeadingDropdownMenuConfig {
+interface HeadingDropdownMenuProps extends Omit<ButtonProps, "type">, UseHeadingDropdownMenuConfig {
   /**
    * Callback for when the dropdown opens or closes
    */
@@ -118,4 +118,3 @@ export const HeadingDropdownMenu = forwardRef<HTMLButtonElement, HeadingDropdown
 
 HeadingDropdownMenu.displayName = "HeadingDropdownMenu";
 
-export default HeadingDropdownMenu;

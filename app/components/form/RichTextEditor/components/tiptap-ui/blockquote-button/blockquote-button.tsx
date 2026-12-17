@@ -20,7 +20,7 @@ import type { ButtonProps } from "~/components/form/RichTextEditor/components/ti
 import { Button } from "~/components/form/RichTextEditor/components/tiptap-ui-primitive/button";
 import { Badge } from "~/components/form/RichTextEditor/components/tiptap-ui-primitive/badge";
 
-export interface BlockquoteButtonProps extends Omit<ButtonProps, "type">, UseBlockquoteConfig {
+interface BlockquoteButtonProps extends Omit<ButtonProps, "type">, UseBlockquoteConfig {
   /**
    * Optional text to display alongside the icon.
    */
@@ -32,7 +32,7 @@ export interface BlockquoteButtonProps extends Omit<ButtonProps, "type">, UseBlo
   showShortcut?: boolean;
 }
 
-export function BlockquoteShortcutBadge({ shortcutKeys = BLOCKQUOTE_SHORTCUT_KEY }: { shortcutKeys?: string }) {
+function BlockquoteShortcutBadge({ shortcutKeys = BLOCKQUOTE_SHORTCUT_KEY }: { shortcutKeys?: string }) {
   return <Badge>{parseShortcutKeys({ shortcutKeys })}</Badge>;
 }
 

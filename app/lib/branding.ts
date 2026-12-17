@@ -32,7 +32,7 @@ export const NEUTRAL_BRAND_COLOR = "#374151";
 export const DEFAULT_ICONS = { svg: "/favicon.svg", png192: "/icon-192.png", png512: "/icon-512.png", apple: "/apple-touch-icon.png" } as const;
 
 /** A customised brand without an uploaded icon: a monogram generated from its name and colour. */
-export const MONOGRAM_ICON = "/brand-icon.svg";
+const MONOGRAM_ICON = "/brand-icon.svg";
 
 /** Lenden's dark surface, for `theme-color` when nothing is customised. */
 const DEFAULT_SURFACE_DARK = "#0F1F1C";

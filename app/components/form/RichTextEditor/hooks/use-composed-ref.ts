@@ -35,4 +35,3 @@ export const useComposedRef = <T extends HTMLElement>(libRef: React.RefObject<T 
   );
 };
 
-export default useComposedRef;

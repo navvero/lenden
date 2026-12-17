@@ -16,7 +16,7 @@ interface IProps {
 }
 
 /** Rich text editor (controlled: value / onChange). */
-export function RichTextEditor({ placeholder, value = "", ...rest }: IProps) {
+function RichTextEditor({ placeholder, value = "", ...rest }: IProps) {
   const locale = useLocale();
   setEditorLocale(locale);
   return <SimpleEditor placeholder={placeholder} value={value} {...rest} />;
@@ -94,4 +94,3 @@ export function RichTextField({
   );
 }
 
-export default RichTextEditor;

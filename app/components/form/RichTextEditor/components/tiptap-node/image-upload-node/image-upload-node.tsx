@@ -8,7 +8,7 @@ import { CloseIcon } from "~/components/form/RichTextEditor/components/tiptap-ic
 import { focusNextNode, isValidPosition } from "~/components/form/RichTextEditor/lib/tiptap-utils";
 import { PhoneUploadButton, type PhoneMedia } from "~/components/admin/PhoneUploadButton";
 
-export interface FileItem {
+interface FileItem {
   /**
    * Unique identifier for the file item
    */
@@ -39,7 +39,7 @@ export interface FileItem {
   abortController?: AbortController;
 }
 
-export interface UploadOptions {
+interface UploadOptions {
   /**
    * Maximum allowed file size in bytes
    */

@@ -1,6 +1,6 @@
 import { cn } from "~/components/form/RichTextEditor/lib/tiptap-utils";
 
-export type Orientation = "horizontal" | "vertical";
+type Orientation = "horizontal" | "vertical";
 
 export function Separator({
   decorative,

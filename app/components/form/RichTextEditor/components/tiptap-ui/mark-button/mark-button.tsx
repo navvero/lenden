@@ -17,7 +17,7 @@ import type { ButtonProps } from "~/components/form/RichTextEditor/components/ti
 import { Button } from "~/components/form/RichTextEditor/components/tiptap-ui-primitive/button";
 import { Badge } from "~/components/form/RichTextEditor/components/tiptap-ui-primitive/badge";
 
-export interface MarkButtonProps extends Omit<ButtonProps, "type">, UseMarkConfig {
+interface MarkButtonProps extends Omit<ButtonProps, "type">, UseMarkConfig {
   /**
    * Optional text to display alongside the icon.
    */
@@ -29,7 +29,7 @@ export interface MarkButtonProps extends Omit<ButtonProps, "type">, UseMarkConfi
   showShortcut?: boolean;
 }
 
-export function MarkShortcutBadge({
+function MarkShortcutBadge({
   type,
   shortcutKeys = MARK_SHORTCUT_KEYS[type],
 }: {

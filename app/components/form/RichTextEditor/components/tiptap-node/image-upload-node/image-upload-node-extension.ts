@@ -3,13 +3,13 @@ import { ReactNodeViewRenderer } from "@tiptap/react";
 import { ImageUploadNode as ImageUploadNodeComponent } from "~/components/form/RichTextEditor/components/tiptap-node/image-upload-node/image-upload-node";
 import type { NodeType } from "@tiptap/pm/model";
 
-export type UploadFunction = (
+type UploadFunction = (
   file: File,
   onProgress?: (event: { progress: number }) => void,
   abortSignal?: AbortSignal
 ) => Promise<string>;
 
-export interface ImageUploadNodeOptions {
+interface ImageUploadNodeOptions {
   /**
    * The type of the node.
    * @default 'image'
@@ -149,4 +149,3 @@ export const ImageUploadNode = Node.create<ImageUploadNodeOptions>({
   },
 });
 
-export default ImageUploadNode;

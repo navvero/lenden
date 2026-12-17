@@ -542,13 +542,6 @@ export function getSelectedNodesOfType(selection: Selection, allowedNodeTypes: s
   return results;
 }
 
-/**
- * Clamps a value between min and max bounds
- */
-export function clamp(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(value, max));
-}
-
 export function getSelectedBlockNodes(editor: Editor): PMNode[] {
   const { doc } = editor.state;
   const { from, to } = editor.state.selection;

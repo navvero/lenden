@@ -81,7 +81,8 @@ export async function action({ request, params }: Route.ActionArgs) {
   } catch (error) {
     // Another save took the same phone or email in the meantime.
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-      return data({ error: String(error.meta?.target ?? "").includes("email") ? c.emailTaken : c.phoneTaken }, { status: 400 });
+      // The clashing field: in `meta.target`, or with the pg driver adapter under `meta.driverAdapterError`.
+      return data({ error: JSON.stringify(error.meta ?? {}).includes("email") ? c.emailTaken : c.phoneTaken }, { status: 400 });
     }
     throw error;
   }

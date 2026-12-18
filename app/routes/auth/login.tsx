@@ -30,9 +30,11 @@ export async function action({ request, params }: Route.ActionArgs) {
   if (!parsed.success) {
     return data({ errors: fieldErrors(parsed.error), phone: String(form.phone ?? "") }, { status: 400 });
   }
-  // 5 failed attempts per phone + IP, then a 15-minute pause.
+  // 5 failed attempts per phone + IP, then a 15-minute pause; and 20 per phone an hour from any IP,
+  // so many addresses (or a forged IP header) can't keep guessing one account's password.
   const limitKey = `login:${clientIp(request)}:${parsed.data.phone}`;
-  if (isLimited(limitKey, 5)) {
+  const accountKey = `login-account:${parsed.data.phone}`;
+  if (isLimited(limitKey, 5) || isLimited(accountKey, 20)) {
     return data({ errors: { form: "tooMany" }, phone: parsed.data.phone }, { status: 429 });
   }
   const user = await db.user.findUnique({ where: { phone: parsed.data.phone } });
@@ -40,6 +42,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   const ok = (await verifyPassword(user?.passwordHash ?? (await dummyHash()), parsed.data.password)) && Boolean(user?.isActive);
   if (!user || !ok) {
     hit(limitKey, 15 * 60 * 1000);
+    hit(accountKey, 60 * 60 * 1000);
     return data({ errors: { form: "badCredentials" }, phone: parsed.data.phone }, { status: 400 });
   }
   reset(limitKey);

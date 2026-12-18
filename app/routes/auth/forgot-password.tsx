@@ -35,7 +35,11 @@ export async function action({ request, params }: Route.ActionArgs) {
   const user = await db.user.findFirst({
     where: { isActive: true, ...(phone.success ? { phone: phone.data } : { email: value.toLowerCase() }) },
   });
-  if (user?.email) {
+  // One email per account every 5 minutes: a new request would also cancel the link just sent.
+  // Silently skipped, so the answer still doesn't say whether the account exists.
+  const accountKey = `reset-account:${user?.id}`;
+  if (user?.email && !isLimited(accountKey, 1)) {
+    hit(accountKey, 5 * 60 * 1000);
     const token = await createResetToken(user.id);
     const link = `${publicOrigin(request)}${localizePath("/reset-password", user.locale as Locale)}?token=${token}`;
     queueEmail(() => sendPasswordResetEmail(user.id, link));

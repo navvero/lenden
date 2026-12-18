@@ -1,7 +1,7 @@
 import { clsx } from "clsx";
 import { CircleCheck, Loader2, RefreshCw, Smartphone } from "lucide-react";
 import QRCode from "qrcode";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Modal } from "~/components/ui/Modal";
 import { formatNumber } from "~/lib/format";
 import { interpolate } from "~/lib/i18n";
@@ -81,11 +81,12 @@ function PhoneUploadDialog({ onClose, onReceived }: { onClose: () => void; onRec
     }
   }, [close, endpoint, p.failed]);
 
+  // Start once when the dialog opens; close the session when it goes away.
+  const opened = useEffectEvent(() => void start());
+  const closed = useEffectEvent(() => close(sessionRef.current?.token));
   useEffect(() => {
-    void start();
-    return () => close(sessionRef.current?.token);
-    // Start once when the dialog opens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    opened();
+    return () => closed();
   }, []);
 
   // Poll for photos the phone has sent.

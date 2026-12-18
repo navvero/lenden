@@ -67,7 +67,13 @@ export async function action({ request, params }: Route.ActionArgs) {
       return data({ error: t.admin.settings.alertsTestFailed[error.reason] }, { status: 400 });
     }
   }
-  const parsed = generalSettingsSchema.safeParse(Object.fromEntries(form));
+  // With reminders off their (hidden) numbers keep the stored values: a leftover can't block saving.
+  const stored = await getGeneralSettings();
+  const remindersOff = form.getAll("invoiceReminders").includes("on") === false;
+  const parsed = generalSettingsSchema.safeParse({
+    ...Object.fromEntries(form),
+    ...(remindersOff ? { reminderDaysBefore: stored.reminderDaysBefore, reminderEveryDays: stored.reminderEveryDays, reminderMax: stored.reminderMax } : {}),
+  });
   if (!parsed.success) {
     const field = String(parsed.error.issues[0]?.path[0] ?? "");
     const error =
@@ -184,9 +190,10 @@ export default function AdminSettings({ loaderData, actionData }: Route.Componen
               />
             </div>
             <div hidden={!reminders} className="grid gap-md *:min-w-0 sm:col-span-2 sm:grid-cols-3">
-              <Field label={st.reminderDaysBefore} name="reminderDaysBefore" type="number" min={0} max={30} required={reminders} defaultValue={g.reminderDaysBefore} />
-              <Field label={st.reminderEveryDays} name="reminderEveryDays" type="number" min={1} max={30} required={reminders} defaultValue={g.reminderEveryDays} />
-              <Field label={st.reminderMax} name="reminderMax" type="number" min={1} max={10} required={reminders} defaultValue={g.reminderMax} />
+              {/* Rules only while shown: a leftover value can't block saving with reminders off. */}
+              <Field label={st.reminderDaysBefore} name="reminderDaysBefore" type="number" min={reminders ? 0 : undefined} max={reminders ? 30 : undefined} required={reminders} defaultValue={g.reminderDaysBefore} />
+              <Field label={st.reminderEveryDays} name="reminderEveryDays" type="number" min={reminders ? 1 : undefined} max={reminders ? 30 : undefined} required={reminders} defaultValue={g.reminderEveryDays} />
+              <Field label={st.reminderMax} name="reminderMax" type="number" min={reminders ? 1 : undefined} max={reminders ? 10 : undefined} required={reminders} defaultValue={g.reminderMax} />
             </div>
             <Field label={st.invoicePrefix} name="invoicePrefix" defaultValue={g.invoicePrefix} maxLength={12} pattern="[A-Za-z0-9\-/]{1,12}" hint={st.invoicePrefixHint} />
           </FormSection>

@@ -1,4 +1,4 @@
-import { cloneElement, createContext, isValidElement, useContext, useMemo, useState, version } from "react";
+import { cloneElement, createContext, isValidElement, useContext, useMemo, useState } from "react";
 import {
   useFloating,
   autoUpdate,
@@ -140,13 +140,8 @@ export function TooltipTrigger({
   ...props
 }: TooltipTriggerProps & { ref?: React.Ref<HTMLElement> }) {
   const context = useTooltipContext();
-  const childrenRef = isValidElement(children)
-    ? parseInt(version, 10) >= 19
-      ? // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (children as { props: { ref?: React.Ref<any> } }).props.ref
-      : // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (children as any).ref
-    : undefined;
+  // React 19 passes a child's ref as a prop.
+  const childrenRef = isValidElement(children) ? (children as { props: { ref?: React.Ref<HTMLElement> } }).props.ref : undefined;
   const ref = useMergeRefs([context.refs.setReference, propRef, childrenRef]);
 
   if (asChild && isValidElement(children)) {

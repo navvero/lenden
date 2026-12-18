@@ -215,6 +215,8 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
   const late = loaderData.late;
   // Payer-number wallets ask for the sending number; the payer can switch to the TrxID instead.
   const [useTrx, setUseTrx] = useState(false);
+  // "Use my number instead" after a TrxID was given: the number form again.
+  const [preferNumber, setPreferNumber] = useState(false);
   // "Wrong number?" / "Wrong TrxID?" reopen the form while the payment waits.
   const [editing, setEditing] = useState(false);
   const [tab, setTab] = useState<"wallets" | "methods">(wallets.length ? "wallets" : "methods");
@@ -287,6 +289,8 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
         <section className="rounded-xl border border-hairline bg-canvas p-lg text-center shadow-raised sm:p-xl">
           <LiveStatus title={c.lateTitle} body={c.lateBody} />
           <CheckoutContact business={business} />
+          {/* A payer who only looked and didn't pay can still go back. */}
+          {backUrl ? <BackLink href={backUrl} label={c.backToSite} /> : null}
         </section>
       </CheckoutShell>
     );
@@ -314,8 +318,8 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
   // The number the payer gave applies to this wallet only.
   const payerGiven = Boolean(wallet && payment.submittedPayer && payment.walletId === wallet.id);
   const trxGiven = Boolean(wallet && payment.submittedTrxId && payment.walletId === wallet.id);
-  // A TrxID already given on this wallet is shown as such, also after a reload.
-  const askNumber = Boolean(wallet?.matchByPayer && !exact && !useTrx && !trxGiven && (!payerGiven || editing));
+  // A TrxID already given on this wallet is shown as such, also after a reload, until the payer asks for the number form.
+  const askNumber = Boolean(wallet?.matchByPayer && !exact && !useTrx && (!trxGiven || preferNumber) && (!payerGiven || editing));
   const step: 0 | 1 | 2 = method ? 2 : !wallet ? 0 : askNumber ? 1 : 2;
   const feeMinor = method ? method.feeMinor : wallet ? wallet.feeMinor : null;
   const dueMinor = payment.amountMinor + (feeMinor ?? 0);
@@ -488,12 +492,17 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
                     <Button type="submit" disabled={busy} className="w-full">
                       {busy ? t.common.loading : c.verify}
                     </Button>
-                    {wallet.matchByPayer ? (
+                    {exact ? (
+                      <div className="text-center">
+                        <TextAction onClick={() => setUseTrx(false)}>{c.exactBack}</TextAction>
+                      </div>
+                    ) : wallet.matchByPayer ? (
                       <div className="text-center">
                         <TextAction
                           onClick={() => {
                             setUseTrx(false);
                             setEditing(false);
+                            setPreferNumber(true);
                           }}
                         >
                           {c.usePayerInstead}

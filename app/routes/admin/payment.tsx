@@ -416,14 +416,18 @@ export default function PaymentDetail({ loaderData, actionData }: Route.Componen
                 </ConfirmButton>
               </Form>
             ) : null}
-            {x.status === "PENDING" ? (
-              <Form method="post" className="mt-md border-t border-hairline-soft pt-md">
-                <input type="hidden" name="intent" value="cancel" />
-                <ConfirmButton className={smallBtn} confirm={{ tone: "danger", body: p.cancelConfirm, confirmLabel: p.cancel }}>
-                  {p.cancel}
-                </ConfirmButton>
-              </Form>
-            ) : null}
+          </Panel>
+        ) : null}
+
+        {/* Cancelling stays possible even when the try can't be paid by hand any more. */}
+        {x.status === "PENDING" ? (
+          <Panel title={p.cancel}>
+            <Form method="post">
+              <input type="hidden" name="intent" value="cancel" />
+              <ConfirmButton className={smallBtn} confirm={{ tone: "danger", body: p.cancelConfirm, confirmLabel: p.cancel }}>
+                {p.cancel}
+              </ConfirmButton>
+            </Form>
           </Panel>
         ) : null}
 

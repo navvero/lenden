@@ -1,6 +1,6 @@
 import { clsx } from "clsx";
 import { Check, ImagePlus, ImageUp } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { useFetcher } from "react-router";
 import { interpolate } from "~/lib/i18n";
 import { PhoneUploadButton } from "./PhoneUploadButton";
@@ -46,14 +46,14 @@ export function MediaPicker({
   };
   const close = () => setOpen(false);
 
-  // New uploads are added to the library and pre-selected.
+  // New uploads are added to the library and pre-selected (reloading with the current search).
+  const uploaded = useEffectEvent((ids: string[]) => {
+    setSelected((s) => [...new Set([...ids, ...s])]);
+    load();
+  });
   useEffect(() => {
     const ids = uploader.data?.uploaded;
-    if (uploader.state === "idle" && ids?.length) {
-      setSelected((s) => [...new Set([...ids, ...s])]);
-      load();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (uploader.state === "idle" && ids?.length) uploaded(ids);
   }, [uploader.state, uploader.data]);
 
   const pickedItems = (ids: string[]) => ids.map((id) => (list.data?.media ?? []).find((m) => m.id === id)).filter((m): m is MediaItem => Boolean(m));

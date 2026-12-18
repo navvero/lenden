@@ -5,7 +5,7 @@ import { alertOwner } from "./notify.server";
 import { getDictionary, pick, type Locale } from "./i18n";
 import { queueEmail, sendProofRejectedEmail, sendProofSubmittedEmail } from "./mail.server";
 import { SIGNATURES } from "./media.server";
-import { afterPaid, withFee } from "./payments.server";
+import { afterPaid, orderSettled, withFee } from "./payments.server";
 import { deleteObject, putObject, StorageError } from "./storage.server";
 
 /**
@@ -177,6 +177,9 @@ export function submissionFields(submission: Prisma.JsonValue | null): Submitted
 
 /** Staff saw the money: the payment is paid with what actually arrived. */
 export async function approveProof(paymentId: string, userId: string, receivedMinor: number, note: string | null) {
+  // Not when what it was for was already paid another way: that would charge twice.
+  const payment = await db.payment.findUnique({ where: { id: paymentId }, select: { id: true, invoiceId: true, linkId: true } });
+  if (!payment || (await orderSettled(payment))) return false;
   const updated = await db.payment.updateMany({ where: { id: paymentId, status: "REVIEW" }, data: { status: "PAID", paidAt: new Date(), paidAmountMinor: receivedMinor } });
   if (!updated.count) return false;
   await db.paymentEvent.create({ data: { paymentId, type: "PAID", userId, note } });

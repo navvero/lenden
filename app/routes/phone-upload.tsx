@@ -47,7 +47,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   // Past the code's limit nothing more is taken: say which photos didn't go, never drop them quietly.
   const skipped = files.slice(room).map((f) => f.name);
   const error =
-    [failed.length ? interpolate(t.phoneUpload.someFailed, { names: failed.join(", ") }) : "", skipped.length ? interpolate(t.phoneUpload.overLimit, { names: skipped.join(", "), max: String(PHONE_UPLOAD_MAX_FILES) }) : ""]
+    [failed.length ? interpolate(t.phoneUpload.someFailed, { names: failed.join(", ") }) : "", skipped.length ? interpolate(t.phoneUpload.overLimit, { names: skipped.join(", "), max: formatNumber(PHONE_UPLOAD_MAX_FILES, locale) }) : ""]
       .filter(Boolean)
       .join(" ") || null;
   return data<Result>({ ok: uploaded.length > 0, error, uploaded }, { status: uploaded.length ? 200 : 400 });

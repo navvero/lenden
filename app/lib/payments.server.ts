@@ -245,6 +245,13 @@ export async function withFee(payment: Payment, source: { feeFixedMinor: number;
   return db.payment.update({ where: { id: payment.id }, data: { feeMinor } });
 }
 
+/** Is the payment's current wallet (if any) of the same provider as `wallet`? */
+async function sameProvider(walletId: string | null, wallet: Wallet) {
+  if (!walletId || walletId === wallet.id) return true;
+  const current = await db.wallet.findUnique({ where: { id: walletId }, select: { provider: true } });
+  return current?.provider === wallet.provider;
+}
+
 /** No usable SMS yet: remember the TrxID and keep the payment open long enough for it to arrive. */
 async function waitForSms(payment: Payment, wallet: Wallet, trxId: string): Promise<SubmitResult> {
   await db.payment.update({
@@ -276,8 +283,8 @@ export async function submitPayer(open: Payment, wallet: Wallet, payerNumber: st
     where: { id: payment.id },
     data: {
       submittedPayer: payerNumber,
-      // A TrxID given on another wallet can't match this one's SMS.
-      submittedTrxId: payment.walletId === wallet.id ? undefined : null,
+      // A TrxID given on a wallet of another provider can't match this one's SMS (TrxIDs match per provider).
+      submittedTrxId: (await sameProvider(payment.walletId, wallet)) ? undefined : null,
       walletId: wallet.id,
       payableMinor: payment.walletId === wallet.id || payment.methodId ? undefined : null,
       expiresAt: new Date(Math.max(payment.expiresAt.getTime(), Date.now() + WAIT_FOR_SMS_MS)),
@@ -632,7 +639,6 @@ export async function cancelPayment(paymentId: string, userId: string | null) {
   notifyApp(paymentId, "payment.cancelled");
   return true;
 }
-
 
 /** What came in for a paid payment and can still be given back. */
 export const refundableMinor = (p: Pick<Payment, "paidAmountMinor" | "amountMinor" | "feeMinor" | "refundedMinor">) => (p.paidAmountMinor ?? dueMinor(p)) - p.refundedMinor;

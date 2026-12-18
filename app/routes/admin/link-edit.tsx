@@ -69,11 +69,13 @@ export async function action({ request, params }: Route.ActionArgs) {
     return redirectToast(request, list, t.admin.deleted);
   }
 
+  // Only the chosen mode's amounts are read: a leftover in the other mode's hidden fields doesn't count.
+  const fixed = form.get("mode") === "fixed";
   const parsed = schema.safeParse({
     ...Object.fromEntries(form),
-    amountMinor: takaToMinor(form.get("amount")),
-    minAmountMinor: takaToMinor(form.get("minAmount")),
-    maxAmountMinor: takaToMinor(form.get("maxAmount")),
+    amountMinor: fixed ? takaToMinor(form.get("amount")) : null,
+    minAmountMinor: fixed ? null : takaToMinor(form.get("minAmount")),
+    maxAmountMinor: fixed ? null : takaToMinor(form.get("maxAmount")),
   });
   if (!parsed.success) {
     const field = String(parsed.error.issues[0]?.path[0] ?? "");
@@ -153,13 +155,14 @@ export default function LinkEdit({ loaderData, actionData }: Route.ComponentProp
               <option value="fixed">{l.fixed}</option>
               <option value="open">{l.payerChooses}</option>
             </Select>
-            {/* Both modes stay in the form, so switching back keeps what was typed; the action keeps only the chosen one. */}
+            {/* Both modes stay in the form, so switching back keeps what was typed; the action keeps only the chosen one.
+                A hidden field's rules are off, so a leftover value there can't block saving. */}
             <div hidden={mode !== "fixed"}>
-              <Field label={l.amountTaka} name="amount" type="number" min={1} step="0.01" defaultValue={taka(x?.amountMinor)} required={mode === "fixed"} />
+              <Field label={l.amountTaka} name="amount" type="number" min={mode === "fixed" ? 1 : undefined} step="0.01" defaultValue={taka(x?.amountMinor)} required={mode === "fixed"} />
             </div>
             <div hidden={mode !== "open"} className="grid gap-md *:min-w-0 sm:col-span-2 sm:grid-cols-2">
-              <Field label={t.admin.wallets.minAmount} name="minAmount" type="number" min={1} step="0.01" defaultValue={taka(x?.minAmountMinor)} />
-              <Field label={t.admin.wallets.maxAmount} name="maxAmount" type="number" min={1} step="0.01" defaultValue={taka(x?.maxAmountMinor)} />
+              <Field label={t.admin.wallets.minAmount} name="minAmount" type="number" min={mode === "open" ? 1 : undefined} step="0.01" defaultValue={taka(x?.minAmountMinor)} />
+              <Field label={t.admin.wallets.maxAmount} name="maxAmount" type="number" min={mode === "open" ? 1 : undefined} step="0.01" defaultValue={taka(x?.maxAmountMinor)} />
             </div>
           </FormSection>
           <FormSection title={l.ask} description={l.askHint} className="sm:grid-cols-3">

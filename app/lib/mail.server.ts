@@ -196,6 +196,20 @@ export async function sendDeviceOfflineEmail(deviceId: string) {
   await send(await ownerRecipient(), subject, await layout(ol, subject, body));
 }
 
+/** A phone was paired with a device (it replaces the last phone's key). */
+export async function sendDevicePairedEmail(deviceId: string) {
+  const ol = await ownerLocale();
+  const device = await db.device.findUnique({ where: { id: deviceId } });
+  if (!device?.pairedAt) return;
+  const m = getDictionary(ol).mail.paired;
+  const subject = interpolate(m.subject, { name: device.name });
+  const body =
+    p(interpolate(m.body, { name: device.name, time: formatDateTime(device.pairedAt, ol, await systemTimeZone()) })) +
+    p(m.fix) +
+    button(`${siteUrl()}${localizePath(`/admin/devices/${device.id}`, ol)}`, m.open);
+  await send(await ownerRecipient(), subject, await layout(ol, subject, body));
+}
+
 // ---------- verification emails ----------
 
 /** The balance check held an SMS: payments it would pay wait until the owner approves it. */

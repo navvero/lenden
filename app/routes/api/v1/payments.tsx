@@ -4,11 +4,13 @@ import { requireApp } from "~/lib/api-auth.server";
 import { apiError, apiOk, readJsonBody } from "~/lib/api.server";
 import { returnUrlAllowed, serializePayment } from "~/lib/apps.server";
 import { db } from "~/lib/db.server";
-import { createPayment, expireStalePayments, MAX_PAYMENT_MINOR } from "~/lib/payments.server";
+import { closeOpenTries, createPayment, expireStalePayments, MAX_PAYMENT_MINOR } from "~/lib/payments.server";
 import { bdPhone, httpUrl } from "~/lib/validation";
 
+/** At most 2 decimals, also for JSON numbers (12.345 must be refused, not rounded to 12.35). */
+const twoDecimals = (v: number) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6;
 const money = z
-  .union([z.number(), z.string().trim().regex(/^\d+(\.\d{1,2})?$/)], { error: "must be a number of Taka with up to 2 decimals" })
+  .union([z.number().refine(twoDecimals), z.string().trim().regex(/^\d+(\.\d{1,2})?$/)], { error: "must be a number of Taka with up to 2 decimals" })
   .transform((v) => Math.round(Number(v) * 100))
   .pipe(z.number().int({ error: "must have up to 2 decimals" }).min(100, { error: "must be at least 1" }).max(MAX_PAYMENT_MINOR, { error: "must be at most 1000000" }));
 
@@ -66,7 +68,11 @@ export async function action({ request }: Route.ActionArgs) {
         orderBy: { createdAt: "desc" },
         include: withWallet,
       });
-      if (!existing) return created(await newPayment(), request);
+      if (!existing) {
+        // A retry replaces an expired try: that one must stop taking a late SMS, or one order could be paid twice.
+        await closeOpenTries({ appId: app.id, externalId });
+        return created(await newPayment(), request);
+      }
       if (existing.amountMinor !== v.amount) return apiError(409, "external_id_conflict", "An open or paid payment with this externalId has a different amount.");
       return apiOk({ payment: serializePayment(existing, request), existing: true });
     },

@@ -184,11 +184,21 @@ postgresql://lenden:<password>@100.x.y.z:5432/lenden
        proxy_pass http://127.0.0.1:3000;
        proxy_http_version 1.1;
        proxy_set_header Host $host;
-       proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
        proxy_set_header X-Forwarded-Proto $scheme;
-       proxy_set_header CF-Connecting-IP $http_cf_connecting_ip;
+       # The visitor's real IP, as checked by the real_ip lines below: never the raw header a client sent.
+       proxy_set_header CF-Connecting-IP $remote_addr;
+       proxy_set_header X-Forwarded-For $remote_addr;
      }
+
+     # Trust CF-Connecting-IP only when the request comes from Cloudflare.
+     include /etc/nginx/cloudflare-real-ip.conf;
    }
+   ```
+
+   Sign-in and reset limits count per visitor IP. If the server were also reachable without Cloudflare, a client could send any `CF-Connecting-IP` and dodge them, so nginx takes that header only from Cloudflare's addresses. Make the list once (and again whenever Cloudflare changes it):
+
+   ```bash
+   { for ip in $(curl -fsS https://www.cloudflare.com/ips-v4) $(curl -fsS https://www.cloudflare.com/ips-v6); do echo "set_real_ip_from $ip;"; done; echo "real_ip_header CF-Connecting-IP;"; } | sudo tee /etc/nginx/cloudflare-real-ip.conf
    ```
 
    Keep the `Host` and `X-Forwarded-Proto` lines. Before running a form action, React Router checks that the browser's `Origin` (`https://pay.example.com`) matches the URL the app sees. Without these two headers every sign-in and save fails with `400 Bad Request`.

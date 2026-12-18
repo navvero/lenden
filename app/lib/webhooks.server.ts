@@ -4,7 +4,7 @@ import type { Prisma } from "~/generated/prisma/client";
 import { serializePayment } from "./apps.server";
 import { siteBranding } from "./branding.server";
 import { db } from "./db.server";
-import { isPublicUrl } from "./net.server";
+import { isPublicUrl, postToPublicUrl, PrivateAddressError } from "./net.server";
 
 /**
  * Payment events for apps. Every event is stored as a `WebhookDelivery`, tried at once and then
@@ -94,8 +94,7 @@ async function deliver(deliveryId: string) {
   let statusCode: number | null = null;
   let error: DeliveryError | null = null;
   try {
-    const res = await fetch(d.app.webhookUrl, {
-      method: "POST",
+    statusCode = await postToPublicUrl(d.app.webhookUrl, {
       headers: {
         "content-type": "application/json",
         "user-agent": "Lenden-Webhooks/1.0",
@@ -104,13 +103,12 @@ async function deliver(deliveryId: string) {
         "x-lenden-signature": `t=${t},v1=${sign(d.app.webhookSecret, t, body)}`,
       },
       body,
-      redirect: "manual",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      timeoutMs: TIMEOUT_MS,
     });
-    statusCode = res.status;
-    if (!res.ok) error = "http";
+    // Only a 2xx answer counts; a redirect is not followed.
+    if (statusCode < 200 || statusCode > 299) error = "http";
   } catch (e) {
-    error = e instanceof Error && e.name === "TimeoutError" ? "timeout" : "network";
+    error = e instanceof PrivateAddressError ? "private_url" : e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError") ? "timeout" : "network";
     console.error(`Webhook ${d.id} to app ${d.appId} failed:`, e);
   }
   const attempts = d.attempts + 1;
@@ -131,7 +129,14 @@ async function deliver(deliveryId: string) {
 
 /** Send again by hand: a fresh round of tries, whatever happened before. */
 export async function redeliver(deliveryId: string) {
-  await db.webhookDelivery.update({ where: { id: deliveryId }, data: { status: "PENDING", attempts: 0, nextAttemptAt: new Date() } });
+  // Not while a send of it is under way (claimed: pending with its next try pushed ahead), or a
+  // double click, or the cron, would send the same delivery twice.
+  const now = new Date();
+  const reset = await db.webhookDelivery.updateMany({
+    where: { id: deliveryId, OR: [{ status: { not: "PENDING" } }, { nextAttemptAt: { lte: now } }] },
+    data: { status: "PENDING", attempts: 0, nextAttemptAt: now },
+  });
+  if (!reset.count) return false;
   return deliver(deliveryId);
 }
 

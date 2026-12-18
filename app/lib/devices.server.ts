@@ -1,10 +1,10 @@
 import { createHash, randomBytes } from "node:crypto";
 import { db } from "./db.server";
 import { alertOwner } from "./notify.server";
-import { queueEmail, sendDeviceOfflineEmail } from "./mail.server";
+import { queueEmail, sendDeviceOfflineEmail, sendDevicePairedEmail } from "./mail.server";
 
 /**
- * Android phones that forward wallet SMS. A device is created in the admin, then paired by
+ * Android phones that forward payment SMS. A device is created in the admin, then paired by
  * scanning a one-time QR code: the app sends the code to /api/device/pair and gets a long-lived
  * API key back. Only hashes are stored; the key is shown to nobody but the app.
  * A long-lived code lasts LONG_LIVED_TTL_MS and pairs any number of times: for pairing again after
@@ -34,8 +34,9 @@ export async function pairDevice(code: string, info: { appVersion?: string | nul
   const device = await db.device.findUnique({ where: { pairTokenHash: sha256(code) } });
   if (!device || !device.isActive || !device.pairExpiresAt || device.pairExpiresAt < new Date()) return null;
   const key = `ldk_${randomBytes(32).toString("base64url")}`;
-  const updated = await db.device.update({
-    where: { id: device.id },
+  // Claimed with the code still in place, so two phones racing with one one-time code can't both pair.
+  const claimed = await db.device.updateMany({
+    where: { id: device.id, pairTokenHash: device.pairTokenHash, isActive: true },
     data: {
       keyHash: sha256(key),
       keyPrefix: key.slice(0, 10),
@@ -45,7 +46,10 @@ export async function pairDevice(code: string, info: { appVersion?: string | nul
       appVersion: info.appVersion ?? device.appVersion,
     },
   });
-  return { key, device: { id: updated.id, name: updated.name } };
+  if (!claimed.count) return null;
+  // A pairing replaces the phone's key: the owner hears about each one, so a stranger's can't go unnoticed.
+  queueEmail(() => sendDevicePairedEmail(device.id));
+  return { key, device: { id: device.id, name: device.name } };
 }
 
 /** The paired, active device behind `Authorization: Bearer <key>`, or null. Marks it as seen. */

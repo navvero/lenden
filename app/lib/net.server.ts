@@ -1,5 +1,8 @@
+import { lookup as lookupCallback, type LookupAddress } from "node:dns";
 import { lookup } from "node:dns/promises";
-import { BlockList, isIP } from "node:net";
+import http from "node:http";
+import https from "node:https";
+import { BlockList, isIP, type LookupFunction } from "node:net";
 
 /** Loopback, private, link-local, carrier-grade NAT, multicast and other non-public ranges. */
 const blocked = new BlockList();
@@ -7,7 +10,8 @@ for (const [net, prefix] of [["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10]
   blocked.addSubnet(net, prefix, "ipv4");
 }
 // IPv4-mapped/translated forms (::ffff:a.b.c.d, 64:ff9b::/96) are checked as the IPv4 they carry.
-for (const [net, prefix] of [["::", 128], ["::1", 128], ["::", 96], ["fc00::", 7], ["fe80::", 10], ["ff00::", 8]] as const) {
+// 6to4 (2002::/16) and local-use NAT64 (64:ff9b:1::/48) can also carry a private IPv4 address.
+for (const [net, prefix] of [["::", 128], ["::1", 128], ["::", 96], ["fc00::", 7], ["fe80::", 10], ["ff00::", 8], ["2002::", 16], ["64:ff9b:1::", 48]] as const) {
   blocked.addSubnet(net, prefix, "ipv6");
 }
 
@@ -43,4 +47,44 @@ export async function isPublicUrl(url: string): Promise<boolean> {
   if (isIP(host)) return !privateAddress(host);
   const addresses = await lookup(host, { all: true }).catch(() => []);
   return addresses.length > 0 && addresses.every(({ address }) => !privateAddress(address));
+}
+
+/** Thrown when a host turns out to resolve to a private address while connecting. */
+export class PrivateAddressError extends Error {
+  constructor() {
+    super("The host resolves to a private address.");
+    this.name = "PrivateAddressError";
+  }
+}
+
+/**
+ * DNS lookup for outgoing requests that refuses private addresses at the moment of connecting, so
+ * a host that answered with a public address for `isPublicUrl()` can't switch to an internal one
+ * for the connection itself (DNS rebinding).
+ */
+const publicOnlyLookup: LookupFunction = (hostname, options, callback) => {
+  lookupCallback(hostname, { ...options, all: true }, (error, addresses: LookupAddress[]) => {
+    if (error) return callback(error, "", 0);
+    if (process.env.NODE_ENV === "production" && (!addresses.length || addresses.some((a) => privateAddress(a.address)))) return callback(new PrivateAddressError(), "", 0);
+    if (options.all) return (callback as unknown as (e: null, all: LookupAddress[]) => void)(null, addresses);
+    callback(null, addresses[0].address, addresses[0].family);
+  });
+};
+
+/** POST to a URL that must stay public end to end (webhooks). No redirects are followed. Resolves with the status code. */
+export function postToPublicUrl(url: string, init: { headers: Record<string, string>; body: string; timeoutMs: number }): Promise<number> {
+  const target = new URL(url);
+  const client = target.protocol === "https:" ? https : http;
+  return new Promise((resolve, reject) => {
+    const req = client.request(
+      target,
+      { method: "POST", headers: { ...init.headers, "content-length": String(Buffer.byteLength(init.body)) }, lookup: publicOnlyLookup, signal: AbortSignal.timeout(init.timeoutMs) },
+      (res) => {
+        res.resume();
+        resolve(res.statusCode ?? 0);
+      },
+    );
+    req.on("error", reject);
+    req.end(init.body);
+  });
 }

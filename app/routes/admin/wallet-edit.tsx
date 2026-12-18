@@ -77,7 +77,8 @@ export async function action({ request, params }: Route.ActionArgs) {
     return redirectToast(request, list, t.admin.deleted);
   }
 
-  // Smart verification's limits only count while it is on; otherwise they're stored as the defaults.
+  // Each check's own numbers are read only while it is on (smart limits are stored as the defaults
+  // otherwise), so a leftover in a hidden field can't block saving.
   const smartOn = form.get("smartVerify") === "on";
   const parsed = schema.safeParse({
     ...Object.fromEntries(form),
@@ -87,7 +88,7 @@ export async function action({ request, params }: Route.ActionArgs) {
     feeFixedMinor: takaToMinor(form.get("feeFixed")) ?? 0,
     feeBasisPoints: percentToBasisPoints(form.get("feePercent")),
     dailyLimitMinor: takaToMinor(form.get("dailyLimit")),
-    balanceMinor: takaToMinor(form.get("balance")),
+    balanceMinor: form.get("balanceCheck") === "on" ? takaToMinor(form.get("balance")) : null,
     smartMaxMinor: smartOn ? takaToMinor(form.get("smartMax")) : null,
   });
   if (!parsed.success) {
@@ -188,7 +189,7 @@ export default function WalletEdit({ loaderData, actionData }: Route.ComponentPr
                 label={w.balance}
                 name="balance"
                 type="number"
-                min={0}
+                min={balanceCheck ? 0 : undefined}
                 step="0.01"
                 required={balanceCheck}
                 defaultValue={taka(x?.balanceMinor)}
@@ -199,8 +200,17 @@ export default function WalletEdit({ loaderData, actionData }: Route.ComponentPr
               <Check label={w.smartVerify} name="smartVerify" defaultChecked={x?.smartVerify ?? false} onChange={(e) => setSmartVerify(e.target.checked)} hint={w.smartVerifyHint} />
             </div>
             <div hidden={!smartVerify} className="grid gap-md *:min-w-0 sm:col-span-2 sm:grid-cols-2">
-              <Field label={w.smartMaxOpen} name="smartMaxOpen" type="number" min={1} max={20} required={smartVerify} defaultValue={x?.smartMaxOpen ?? 3} hint={w.smartMaxOpenHint} />
-              <Field label={w.smartMax} name="smartMax" type="number" min={0.01} step="0.01" defaultValue={taka(x?.smartMaxMinor)} hint={w.smartMaxHint} />
+              <Field
+                label={w.smartMaxOpen}
+                name="smartMaxOpen"
+                type="number"
+                min={smartVerify ? 1 : undefined}
+                max={smartVerify ? 20 : undefined}
+                required={smartVerify}
+                defaultValue={x?.smartMaxOpen ?? 3}
+                hint={w.smartMaxOpenHint}
+              />
+              <Field label={w.smartMax} name="smartMax" type="number" min={smartVerify ? 0.01 : undefined} step="0.01" defaultValue={taka(x?.smartMaxMinor)} hint={w.smartMaxHint} />
             </div>
             <div className="sm:col-span-2">
               <Check label={w.exactAmount} name="exactAmount" defaultChecked={x?.exactAmount ?? false} hint={w.exactAmountHint} />

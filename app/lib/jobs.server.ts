@@ -1,6 +1,5 @@
 import { db } from "./db.server";
 import { queueEmail, sendDailySummaryEmail, sendInvoiceReminderEmail } from "./mail.server";
-import { readSetting, saveSettings } from "./setting-store.server";
 import { getGeneralSettings, systemTimeZone } from "./settings.server";
 import { dateKey, dayStart, hourIn } from "./timezone";
 
@@ -14,10 +13,13 @@ export async function dailySummary(now = new Date()) {
   const zone = await systemTimeZone();
   if (hourIn(now, zone) < SUMMARY_HOUR) return false;
   const yesterday = dateKey(dayStart(now, zone, 1), zone);
-  const jobs = await readSetting("jobs", { fresh: true });
-  if (jobs.dailySummaryFor === yesterday) return false;
-  // Marked before sending; cron runs never overlap (see the cron route), so it goes out once.
-  await saveSettings({ jobs: { ...jobs, dailySummaryFor: yesterday } as Record<string, string> });
+  // Claimed in one statement before sending, so even two overlapping runs send it once.
+  const claimed = await db.$queryRaw<{ key: string }[]>`
+    INSERT INTO "Setting" (key, value, "updatedAt") VALUES ('jobs', jsonb_build_object('dailySummaryFor', ${yesterday}::text), now())
+    ON CONFLICT (key) DO UPDATE SET value = "Setting".value || jsonb_build_object('dailySummaryFor', ${yesterday}::text), "updatedAt" = now()
+    WHERE "Setting".value->>'dailySummaryFor' IS DISTINCT FROM ${yesterday}::text
+    RETURNING key`;
+  if (!claimed.length) return false;
   queueEmail(() => sendDailySummaryEmail(dayStart(now, zone, 1), dayStart(now, zone)));
   return true;
 }
@@ -42,8 +44,17 @@ export async function invoiceReminders(now = new Date()) {
   const max = settingNumber(general.reminderMax, 3, 10);
   if (!max) return 0;
   const invoices = await db.invoice.findMany({
-    where: { status: "OPEN", dueDate: { not: null, lte: new Date(now.getTime() + before * DAY_MS) }, customerEmail: { not: null }, remindersSent: { lt: max } },
+    // Only invoices whose next reminder is due, so ones that aren't yet can't fill the batch for good:
+    // the first one from `before` days ahead, later ones once overdue and `every` days after the last.
+    where: {
+      status: "OPEN",
+      dueDate: { not: null, lte: new Date(now.getTime() + before * DAY_MS) },
+      customerEmail: { not: null },
+      remindersSent: { lt: max },
+      OR: [{ remindersSent: 0 }, { dueDate: { lte: now }, lastRemindedAt: { lte: new Date(now.getTime() - every * DAY_MS) } }],
+    },
     select: { id: true, dueDate: true, remindersSent: true, lastRemindedAt: true },
+    orderBy: { lastRemindedAt: { sort: "asc", nulls: "first" } },
     take: 100,
   });
   let sent = 0;

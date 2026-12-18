@@ -728,6 +728,12 @@ export const en: typeof bn = {
       paidAt: "Paid at",
       open: "Open payment",
     },
+    paired: {
+      subject: "A phone was paired as {name}",
+      body: "A phone was paired as {name} at {time}. It replaces any phone paired before, which stops sending SMS.",
+      fix: "If this wasn't you, revoke the device now and show a new QR code only to your own phone.",
+      open: "Open device",
+    },
     offline: {
       subject: "{name} is offline",
       body: "{name} hasn't checked in since {time}. Money may still arrive in its wallets, but payments won't confirm on their own until the phone is back.",
@@ -771,7 +777,7 @@ export const en: typeof bn = {
     paidBody: "Thank you! Your money has arrived.",
     cancelledTitle: "This payment was cancelled",
     cancelledBody: "This link no longer takes money. Get in touch for a new one.",
-    lateTitle: "Still checking for your money", lateBody: "The time to pay is over, but if you already sent the money we keep checking for its SMS for a while. This page updates by itself.", refundedTitle: "This payment was refunded", refundedBody: "The money was sent back to you. Get in touch if you have a question about it.", exactUseTrx: "Sent a different amount? Enter the TrxID",
+    lateTitle: "Still checking for your money", lateBody: "The time to pay is over, but if you already sent the money we keep checking for its SMS for a while. This page updates by itself.", refundedTitle: "This payment was refunded", refundedBody: "The money was sent back to you. Get in touch if you have a question about it.", exactUseTrx: "Sent a different amount? Enter the TrxID", exactBack: "Back to the exact amount",
     expiredTitle: "This link has expired",
     expiredBody: "The time for this link is up. If you already sent money, get in touch with your TrxID; otherwise ask for a new link.",
     waitingTitle: "Waiting for confirmation",

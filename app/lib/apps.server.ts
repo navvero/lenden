@@ -35,12 +35,26 @@ export async function authenticateApp(request: Request) {
   return app;
 }
 
+/** The hostname-like entries of an allowed-domains list, tidied: no scheme, path, port or "*." (subdomains always match), no repeats. */
 export function parseDomains(value: string) {
-  return value
+  const hosts = value
     .split(/[\s,]+/)
-    .map((d) => d.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, ""))
+    .map((d) =>
+      d
+        .trim()
+        .toLowerCase()
+        .replace(/^https?:\/\//, "")
+        .replace(/[/?#].*$/, "")
+        .replace(/:\d+$/, "")
+        .replace(/^\*\./, "")
+        .replace(/\.$/, ""),
+    )
     .filter(Boolean);
+  return [...new Set(hosts)];
 }
+
+/** Is every entry a real hostname (e.g. shop.example.com, localhost)? A typo would otherwise never match. */
+export const domainsValid = (value: string) => parseDomains(value).every((d) => /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/.test(d));
 
 /** A return URL the app may send payers to: http(s), and on one of its allowed hosts when it lists any. */
 export function returnUrlAllowed(app: Pick<App, "allowedDomains">, url: string) {

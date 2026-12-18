@@ -18,7 +18,7 @@ import { metaT, pageMeta } from "~/lib/meta";
 import { defaultFields, methodFields, readFieldRows } from "~/lib/methods.server";
 import { requireLocale } from "~/lib/route.server";
 import { getSenderMap } from "~/lib/settings.server";
-import { parseCreditSms, parseSms, providerFromSender } from "~/lib/sms-parser";
+import { badSenderList, parseCreditSms, parseSms, providerFromSender, splitSenders } from "~/lib/sms-parser";
 import { useLocale, useT } from "~/lib/use-app";
 
 export async function loader({ request, params }: Route.LoaderArgs) {
@@ -34,13 +34,16 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 
 const text = (max: number) => z.string().trim().max(max);
 const optionalMinor = z.number().int().min(0).nullable();
+/** A maximum of ৳0 would hide the method for good: empty means no limit. */
+const optionalLimit = z.number().int().min(1).nullable();
 const schema = z.object({
   kind: z.enum(["BANK", "QR"]),
   label: z.string().trim().min(2).max(60),
   logoUrl: z.union([z.literal(""), httpUrl()]).transform((v) => v || null),
   qrUrl: z.union([z.literal(""), httpUrl()]).transform((v) => v || null),
   qrMode: z.enum(["STATIC", "DYNAMIC"]).default("STATIC"),
-  smsSender: text(40),
+  // Comma-separated sender ids, stored tidied ("EBL, 16230").
+  smsSender: text(500).transform((v) => splitSenders(v).join(", ")),
   bankName: text(80),
   accountName: text(80),
   accountNumber: text(40),
@@ -52,7 +55,7 @@ const schema = z.object({
   isActive: z.literal("on").optional(),
   sortOrder: z.coerce.number().int().min(0).max(999),
   minAmountMinor: optionalMinor,
-  maxAmountMinor: optionalMinor,
+  maxAmountMinor: optionalLimit,
   feeFixedMinor: z.number().int().min(0).max(1_000_000),
   feeBasisPoints: z.number().int().min(0).max(2000),
 });
@@ -69,7 +72,9 @@ export async function action({ request, params }: Route.ActionArgs) {
   // "Test with an SMS": what the money-received SMS reader gets from a pasted SMS (nothing saved).
   if (form.get("intent") === "testSms") {
     const body = String(form.get("smsSample") ?? "").slice(0, 1000);
-    const provider = providerFromSender(String(form.get("smsSender") ?? ""), await getSenderMap());
+    const senderMap = await getSenderMap();
+    // A wallet provider's own wording reads best with its parser, whichever of the listed senders it is.
+    const provider = splitSenders(String(form.get("smsSender") ?? "")).map((s) => providerFromSender(s, senderMap)).find(Boolean) ?? null;
     const wallet = provider ? parseSms(provider, body) : null;
     const credit = wallet ?? parseCreditSms(body);
     return { test: credit ? { amountMinor: credit.amountMinor, trxId: credit.trxId } : null };
@@ -94,7 +99,7 @@ export async function action({ request, params }: Route.ActionArgs) {
     return data({ error: field.endsWith("Minor") || field === "feeBasisPoints" ? t.admin.wallets.badAmount : t.errors.invalid }, { status: 400 });
   }
   const { isActive, ...v } = parsed.data;
-  if (v.minAmountMinor && v.maxAmountMinor && v.minAmountMinor > v.maxAmountMinor) return data({ error: t.admin.wallets.minOverMax }, { status: 400 });
+  if (v.minAmountMinor != null && v.maxAmountMinor != null && v.minAmountMinor > v.maxAmountMinor) return data({ error: t.admin.wallets.minOverMax }, { status: 400 });
   if (v.kind === "BANK" && (!v.bankName || !v.accountName || !v.accountNumber)) return data({ error: m.bankRequired }, { status: 400 });
   if (v.kind === "QR" && !v.qrUrl) return data({ error: m.qrRequired }, { status: 400 });
   // Bangla QR has a floor (NPSB's ৳50 today) the owner sets on purpose: no silent default.
@@ -103,6 +108,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   const before = id ? await db.payMethod.findUnique({ where: { id }, select: { qrUrl: true, qrPayload: true } }) : null;
   let qrPayload: string | null = null;
   if (v.kind === "QR" && v.qrMode === "DYNAMIC" && v.qrUrl) {
+    if (badSenderList(String(form.get("smsSender") ?? ""))) return data({ error: t.admin.settings.badSenders }, { status: 400 });
     if (!v.smsSender) return data({ error: m.smsSenderRequired }, { status: 400 });
     // The same image was read when it was saved: no need to fetch and decode it again.
     if (before?.qrPayload && before.qrUrl === v.qrUrl) qrPayload = before.qrPayload;
@@ -115,8 +121,17 @@ export async function action({ request, params }: Route.ActionArgs) {
   const qrMode = v.kind === "QR" ? v.qrMode : "STATIC";
   const fields = readFieldRows(form);
   if (!fields) return data({ error: m.badFields }, { status: 400 });
+  // Only what the chosen type uses is kept: a QR method holds no bank details, a bank account no QR.
+  const bank = v.kind === "BANK";
   const values = {
     ...v,
+    bankName: bank ? v.bankName : "",
+    accountName: bank ? v.accountName : "",
+    accountNumber: bank ? v.accountNumber : "",
+    branch: bank ? v.branch : "",
+    routingNumber: bank ? v.routingNumber : "",
+    swift: bank ? v.swift : "",
+    qrUrl: bank ? null : v.qrUrl,
     qrMode,
     qrPayload,
     smsSender: qrMode === "DYNAMIC" ? v.smsSender : "",
@@ -195,6 +210,10 @@ export default function MethodEdit({ loaderData, actionData }: Route.ComponentPr
   const x = loaderData.method;
   // A Bangla QR method must have a minimum: the field turns required when QR is picked.
   const [kind, setKind] = useState<string>(x?.kind ?? "BANK");
+  // The SMS sender and its test belong to dynamic QR only.
+  const [qrMode, setQrMode] = useState<string>(x?.qrMode ?? "STATIC");
+  // "QR reads …" describes the saved image: hide it once another one is picked.
+  const [qrUrl, setQrUrl] = useState(x?.qrUrl ?? "");
   return (
     <div>
       <PageHeader title={x ? x.label : m.new} description={m.editHint} back={{ to: "/admin/methods", label: t.admin.nav.methods }} />
@@ -209,27 +228,37 @@ export default function MethodEdit({ loaderData, actionData }: Route.ComponentPr
             <Field label={m.label} name="label" defaultValue={x?.label} placeholder={m.labelPlaceholder} required maxLength={60} />
             <MediaUrlField label={w.logo} name="logoUrl" defaultValue={x?.logoUrl} hint={m.logoHint} className="sm:col-span-2" />
           </FormSection>
-          <FormSection title={m.bankSection} description={m.bankHint}>
-            <Field label={m.bankName} name="bankName" defaultValue={x?.bankName} maxLength={80} />
-            <Field label={m.accountName} name="accountName" defaultValue={x?.accountName} maxLength={80} />
-            <Field label={m.accountNumber} name="accountNumber" defaultValue={x?.accountNumber} maxLength={40} />
+          <FormSection title={m.bankSection} description={m.bankHint} hidden={kind !== "BANK"}>
+            <Field label={m.bankName} name="bankName" defaultValue={x?.bankName} maxLength={80} required={kind === "BANK"} />
+            <Field label={m.accountName} name="accountName" defaultValue={x?.accountName} maxLength={80} required={kind === "BANK"} />
+            <Field label={m.accountNumber} name="accountNumber" defaultValue={x?.accountNumber} maxLength={40} required={kind === "BANK"} />
             <Field label={m.branch} name="branch" defaultValue={x?.branch} maxLength={80} />
             <Field label={m.routingNumber} name="routingNumber" defaultValue={x?.routingNumber} maxLength={20} />
             <Field label={m.swift} name="swift" defaultValue={x?.swift} maxLength={20} />
           </FormSection>
-          <FormSection title={m.qrSection} description={m.qrHint}>
-            <MediaUrlField label={m.qr} name="qrUrl" defaultValue={x?.qrUrl} className="sm:col-span-2" />
-            <Select label={m.qrMode} name="qrMode" defaultValue={x?.qrMode ?? "STATIC"} hint={m.qrModeHint} className="sm:col-span-2">
+          <FormSection title={m.qrSection} description={m.qrHint} hidden={kind !== "QR"}>
+            <MediaUrlField label={m.qr} name="qrUrl" defaultValue={x?.qrUrl} onChange={setQrUrl} className="sm:col-span-2" />
+            <Select label={m.qrMode} name="qrMode" defaultValue={x?.qrMode ?? "STATIC"} onChange={(e) => setQrMode(e.target.value)} hint={m.qrModeHint} className="sm:col-span-2">
               <option value="STATIC">{m.qrModes.STATIC}</option>
               <option value="DYNAMIC">{m.qrModes.DYNAMIC}</option>
             </Select>
-            {loaderData.qr ? (
+            {qrMode === "DYNAMIC" && loaderData.qr && qrUrl === x?.qrUrl ? (
               <p className="rounded-md bg-surface-soft px-sm py-xs text-body-sm text-ink sm:col-span-2">
                 {interpolate(m.qrReads, { name: loaderData.qr.name, account: loaderData.qr.account ? ` (${loaderData.qr.account})` : "" })}
               </p>
             ) : null}
-            <Field label={m.smsSender} name="smsSender" defaultValue={x?.smsSender} maxLength={40} placeholder="bKash" hint={m.smsSenderHint} />
-            <SmsTest senderName={x?.smsSender ?? ""} />
+            <div hidden={qrMode !== "DYNAMIC"} className="grid gap-md *:min-w-0 sm:col-span-2 sm:grid-cols-2">
+              <Field
+                label={m.smsSender}
+                name="smsSender"
+                defaultValue={x?.smsSender}
+                maxLength={500}
+                placeholder="bKash"
+                required={kind === "QR" && qrMode === "DYNAMIC"}
+                hint={m.smsSenderHint}
+              />
+              <SmsTest senderName={x?.smsSender ?? ""} />
+            </div>
           </FormSection>
           <FormSection title={w.instructions} description={m.instructionsHint} className="sm:grid-cols-1">
             <RichTextField label={w.instructionsBn} name="instructionsBn" defaultValue={x?.instructionsBn} compact />
@@ -249,7 +278,7 @@ export default function MethodEdit({ loaderData, actionData }: Route.ComponentPr
               required={kind === "QR"}
               hint={kind === "QR" ? m.minQrHint : undefined}
             />
-            <Field label={w.maxAmount} name="maxAmount" type="number" min={0} step="0.01" defaultValue={taka(x?.maxAmountMinor)} />
+            <Field label={w.maxAmount} name="maxAmount" type="number" min={0.01} step="0.01" defaultValue={taka(x?.maxAmountMinor)} />
             <Field label={w.feeFixed} name="feeFixed" type="number" min={0} step="0.01" defaultValue={taka(x?.feeFixedMinor || null)} hint={w.feeFixedHint} />
             <Field label={w.feePercent} name="feePercent" type="number" min={0} max={20} step="0.01" defaultValue={x?.feeBasisPoints ? String(x.feeBasisPoints / 100) : ""} hint={w.feePercentHint} />
             <Field label={w.sort} name="sortOrder" type="number" min={0} max={999} defaultValue={x?.sortOrder ?? 0} />

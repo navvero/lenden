@@ -16,7 +16,7 @@ import { getDictionary, interpolate } from "~/lib/i18n";
 import { metaT, pageMeta } from "~/lib/meta";
 import { approveProof, rejectProof, submissionFields } from "~/lib/methods.server";
 import { isWaiting } from "~/lib/payment-state";
-import { cancelPayment, confirmSmartManually, expireStalePayments, markPaidWithoutSms, matchManually, MAX_PAYMENT_MINOR, refundableMinor, refundPayment, reverseSmartPayment } from "~/lib/payments.server";
+import { cancelPayment, confirmSmartManually, expireStalePayments, markPaidWithoutSms, matchManually, MAX_PAYMENT_MINOR, orderSettled, refundableMinor, refundPayment, reverseSmartPayment } from "~/lib/payments.server";
 import { checkoutUrl } from "~/lib/site.server";
 import { redeliver } from "~/lib/webhooks.server";
 import { formatPhone } from "~/lib/phone";
@@ -46,7 +46,8 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     },
   });
   if (!payment) throw data("Not Found", { status: 404 });
-  const open = payment.status === "PENDING" || payment.status === "EXPIRED";
+  // An open try whose invoice or single-use link was settled another way can't be paid by hand.
+  const open = (payment.status === "PENDING" || payment.status === "EXPIRED") && !(await orderSettled(payment));
   // Unused money-received SMS of the last week big enough to pay this, for settling by hand.
   const candidates = open
     ? await db.walletSms.findMany({
@@ -58,6 +59,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     : [];
   return {
     locale,
+    settleable: open,
     isAdmin: user.role === "ADMIN",
     link: checkoutUrl(payment.publicId, request),
     payment: {
@@ -181,7 +183,7 @@ export default function PaymentDetail({ loaderData, actionData }: Route.Componen
   const lp = useLocalePath();
   const { payment: x, events, candidates, link, deliveries } = loaderData;
   const waiting = isWaiting(x);
-  const open = x.status === "PENDING" || x.status === "EXPIRED";
+  const open = loaderData.settleable;
   const rows: [string, string | null][] = [
     [p.for, x.description || null],
     [t.auth.name, x.customerName],
@@ -189,7 +191,8 @@ export default function PaymentDetail({ loaderData, actionData }: Route.Componen
     [t.auth.email, x.customerEmail],
     [p.created, `${formatDateTime(x.createdAt, locale, timeZone)}${x.createdBy ? ` · ${x.createdBy}` : x.app ? ` · ${x.app.name}` : ""}`],
     [p.externalId, x.externalId],
-    [x.status === "PENDING" ? p.expires : p.expired, x.status === "PENDING" || x.status === "EXPIRED" || x.status === "CANCELLED" ? formatDateTime(x.expiresAt, locale, timeZone) : null],
+    // Only for payments that run out: a cancelled one was stopped, not timed out.
+    [x.status === "PENDING" ? p.expires : p.expired, x.status === "PENDING" || x.status === "EXPIRED" ? formatDateTime(x.expiresAt, locale, timeZone) : null],
     [p.paidAt, x.paidAt ? formatDateTime(x.paidAt, locale, timeZone) : null],
     [p.fee, x.feeMinor ? formatPrice(x.feeMinor, locale) : null],
     [p.paidAmount, x.paidAmountMinor != null ? formatPrice(x.paidAmountMinor, locale) : null],
@@ -319,7 +322,7 @@ export default function PaymentDetail({ loaderData, actionData }: Route.Componen
               <div className="mt-md grid gap-md border-t border-hairline-soft pt-md sm:grid-cols-2">
                 <Form method="post" className="flex flex-col gap-sm">
                   <input type="hidden" name="intent" value="approve-proof" />
-                  <Field label={p.received} name="received" type="number" min={0.01} step="0.01" required defaultValue={String((x.amountMinor + x.feeMinor) / 100)} hint={p.receivedHint} />
+                  <Field label={p.received} name="received" type="number" min={0.01} step="0.01" required defaultValue={String((x.method && x.payableMinor != null ? x.payableMinor : x.amountMinor + x.feeMinor) / 100)} hint={p.receivedHint} />
                   <Field label={p.noteOptional} name="note" maxLength={300} />
                   <ConfirmButton className={`${smallPrimary} self-start`} confirm={{ tone: "primary", body: p.approveConfirm, confirmLabel: p.approve }}>
                     {p.approve}

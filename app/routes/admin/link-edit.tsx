@@ -84,12 +84,15 @@ export async function action({ request, params }: Route.ActionArgs) {
   const fields = readFieldRows(form);
   if (!fields || fields.some((f) => f.type === "file")) return data({ error: t.admin.methods.badFields }, { status: 400 });
   if (v.mode === "fixed" && v.amountMinor == null) return data({ error: l.needAmount }, { status: 400 });
-  if (v.mode === "open" && v.minAmountMinor && v.maxAmountMinor && v.minAmountMinor > v.maxAmountMinor) return data({ error: t.admin.wallets.minOverMax }, { status: 400 });
+  if (v.mode === "open" && v.minAmountMinor != null && v.maxAmountMinor != null && v.minAmountMinor > v.maxAmountMinor) return data({ error: t.admin.wallets.minOverMax }, { status: 400 });
   const slug = v.slug || (id ? "" : newSlug());
   if (slug && !SLUG.test(slug)) return data({ error: l.badSlug }, { status: 400 });
   if (slug && (await db.paymentLink.findFirst({ where: { slug, ...(id ? { id: { not: id } } : {}) } }))) return data({ error: l.slugTaken }, { status: 400 });
   const expiresAt = v.expiresAt ? zonedTime(v.expiresAt, await viewerTimeZone(request)) : null;
   if (expiresAt && Number.isNaN(expiresAt.getTime())) return data({ error: t.errors.invalid }, { status: 400 });
+  // An end already past would make the link dead the moment it's saved (an unchanged old end may stay).
+  const before = id ? await db.paymentLink.findUnique({ where: { id }, select: { expiresAt: true } }) : null;
+  if (expiresAt && expiresAt <= new Date() && expiresAt.getTime() !== before?.expiresAt?.getTime()) return data({ error: l.pastEnd }, { status: 400 });
 
   const values = {
     title: v.title,
@@ -150,14 +153,14 @@ export default function LinkEdit({ loaderData, actionData }: Route.ComponentProp
               <option value="fixed">{l.fixed}</option>
               <option value="open">{l.payerChooses}</option>
             </Select>
-            {mode === "fixed" ? (
-              <Field label={l.amountTaka} name="amount" type="number" min={1} step="0.01" defaultValue={taka(x?.amountMinor)} required />
-            ) : (
-              <>
-                <Field label={t.admin.wallets.minAmount} name="minAmount" type="number" min={1} step="0.01" defaultValue={taka(x?.minAmountMinor)} />
-                <Field label={t.admin.wallets.maxAmount} name="maxAmount" type="number" min={1} step="0.01" defaultValue={taka(x?.maxAmountMinor)} />
-              </>
-            )}
+            {/* Both modes stay in the form, so switching back keeps what was typed; the action keeps only the chosen one. */}
+            <div hidden={mode !== "fixed"}>
+              <Field label={l.amountTaka} name="amount" type="number" min={1} step="0.01" defaultValue={taka(x?.amountMinor)} required={mode === "fixed"} />
+            </div>
+            <div hidden={mode !== "open"} className="grid gap-md *:min-w-0 sm:col-span-2 sm:grid-cols-2">
+              <Field label={t.admin.wallets.minAmount} name="minAmount" type="number" min={1} step="0.01" defaultValue={taka(x?.minAmountMinor)} />
+              <Field label={t.admin.wallets.maxAmount} name="maxAmount" type="number" min={1} step="0.01" defaultValue={taka(x?.maxAmountMinor)} />
+            </div>
           </FormSection>
           <FormSection title={l.ask} description={l.askHint} className="sm:grid-cols-3">
             <Check label={t.auth.name} name="askName" defaultChecked={x?.askName ?? true} />

@@ -13,7 +13,7 @@ A 2¾-minute tour in Bangla: set up the panel, add a wallet, pair the phone, tak
 ## How it works
 1. You run this web app on your own server (Docker) or on Vercel, with your own PostgreSQL database.
 2. You install the **Lenden Android app** from [Google Play](https://play.google.com/store/apps/details?id=com.navvero.lenden) on the phone that holds your wallet SIM and pair it with a QR code from the panel (Devices → Add device).
-3. The phone forwards only money-received SMS from wallet senders. Lenden reads the amount and TrxID, matches them to open payments, marks them paid, emails you and calls your website's webhook.
+3. The phone forwards only SMS from the listed senders (the wallets, plus your bank's for dynamic Bangla QR); Lenden keeps the money-received ones. Lenden reads the amount and TrxID, matches them to open payments, marks them paid, emails you and calls your website's webhook.
 
 ## What's inside
 - **Checkout** (`/pay/<id>`): choose a wallet, send money, enter the TrxID; paid the moment the SMS matches (even if the SMS arrives later).
@@ -22,7 +22,7 @@ A 2¾-minute tour in Bangla: set up the panel, add a wallet, pair the phone, tak
 - **Fees, refunds & customers**: optional fixed/percentage fees per wallet or method, full or partial refunds, and a customer list built from payments with CSV import/export.
 - **Alerts & reminders**: owner alerts in Telegram, Discord or Slack, questions on payment links, your own branding (name, icon, logos, colour) across the whole site, and automatic invoice reminders.
 - **Wallets & phones**: your wallet numbers with checkout instructions, limits and an optional QR; Android phones paired by QR code (the Lenden Android app on Google Play).
-- **SMS inbox**: every wallet SMS, read into amount, TrxID and payer; match by hand when a payer typed the wrong TrxID.
+- **SMS inbox**: every money-received SMS (wallets and dynamic Bangla QR accounts), read into amount, TrxID and payer; match by hand when a payer typed the wrong TrxID.
 - **Payments**: request a payment by hand, see every payment's history, cancel, or mark paid without SMS.
 - **Payment links** (`/l/<name>`) and **invoices** (`/invoice/<id>`) with line items, email and print.
 - **Apps & API**: REST API with API keys, HMAC-signed webhooks with retries, return URLs, in-app API docs.

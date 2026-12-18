@@ -1,7 +1,7 @@
 import { data, Form } from "react-router";
 import { z } from "zod";
 import type { Route } from "./+types/payment-new";
-import { Field, FormError, FormFooter, FormSection, PageHeader, Panel } from "~/components/admin/ui";
+import { Field, FormError, FormFooter, FormSection, PageHeader, Panel, Select } from "~/components/admin/ui";
 import { PhoneField } from "~/components/ui/PhoneField";
 import { redirectToast, requireStaff, takaToMinor } from "~/lib/admin.server";
 import { getDictionary, localizePath } from "~/lib/i18n";
@@ -9,7 +9,7 @@ import { metaT, pageMeta } from "~/lib/meta";
 import { createPayment, MAX_PAYMENT_MINOR } from "~/lib/payments.server";
 import { requireLocale } from "~/lib/route.server";
 import { paymentExpiryMinutes } from "~/lib/settings.server";
-import { useT } from "~/lib/use-app";
+import { useLocale, useT } from "~/lib/use-app";
 import { bdPhone } from "~/lib/validation";
 
 /** A payment request made by hand: the team sends its checkout link to someone. */
@@ -24,7 +24,9 @@ const schema = z.object({
   description: z.string().trim().min(2).max(200),
   customerName: z.string().trim().max(80),
   customerPhone: z.union([z.literal(""), bdPhone]),
-  customerEmail: z.union([z.literal(""), z.email()]),
+  customerEmail: z.union([z.literal(""), z.email().max(120)]),
+  // The language of the payer's checkout page and emails.
+  locale: z.enum(["bn", "en"]),
   expiryMinutes: z.union([z.literal(""), z.coerce.number().int().min(5).max(10080)]),
 });
 
@@ -49,6 +51,7 @@ export async function action({ request, params }: Route.ActionArgs) {
     customerPhone: v.customerPhone,
     customerEmail: v.customerEmail.toLowerCase(),
     expiryMinutes: v.expiryMinutes === "" ? null : v.expiryMinutes,
+    locale: v.locale,
     createdById: user.id,
   });
   return redirectToast(request, localizePath(`/admin/payments/${payment.id}`, locale), t.admin.payments.createdToast);
@@ -59,6 +62,7 @@ export const meta: Route.MetaFunction = ({ matches }) => pageMeta(matches, metaT
 export default function PaymentNew({ loaderData, actionData }: Route.ComponentProps) {
   const t = useT();
   const p = t.admin.payments;
+  const locale = useLocale();
   return (
     <div>
       <PageHeader title={p.new} description={p.newHint} back={{ to: "/admin/payments", label: t.admin.nav.payments }} />
@@ -73,7 +77,11 @@ export default function PaymentNew({ loaderData, actionData }: Route.ComponentPr
           <FormSection title={p.customer} description={p.customerHint}>
             <Field label={t.auth.name} name="customerName" maxLength={80} />
             <PhoneField label={t.auth.phone} name="customerPhone" size="sm" />
-            <Field label={t.auth.email} name="customerEmail" type="email" className="sm:col-span-2" />
+            <Field label={t.auth.email} name="customerEmail" type="email" maxLength={120} />
+            <Select label={t.admin.invoices.language} name="locale" defaultValue={locale}>
+              <option value="bn">বাংলা</option>
+              <option value="en">English</option>
+            </Select>
           </FormSection>
         </Panel>
         <FormFooter cancelTo="/admin/payments" label={p.create} />

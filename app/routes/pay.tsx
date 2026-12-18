@@ -19,7 +19,7 @@ import { formatDateTime, formatPrice, localizeDigits } from "~/lib/format";
 import { getDictionary, interpolate, localizePath, pick } from "~/lib/i18n";
 import { methodFields, methodsFor, PROOF_ACCEPT, submitProof } from "~/lib/methods.server";
 import { isWaiting } from "~/lib/payment-state";
-import { expireStalePayments, normalizeTrxId, reserveExactAmount, reserveQrAmount, submitPayer, submitTrxId, TRX_ID, walletsFor } from "~/lib/payments.server";
+import { expireStalePayments, normalizeTrxId, reserveExactAmount, reserveQrAmount, submitPayer, submitTrxId, TRX_ID, WAIT_FOR_SMS_MS, walletsFor } from "~/lib/payments.server";
 import { formatLocalPhone } from "~/lib/phone";
 import { bdPhone } from "~/lib/validation";
 import { PhoneField } from "~/components/ui/PhoneField";
@@ -58,6 +58,9 @@ export async function loader({ params, url }: Route.LoaderArgs) {
   const chosenWallet = usable.find((w) => w.id === requested) ?? null;
   // Exact-amount wallets: hold a unique amount for this payer while they stay on that wallet.
   const payableMinor = chosenWallet?.exactAmount && !payment.submittedTrxId ? await reserveExactAmount(payment, chosenWallet) : null;
+  // Past its time, but money the payer may already have sent (a TrxID, a number, an exact amount shown)
+  // can still pay it for a while: the page keeps checking instead of saying it expired.
+  const late = (payment.status === "EXPIRED" || (open && payment.expiresAt <= new Date())) && Boolean(payment.submittedTrxId || payment.submittedPayer || payment.payableMinor != null) && payment.expiresAt.getTime() > Date.now() - WAIT_FOR_SMS_MS;
   // Back to the app that asked for the payment: its success page once paid, otherwise its cancel page.
   const back = payment.status === "PAID" ? payment.successUrl : payment.cancelUrl;
   return {
@@ -80,8 +83,13 @@ export async function loader({ params, url }: Route.LoaderArgs) {
       method: payment.method ? { kind: payment.method.kind, label: payment.method.label } : null,
       submittedAt: payment.submittedAt?.toISOString() ?? null,
       reviewNote: payment.reviewNote,
+      // The unique amount a dynamic QR asked for: what the payer sent, so what proof and review show.
+      payableMinor: payment.methodId && payment.payableMinor != null ? payment.payableMinor : null,
+      methodId: payment.methodId,
     },
-    backUrl: back ? returnUrl(back, payment.publicId, payment.status) : null,
+    late,
+    // A refunded payment has no page to go back to: its order was settled and undone.
+    backUrl: back && payment.status !== "REFUNDED" ? returnUrl(back, payment.publicId, payment.status) : null,
     wallets: (chosenWallet && !wallets.some((w) => w.id === chosenWallet.id) ? [...wallets, chosenWallet] : wallets).map((w) => ({
       id: w.id,
       provider: w.provider,
@@ -204,6 +212,7 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
   const countdown = useCountdown(payment.expiresAt);
   const waiting = isWaiting(payment);
   const exact = payment.status === "PENDING" && (payableMinor != null || Boolean(method?.dynamic));
+  const late = loaderData.late;
   // Payer-number wallets ask for the sending number; the payer can switch to the TrxID instead.
   const [useTrx, setUseTrx] = useState(false);
   // "Wrong number?" / "Wrong TrxID?" reopen the form while the payment waits.
@@ -212,12 +221,12 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
 
   // While the payer waits (a number or TrxID given, or an exact amount shown), look for the SMS every few seconds.
   useEffect(() => {
-    if (!waiting && !exact) return;
+    if (!waiting && !exact && !late) return;
     const timer = setInterval(() => {
       if (revalidator.state === "idle" && document.visibilityState === "visible") void revalidator.revalidate();
     }, 5000);
     return () => clearInterval(timer);
-  }, [waiting, exact, revalidator]);
+  }, [waiting, exact, late, revalidator]);
 
   if (payment.status === "PAID") {
     return (
@@ -261,7 +270,7 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
           <h1 className="mt-sm text-display-sm">{c.reviewTitle}</h1>
           <p className="mt-xxs text-body-sm text-muted">{c.reviewBody}</p>
           <dl className="mt-lg grid gap-sm text-left text-body-sm">
-            <Row label={c.amount} value={formatPrice(payment.amountMinor + payment.feeMinor, locale)} />
+            <Row label={c.amount} value={formatPrice(payment.payableMinor ?? payment.amountMinor + payment.feeMinor, locale)} />
             {payment.description ? <Row label={c.for} value={payment.description} /> : null}
             {payment.method ? <Row label={c.paidTo} value={payment.method.label} /> : null}
             {payment.submittedAt ? <Row label={c.sentAt} value={formatDateTime(payment.submittedAt, locale, timeZone)} /> : null}
@@ -272,16 +281,28 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
     );
   }
 
+  if (late) {
+    return (
+      <CheckoutShell business={business}>
+        <section className="rounded-xl border border-hairline bg-canvas p-lg text-center shadow-raised sm:p-xl">
+          <LiveStatus title={c.lateTitle} body={c.lateBody} />
+          <CheckoutContact business={business} />
+        </section>
+      </CheckoutShell>
+    );
+  }
+
   if (payment.status !== "PENDING" || countdown === null) {
     const cancelled = payment.status === "CANCELLED";
+    const refunded = payment.status === "REFUNDED";
     return (
       <CheckoutShell business={business}>
         <section className="rounded-xl border border-hairline bg-canvas p-lg text-center shadow-raised sm:p-xl">
           <span className="mx-auto inline-flex size-16 items-center justify-center rounded-full bg-surface-card text-muted">
             <CircleAlert className="size-7" aria-hidden />
           </span>
-          <h1 className="mt-sm text-display-sm">{cancelled ? c.cancelledTitle : c.expiredTitle}</h1>
-          <p className="mt-xxs text-body-sm text-muted">{cancelled ? c.cancelledBody : c.expiredBody}</p>
+          <h1 className="mt-sm text-display-sm">{refunded ? c.refundedTitle : cancelled ? c.cancelledTitle : c.expiredTitle}</h1>
+          <p className="mt-xxs text-body-sm text-muted">{refunded ? c.refundedBody : cancelled ? c.cancelledBody : c.expiredBody}</p>
           <CheckoutContact business={business} />
           {backUrl ? <BackLink href={backUrl} label={c.backToSite} /> : null}
         </section>
@@ -293,10 +314,13 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
   // The number the payer gave applies to this wallet only.
   const payerGiven = Boolean(wallet && payment.submittedPayer && payment.walletId === wallet.id);
   const trxGiven = Boolean(wallet && payment.submittedTrxId && payment.walletId === wallet.id);
-  const askNumber = Boolean(wallet?.matchByPayer && !exact && !useTrx && (!payerGiven || editing));
+  // A TrxID already given on this wallet is shown as such, also after a reload.
+  const askNumber = Boolean(wallet?.matchByPayer && !exact && !useTrx && !trxGiven && (!payerGiven || editing));
   const step: 0 | 1 | 2 = method ? 2 : !wallet ? 0 : askNumber ? 1 : 2;
   const feeMinor = method ? method.feeMinor : wallet ? wallet.feeMinor : null;
   const dueMinor = payment.amountMinor + (feeMinor ?? 0);
+  // Falling back to proof after a dynamic QR: the payer was asked for (and likely sent) its unique amount.
+  const proofAmount = method && method.id === payment.methodId && payment.payableMinor != null ? payment.payableMinor : dueMinor;
   const sendDisplay = (minor: number) => formatPrice(minor, locale);
   const local = (number: string) => formatLocalPhone(number, locale);
   const error = actionData?.error ? (
@@ -429,8 +453,11 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
                   />
                 )}
 
-                {exact ? (
-                  <LiveStatus title={c.waitingTitle} body={c.exactHint} />
+                {exact && !useTrx ? (
+                  <LiveStatus title={c.waitingTitle} body={c.exactHint}>
+                    {/* Sent a slightly different amount? The TrxID still works. */}
+                    <TextAction onClick={() => setUseTrx(true)}>{c.exactUseTrx}</TextAction>
+                  </LiveStatus>
                 ) : wallet.matchByPayer && !useTrx && payerGiven ? (
                   <LiveStatus title={c.waitingTitle} body={interpolate(c.waitingPayerBody, { number: local(payment.submittedPayer ?? "") })}>
                     <TextAction onClick={() => setEditing(true)}>{c.wrongPayer}</TextAction>
@@ -522,7 +549,7 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
                     ))}
                   </dl>
                 ) : null}
-                <CopyRow label={c.sendAmount} value={String(dueMinor / 100)} display={sendDisplay(dueMinor)} />
+                <CopyRow label={c.sendAmount} value={String(proofAmount / 100)} display={sendDisplay(proofAmount)} />
                 {method.instructions ? <RichContent value={method.instructions} className="text-body-sm" /> : null}
 
                 <Form method="post" encType="multipart/form-data" className="flex flex-col gap-sm rounded-lg border border-hairline p-md" noValidate>
@@ -571,7 +598,8 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
           </section>
         )}
 
-        {backUrl && !waiting ? (
+        {/* Not once money may be on its way: a TrxID or number given, or an exact amount shown. */}
+        {backUrl && !waiting && !exact ? (
           <p className="text-center">
             <a href={backUrl} className="text-caption text-muted underline underline-offset-4 hover:text-ink">
               {c.leave}

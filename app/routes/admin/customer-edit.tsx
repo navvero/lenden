@@ -1,3 +1,4 @@
+import { Prisma } from "~/generated/prisma/client";
 import { data, Form, Link } from "react-router";
 import { z } from "zod";
 import type { Route } from "./+types/customer-edit";
@@ -44,7 +45,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 const schema = z.object({
   name: z.string().trim().max(80),
   phone: z.union([z.literal(""), bdPhone]).transform((v) => v || null),
-  email: z.union([z.literal(""), z.email()]).transform((v) => v?.toLowerCase() || null),
+  email: z.union([z.literal(""), z.email().max(120)]).transform((v) => v?.toLowerCase() || null),
   note: z.string().trim().max(500),
 });
 
@@ -74,8 +75,16 @@ export async function action({ request, params }: Route.ActionArgs) {
   const other = { ...(id ? { id: { not: id } } : {}) };
   if (v.phone && (await db.customer.findFirst({ where: { phone: v.phone, ...other } }))) return data({ error: c.phoneTaken }, { status: 400 });
   if (v.email && (await db.customer.findFirst({ where: { email: v.email, ...other } }))) return data({ error: c.emailTaken }, { status: 400 });
-  if (id) await db.customer.update({ where: { id }, data: v });
-  else await db.customer.create({ data: v });
+  try {
+    if (id) await db.customer.update({ where: { id }, data: v });
+    else await db.customer.create({ data: v });
+  } catch (error) {
+    // Another save took the same phone or email in the meantime.
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      return data({ error: String(error.meta?.target ?? "").includes("email") ? c.emailTaken : c.phoneTaken }, { status: 400 });
+    }
+    throw error;
+  }
   return redirectToast(request, list, id ? t.admin.saved : t.admin.crud.created);
 }
 
@@ -98,7 +107,7 @@ export default function CustomerEdit({ loaderData, actionData }: Route.Component
           <FormSection title={t.admin.crud.sections.basic} description={c.basicHint}>
             <Field label={c.name} name="name" defaultValue={x?.name} maxLength={80} />
             <PhoneField label={c.phone} name="phone" defaultValue={x?.phone ?? undefined} size="sm" />
-            <Field label={c.email} name="email" type="email" defaultValue={x?.email ?? ""} />
+            <Field label={c.email} name="email" type="email" maxLength={120} defaultValue={x?.email ?? ""} />
             <TextArea label={c.note} name="note" defaultValue={x?.note} rows={2} maxLength={500} className="sm:col-span-2" />
           </FormSection>
         </Panel>

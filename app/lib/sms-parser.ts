@@ -146,6 +146,29 @@ export function parseCreditSms(rawBody: string): CreditSms | null {
 /** Same sender id? (ignores case, spaces, dashes and underscores, as `providerFromSender` does) */
 export const sameSender = (a: string, b: string) => Boolean(a.trim()) && squash(a) === squash(b);
 
+const SENDER_LIST_MAX = 10;
+const senderParts = (value: string) =>
+  value
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean);
+
+/**
+ * A comma-separated list of sender ids (Settings' extra senders, a QR method's senders): at most
+ * 10, each 2–40 characters, no repeats (by `sameSender`, so "bKash, BKASH" is one).
+ */
+export const splitSenders = (value: string) => {
+  const out: string[] = [];
+  for (const s of senderParts(value)) if (s.length >= 2 && s.length <= 40 && !out.some((o) => sameSender(o, s))) out.push(s);
+  return out.slice(0, SENDER_LIST_MAX);
+};
+
+/** What `splitSenders` would silently drop (too short or long, past the tenth): forms refuse these instead. */
+export const badSenderList = (value: string) => senderParts(value).some((s) => s.length < 2 || s.length > 40) || splitSenders(value).length < new Set(senderParts(value).map(squash)).size;
+
+/** Is `sender` one of the ids in a comma-separated list? */
+export const senderListHas = (list: string, sender: string) => splitSenders(list).some((s) => sameSender(s, sender));
+
 /** Money-received SMS without a TrxID (many bank SMS) are stored under an internal key with this prefix; it is never shown or sent as a TrxID. */
 export const SMS_KEY_PREFIX = "SMS-";
 /** The SMS's TrxID as people should see it: null for the internal key. */

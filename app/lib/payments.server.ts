@@ -7,7 +7,7 @@ import { alertOwner } from "./notify.server";
 import { queueEmail, sendPaymentPaidEmails, sendRefundEmail, sendSmartPaymentEmail } from "./mail.server";
 import { paymentExpiryMinutes, systemTimeZone } from "./settings.server";
 import { dayStart } from "./timezone";
-import { sameSender, shownTrxId } from "./sms-parser";
+import { senderListHas, shownTrxId } from "./sms-parser";
 import { dueMinor, feeFor } from "./wallets";
 import { notifyApp } from "./webhooks.server";
 
@@ -31,7 +31,7 @@ import { notifyApp } from "./webhooks.server";
 /** SMS older than this before the payment was created can't pay it (stops reuse of old TrxIDs). */
 const SMS_GRACE_MS = 15 * 60 * 1000;
 /** After the payer enters a TrxID, the payment stays open at least this long for the SMS to arrive. */
-const WAIT_FOR_SMS_MS = 30 * 60 * 1000;
+export const WAIT_FOR_SMS_MS = 30 * 60 * 1000;
 /** A smart-paid payment whose SMS hasn't come after this long is reported to the owner. */
 const SMART_SMS_LATE_MS = 30 * 60 * 1000;
 /** Exact amounts add 1–99 poisha to the price. */
@@ -251,6 +251,8 @@ async function waitForSms(payment: Payment, wallet: Wallet, trxId: string): Prom
     where: { id: payment.id },
     data: {
       submittedTrxId: trxId,
+      // A number given on another wallet isn't how this money comes.
+      submittedPayer: payment.walletId === wallet.id ? undefined : null,
       walletId: wallet.id,
       // An exact amount reserved on another wallet doesn't belong to this one; one shown in a dynamic
       // QR stays (with its method), as the payer may already have sent it.
@@ -274,6 +276,8 @@ export async function submitPayer(open: Payment, wallet: Wallet, payerNumber: st
     where: { id: payment.id },
     data: {
       submittedPayer: payerNumber,
+      // A TrxID given on another wallet can't match this one's SMS.
+      submittedTrxId: payment.walletId === wallet.id ? undefined : null,
       walletId: wallet.id,
       payableMinor: payment.walletId === wallet.id || payment.methodId ? undefined : null,
       expiresAt: new Date(Math.max(payment.expiresAt.getTime(), Date.now() + WAIT_FOR_SMS_MS)),
@@ -474,7 +478,7 @@ async function matchWalletPayment(sms: MatchableSms & { trxId: string; provider:
  */
 async function matchQrPayment(sms: MatchableSms) {
   const methods = await db.payMethod.findMany({ where: { kind: "QR", qrMode: "DYNAMIC", smsSender: { not: "" } }, select: { id: true, smsSender: true } });
-  const methodIds = [...new Set([sms.methodId!, ...methods.filter((m) => sameSender(m.smsSender, sms.sender)).map((m) => m.id)])];
+  const methodIds = [...new Set([sms.methodId!, ...methods.filter((m) => senderListHas(m.smsSender, sms.sender)).map((m) => m.id)])];
   const open = await db.payment.findMany({
     where: { methodId: { in: methodIds }, payableMinor: sms.amountMinor, status: { in: ["PENDING", "EXPIRED", "REVIEW"] }, expiresAt: { gt: new Date(sms.receivedAt.getTime() - WAIT_FOR_SMS_MS) } },
     orderBy: { createdAt: "asc" },
@@ -558,12 +562,28 @@ export async function alertLateSmartPayments() {
 }
 
 /** Staff settle a payment with an SMS the payer didn't (or couldn't) enter correctly. */
+/**
+ * Is what this payment was for already settled another way? Its invoice is paid or void, or its
+ * single-use link took another payment. Paying this try by hand would charge twice.
+ */
+export async function orderSettled(payment: Pick<Payment, "id" | "invoiceId" | "linkId">) {
+  if (payment.invoiceId) {
+    const invoice = await db.invoice.findUnique({ where: { id: payment.invoiceId }, select: { status: true } });
+    if (invoice && invoice.status !== "OPEN") return true;
+  }
+  if (payment.linkId) {
+    const link = await db.paymentLink.findUnique({ where: { id: payment.linkId }, select: { singleUse: true } });
+    if (link?.singleUse && (await db.payment.count({ where: { linkId: payment.linkId, id: { not: payment.id }, status: { in: ["PAID", "REFUNDED"] } } }))) return true;
+  }
+  return false;
+}
+
 export async function matchManually(paymentId: string, smsId: string, userId: string): Promise<MatchProblem | "closed" | null> {
   const [payment, sms] = await Promise.all([
     db.payment.findUnique({ where: { id: paymentId } }),
     db.walletSms.findUnique({ where: { id: smsId }, include: { payment: { select: { id: true } } } }),
   ]);
-  if (!payment || (payment.status !== "PENDING" && payment.status !== "EXPIRED")) return "closed";
+  if (!payment || (payment.status !== "PENDING" && payment.status !== "EXPIRED") || (await orderSettled(payment))) return "closed";
   if (!sms) return "ignored";
   // Staff may use an SMS from before the payment (e.g. paid early), but never a used, held or too-small one.
   if (sms.payment) return "used";
@@ -575,6 +595,8 @@ export async function matchManually(paymentId: string, smsId: string, userId: st
 
 /** Admin marks a payment paid without an SMS (e.g. received in cash); the note says why. */
 export async function markPaidWithoutSms(paymentId: string, userId: string, note: string) {
+  const payment = await db.payment.findUnique({ where: { id: paymentId }, select: { id: true, invoiceId: true, linkId: true } });
+  if (!payment || (await orderSettled(payment))) return false;
   const updated = await db.payment.updateMany({
     where: { id: paymentId, status: { in: ["PENDING", "EXPIRED"] } },
     data: { status: "PAID", paidAt: new Date(), submittedTrxId: null, submittedPayer: null, awaitingSms: false },

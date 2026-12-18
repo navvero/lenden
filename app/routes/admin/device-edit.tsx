@@ -55,6 +55,9 @@ export async function action({ request, params }: Route.ActionArgs) {
   const intent = form.get("intent");
 
   if (id && (intent === "pair" || intent === "long-lived")) {
+    // A turned-off device can't pair: the phone would only be told the code is invalid.
+    const device = await db.device.findUnique({ where: { id }, select: { isActive: true } });
+    if (!device?.isActive) return data({ error: t.admin.devices.pairInactive, pair: null }, { status: 400 });
     const longLived = intent === "long-lived";
     const { code, expiresAt } = await createPairCode(id, { longLived });
     const server = publicOrigin(request);
@@ -198,8 +201,14 @@ export default function DeviceEdit({ loaderData, actionData }: Route.ComponentPr
       {x ? (
         <div className="mt-lg grid gap-lg">
           <Panel title={d.pairing}>
-            <p className="mb-md text-body-sm text-muted">{x.paired ? d.pairAgainHint : d.pairHint}</p>
-            <PairingPanel pairedAt={x.pairedAt} />
+            {x.isActive ? (
+              <>
+                <p className="mb-md text-body-sm text-muted">{x.paired ? d.pairAgainHint : d.pairHint}</p>
+                <PairingPanel pairedAt={x.pairedAt} />
+              </>
+            ) : (
+              <p className="text-body-sm text-muted">{d.pairInactive}</p>
+            )}
             {x.paired ? (
               <Form method="post" className="mt-md border-t border-hairline-soft pt-md">
                 <input type="hidden" name="intent" value="revoke" />

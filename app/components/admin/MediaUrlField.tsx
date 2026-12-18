@@ -4,9 +4,28 @@ import { useT } from "~/lib/use-app";
 import { MediaPicker } from "./MediaPicker";
 
 /** An image URL saved in a form, chosen from (or uploaded to) the media library. */
-export function MediaUrlField({ label, name, defaultValue, hint, className }: { label: string; name: string; defaultValue?: string | null; hint?: string; className?: string }) {
+export function MediaUrlField({
+  label,
+  name,
+  defaultValue,
+  hint,
+  className,
+  onChange,
+}: {
+  label: string;
+  name: string;
+  defaultValue?: string | null;
+  hint?: string;
+  className?: string;
+  /** The chosen image's URL ("" once removed), for forms whose other parts depend on it. */
+  onChange?: (url: string) => void;
+}) {
   const t = useT();
-  const [url, setUrl] = useState(defaultValue ?? "");
+  const [url, setStoredUrl] = useState(defaultValue ?? "");
+  const setUrl = (next: string) => {
+    setStoredUrl(next);
+    onChange?.(next);
+  };
   return (
     <div className={className}>
       <p className="text-caption text-body-strong">{label}</p>

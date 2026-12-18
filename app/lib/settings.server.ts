@@ -3,7 +3,7 @@ import type { Locale } from "./i18n";
 import type { WalletProvider } from "~/generated/prisma/enums";
 import { readSetting } from "./setting-store.server";
 import { DEFAULT_TIME_ZONE, isTimeZone } from "./timezone";
-import { PROVIDER_SENDERS } from "./sms-parser";
+import { PROVIDER_SENDERS, splitSenders } from "./sms-parser";
 import { bdPhone, httpUrl } from "./validation";
 
 /** Admin → Settings → General: who payers see on public pages and where notifications go. */
@@ -20,7 +20,7 @@ export const generalSettingsSchema = z.object({
   /** System timezone: where days start for the server's own work (see app/lib/timezone.ts). */
   timeZone: z.string().trim().refine(isTimeZone).default(DEFAULT_TIME_ZONE),
   /** Minutes a payer has to pay before a payment expires. */
-  paymentExpiryMinutes: z.union([z.literal(""), z.string().trim().regex(/^\d{1,4}$/)]).default("30"),
+  paymentExpiryMinutes: z.union([z.literal(""), z.string().trim().regex(/^\d{1,5}$/)]).default("30"),
   /** Language of the owner's emails and chat alerts. */
   ownerLocale: z.union([z.literal(""), z.literal("bn"), z.literal("en")]).default("bn"),
   /** Email the owner a summary of yesterday each morning; anything but "off" (also "") means on. */
@@ -79,13 +79,6 @@ export async function getExtraSenders(): Promise<Partial<Record<WalletProvider, 
   const stored = await readSetting("senders");
   return Object.fromEntries(Object.entries(stored).filter(([k, v]) => k in PROVIDER_SENDERS && typeof v === "string")) as Partial<Record<WalletProvider, string>>;
 }
-
-export const splitSenders = (value: string) =>
-  value
-    .split(",")
-    .map((x) => x.trim())
-    .filter((x) => x.length >= 2 && x.length <= 40)
-    .slice(0, 10);
 
 /** Built-in plus extra sender ids for every provider: what the phones forward and what SMS are read as. */
 export async function getSenderMap(): Promise<Record<WalletProvider, string[]>> {

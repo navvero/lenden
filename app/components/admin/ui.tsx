@@ -152,9 +152,10 @@ export function StatusPill({ active }: { active: boolean }) {
 }
 
 /** One titled block of a create/edit form: label column on the left, fields on the right. */
-export function FormSection({ title, description, children, className }: { title: string; description?: string; children: ReactNode; className?: string }) {
+export function FormSection({ title, description, children, className, hidden }: { title: string; description?: string; children: ReactNode; className?: string; hidden?: boolean }) {
+  // Hidden sections stay in the form (typed values survive switching back); the action ignores what doesn't apply.
   return (
-    <section className="grid gap-md border-b border-hairline-soft py-lg first:pt-0 last:border-b-0 last:pb-0 xl:grid-cols-[15rem_minmax(0,1fr)] xl:gap-xl">
+    <section hidden={hidden} className="grid gap-md border-b border-hairline-soft py-lg first:pt-0 last:border-b-0 last:pb-0 xl:grid-cols-[15rem_minmax(0,1fr)] xl:gap-xl">
       <div>
         <h2 className="text-title-sm text-ink">{title}</h2>
         {description ? <p className="mt-xxs text-caption text-muted">{description}</p> : null}

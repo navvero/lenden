@@ -9,7 +9,7 @@ import { metaT, pageMeta } from "~/lib/meta";
 import { requireLocale } from "~/lib/route.server";
 import { zonedTime } from "~/lib/timezone";
 import { viewerTimeZone } from "~/lib/timezone.server";
-import { PROVIDER_SENDERS } from "~/lib/sms-parser";
+import { PROVIDER_SENDERS, splitSenders } from "~/lib/sms-parser";
 import { recordSms, sanitizeReceivedAt } from "~/lib/sms.server";
 import { useT } from "~/lib/use-app";
 import { PROVIDER_NAMES } from "~/lib/wallets";
@@ -29,8 +29,8 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 const schema = z.object({
   walletId: z.string().min(1),
   body: z.string().trim().min(10).max(1000),
-  /** datetime-local in the viewer's timezone; empty = now. */
-  receivedAt: z.string().trim().max(20),
+  /** datetime-local in the viewer's timezone: when the SMS really came (it decides which payments it can pay). */
+  receivedAt: z.string().trim().min(1).max(20),
 });
 
 export async function action({ request, params }: Route.ActionArgs) {
@@ -39,13 +39,15 @@ export async function action({ request, params }: Route.ActionArgs) {
   const user = await requireStaff(request);
   const parsed = schema.safeParse(Object.fromEntries(await request.formData()));
   if (!parsed.success) return data({ error: t.admin.sms.pasteError }, { status: 400 });
-  const at = parsed.data.receivedAt ? zonedTime(parsed.data.receivedAt, await viewerTimeZone(request)) : null;
   const s = t.admin.sms;
+  // Never swap in "now": a missed SMS made to look fresh could pay a newer payment of the same amount.
+  const at = zonedTime(parsed.data.receivedAt, await viewerTimeZone(request));
+  if (sanitizeReceivedAt(at) !== at) return data({ error: s.badTime }, { status: 400 });
   // "qr:<id>": an SMS of a dynamic Bangla QR method's account.
   if (parsed.data.walletId.startsWith("qr:")) {
     const method = await db.payMethod.findFirst({ where: { id: parsed.data.walletId.slice(3), kind: "QR", qrMode: "DYNAMIC" } });
     if (!method) return data({ error: t.errors.invalid }, { status: 400 });
-    const saved = await recordSms({ sender: method.smsSender || method.label, methodId: method.id, body: parsed.data.body, receivedAt: sanitizeReceivedAt(at), addedById: user.id });
+    const saved = await recordSms({ sender: splitSenders(method.smsSender)[0] ?? method.label, methodId: method.id, body: parsed.data.body, receivedAt: at, addedById: user.id });
     if (saved.result === "duplicate") return data({ error: s.duplicate }, { status: 409 });
     return redirectToast(request, localizePath("/admin/sms", locale), saved.parsed ? s.addedParsed : interpolate(s.addedIgnored, { provider: method.label }));
   }
@@ -56,7 +58,7 @@ export async function action({ request, params }: Route.ActionArgs) {
     provider: wallet.provider,
     walletId: wallet.id,
     body: parsed.data.body,
-    receivedAt: sanitizeReceivedAt(at),
+    receivedAt: at,
     addedById: user.id,
   });
   if (saved.result === "duplicate") return data({ error: s.duplicate }, { status: 409 });
@@ -88,7 +90,7 @@ export default function SmsNew({ loaderData, actionData }: Route.ComponentProps)
                   </option>
                 ))}
               </Select>
-              <Field label={s.receivedAt} name="receivedAt" type="datetime-local" />
+              <Field label={s.receivedAt} name="receivedAt" type="datetime-local" required />
               <TextArea label={s.body} name="body" rows={6} required minLength={10} maxLength={1000} placeholder={s.bodyPlaceholder} className="sm:col-span-2" />
             </FormSection>
           </Panel>

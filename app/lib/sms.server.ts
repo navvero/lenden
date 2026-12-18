@@ -6,7 +6,7 @@ import { alertOwner } from "./notify.server";
 import { queueEmail, sendSmsHeldEmail } from "./mail.server";
 import { matchIncomingSms } from "./payments.server";
 import { getSenderMap } from "./settings.server";
-import { parseCreditSms, parseSms, providerFromSender, sameSender, SMS_KEY_PREFIX } from "./sms-parser";
+import { parseCreditSms, parseSms, providerFromSender, senderListHas, splitSenders, SMS_KEY_PREFIX } from "./sms-parser";
 
 type IncomingSms = {
   sender: string;
@@ -41,13 +41,13 @@ async function walletFor(provider: WalletProvider, deviceId: string | null | und
 /** The active dynamic Bangla QR method whose account's SMS come from this sender, if any (matching then searches every method with this sender). */
 async function qrMethodFor(sender: string) {
   const methods = await db.payMethod.findMany({ where: { kind: "QR", qrMode: "DYNAMIC", isActive: true, smsSender: { not: "" } }, select: { id: true, smsSender: true } });
-  return methods.find((m) => sameSender(m.smsSender, sender)) ?? null;
+  return methods.find((m) => senderListHas(m.smsSender, sender)) ?? null;
 }
 
 /** Senders whose SMS the phones should forward for dynamic Bangla QR methods (added to the heartbeat's list). */
 export async function qrSenders() {
   const methods = await db.payMethod.findMany({ where: { kind: "QR", qrMode: "DYNAMIC", isActive: true, smsSender: { not: "" } }, select: { smsSender: true } });
-  return methods.map((m) => m.smsSender);
+  return methods.flatMap((m) => splitSenders(m.smsSender));
 }
 
 /**

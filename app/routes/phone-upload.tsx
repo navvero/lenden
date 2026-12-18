@@ -44,7 +44,12 @@ export async function action({ request, params }: Route.ActionArgs) {
     if (result.ok) uploaded.push({ id: result.media.id, url: result.media.url });
     else failed.push(file.name);
   }
-  const error = failed.length ? interpolate(t.phoneUpload.someFailed, { names: failed.join(", ") }) : null;
+  // Past the code's limit nothing more is taken: say which photos didn't go, never drop them quietly.
+  const skipped = files.slice(room).map((f) => f.name);
+  const error =
+    [failed.length ? interpolate(t.phoneUpload.someFailed, { names: failed.join(", ") }) : "", skipped.length ? interpolate(t.phoneUpload.overLimit, { names: skipped.join(", "), max: String(PHONE_UPLOAD_MAX_FILES) }) : ""]
+      .filter(Boolean)
+      .join(" ") || null;
   return data<Result>({ ok: uploaded.length > 0, error, uploaded }, { status: uploaded.length ? 200 : 400 });
 }
 
@@ -87,13 +92,18 @@ export default function PhoneUpload({ loaderData }: Route.ComponentProps) {
         <section className="w-full max-w-[28rem] rounded-xl border border-hairline bg-canvas p-lg">
           <Smartphone className="size-7 text-primary" aria-hidden />
           <h1 className="mt-sm text-display-sm text-ink">{p.pageTitle}</h1>
-          {!loaderData.open && fetcher.data?.error !== p.expired ? (
+          {!loaderData.open || fetcher.data?.error === p.expired ? (
             <p role="alert" className="mt-md rounded-md bg-surface-card p-md text-body-sm text-error">
               {p.expired}
             </p>
           ) : (
             <>
               <p className="mt-xs text-body-md text-body">{p.pageIntro}</p>
+              {total >= loaderData.maxFiles ? (
+                <p role="status" className="mt-md rounded-md bg-surface-card p-md text-body-sm text-ink">
+                  {p.full}
+                </p>
+              ) : (
               <label
                 className={`mt-md flex min-h-40 cursor-pointer flex-col items-center justify-center gap-xs rounded-lg border-2 border-dashed px-md py-lg text-center ${busy ? "border-primary bg-primary/10" : "border-hairline bg-surface-soft hover:border-primary"}`}
               >
@@ -102,6 +112,7 @@ export default function PhoneUpload({ loaderData }: Route.ComponentProps) {
                 <span className="text-caption text-muted">{interpolate(p.limits, { mb: formatNumber(loaderData.maxMb, locale) })}</span>
                 <input ref={input} type="file" multiple accept={loaderData.accept} disabled={busy} className="sr-only" onChange={(e) => send(e.currentTarget.files)} />
               </label>
+              )}
               {fetcher.data?.error ? (
                 <p role="alert" className="mt-sm text-body-sm text-error">
                   {fetcher.data.error}
@@ -110,7 +121,7 @@ export default function PhoneUpload({ loaderData }: Route.ComponentProps) {
               {total ? (
                 <p role="status" className="mt-md flex items-center gap-xs text-body-sm text-ink">
                   <CircleCheck className="size-5 shrink-0 text-success" aria-hidden />
-                  {interpolate(p.sent, { count: formatNumber(total, locale) })}
+                  {interpolate(total >= loaderData.maxFiles ? p.sentAll : p.sent, { count: formatNumber(total, locale) })}
                 </p>
               ) : null}
               {sent.length ? (

@@ -9,7 +9,7 @@ import { Check, DangerZone, EmptyRow, Field, FormError, FormFooter, FormSection,
 import { ConfirmButton } from "~/components/ui/Confirm";
 import { CopyButton } from "~/components/ui/CopyButton";
 import { okToast, redirectToast, requireAdmin } from "~/lib/admin.server";
-import { newWebhookSecret, parseDomains, returnUrlAllowed, revokeApiKey, rotateApiKey } from "~/lib/apps.server";
+import { domainsValid, newWebhookSecret, parseDomains, returnUrlAllowed, revokeApiKey, rotateApiKey } from "~/lib/apps.server";
 import { db } from "~/lib/db.server";
 import { deliveryProblem } from "~/lib/delivery-error";
 import { isPublicUrl } from "~/lib/net.server";
@@ -109,6 +109,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   const parsed = schema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return data<ActionResult>({ error: String(parsed.error.issues[0]?.path[0]).endsWith("Url") ? t.errors.url : t.errors.invalid }, { status: 400 });
   const { isActive, ...v } = parsed.data;
+  if (!domainsValid(v.allowedDomains)) return data<ActionResult>({ error: a.badDomains }, { status: 400 });
   const values = { ...v, allowedDomains: parseDomains(v.allowedDomains).join(", "), isActive: Boolean(isActive) };
   if (values.webhookUrl && process.env.NODE_ENV === "production" && !values.webhookUrl.startsWith("https://")) return data<ActionResult>({ error: a.httpsOnly }, { status: 400 });
   if (values.webhookUrl && !(await isPublicUrl(values.webhookUrl))) return data<ActionResult>({ error: a.privateUrl }, { status: 400 });

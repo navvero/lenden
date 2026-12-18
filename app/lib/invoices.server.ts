@@ -24,7 +24,8 @@ export function readLines(form: FormData): InvoiceLine[] | null {
     const description = descriptions[i];
     const qty = String(quantities[i] ?? "").trim();
     const price = takaToMinor(prices[i] ?? null);
-    if (!description && !qty && price == null) continue;
+    // A row with no description and no price is an unused "Add line" (its quantity starts at 1): skip it.
+    if (!description && price == null) continue;
     const quantity = Number(qty);
     if (!description || description.length > 200 || !Number.isInteger(quantity) || quantity < 1 || quantity > 100_000 || price == null || Number.isNaN(price) || price > MAX_PAYMENT_MINOR) return null;
     lines.push({ description, quantity, unitPriceMinor: price });

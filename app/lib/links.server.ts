@@ -19,7 +19,8 @@ type LinkState = "open" | "inactive" | "expired" | "used";
 export async function linkState(link: PaymentLink): Promise<LinkState> {
   if (!link.isActive) return "inactive";
   if (link.expiresAt && link.expiresAt < new Date()) return "expired";
-  if (link.singleUse && (await db.payment.count({ where: { linkId: link.id, status: "PAID" } }))) return "used";
+  // A payment refunded later still used the link up.
+  if (link.singleUse && (await db.payment.count({ where: { linkId: link.id, status: { in: ["PAID", "REFUNDED"] } } }))) return "used";
   return "open";
 }
 

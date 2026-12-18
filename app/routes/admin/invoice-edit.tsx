@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { ExternalLink, Mail } from "lucide-react";
 import { data, Form, Link } from "react-router";
 import { z } from "zod";
@@ -143,6 +144,8 @@ export async function action({ request, params }: Route.ActionArgs) {
   const lines = readLines(form);
   if (!lines) return data({ error: v.badLines }, { status: 400 });
   const f = parsed.data;
+  // Both are YYYY-MM-DD, so text order is date order: due before issue would be overdue from the start.
+  if (f.dueDate && f.dueDate < f.issueDate) return data({ error: v.dueBeforeIssue }, { status: 400 });
   const fields = {
     customerName: f.customerName,
     customerPhone: f.customerPhone,
@@ -176,6 +179,8 @@ export default function InvoiceEdit({ loaderData, actionData }: Route.ComponentP
   const lp = useLocalePath();
   const v = t.admin.invoices;
   const { invoice: x, items, payments, url } = loaderData;
+  // The due date can't come before the issue date.
+  const [issueDate, setIssueDate] = useState(x?.issueDate ?? loaderData.today);
   const editable = !x || x.status === "DRAFT" || x.status === "OPEN";
   return (
     <div>
@@ -226,8 +231,8 @@ export default function InvoiceEdit({ loaderData, actionData }: Route.ComponentP
               <TextArea label={v.address} name="customerAddress" defaultValue={x?.customerAddress} rows={2} maxLength={300} className="sm:col-span-2" />
             </FormSection>
             <FormSection title={v.dates}>
-              <Field label={v.issued} name="issueDate" type="date" defaultValue={x?.issueDate ?? loaderData.today} required />
-              <Field label={v.due} name="dueDate" type="date" defaultValue={x?.dueDate} />
+              <Field label={v.issued} name="issueDate" type="date" defaultValue={x?.issueDate ?? loaderData.today} onChange={(e) => setIssueDate(e.target.value)} required />
+              <Field label={v.due} name="dueDate" type="date" defaultValue={x?.dueDate} min={issueDate} />
             </FormSection>
             <FormSection title={v.items} description={v.itemsHint}>
               <LineItems initial={items} discount={x?.discountMinor ? String(x.discountMinor / 100) : ""} />

@@ -1,5 +1,5 @@
 import type { Route } from "./+types/customers-export";
-import { requireStaff } from "~/lib/admin.server";
+import { requireAdmin } from "~/lib/admin.server";
 import { paidTotals } from "~/lib/customers.server";
 import { db } from "~/lib/db.server";
 import { nationalPart } from "~/lib/phone";
@@ -9,7 +9,8 @@ import { requireLocale } from "~/lib/route.server";
 /** Every customer as CSV (name, phone, email, note, created_at, paid_count, paid_total): the same columns the import reads. */
 export async function loader({ request, params }: Route.LoaderArgs) {
   requireLocale(params);
-  await requireStaff(request);
+  // Every customer's phone and email in one file: admins only, like the import.
+  await requireAdmin(request);
   const [customers, paidBy] = await Promise.all([db.customer.findMany({ orderBy: { createdAt: "asc" } }), paidTotals()]);
   const csv = toCsv(
     ["name", "phone", "email", "note", "created_at", "paid_count", "paid_total"],

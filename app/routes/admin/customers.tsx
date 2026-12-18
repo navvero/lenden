@@ -76,9 +76,11 @@ export default function Customers({ loaderData, actionData }: Route.ComponentPro
         description={interpolate(c.hint, { count: formatNumber(loaderData.total, locale) })}
         actions={
           <div className="flex flex-wrap gap-xs">
-            <a href={lp("/admin/customers/export")} className={smallBtn} download>
-              <Download className="size-3.5" /> {c.export}
-            </a>
+            {loaderData.isAdmin ? (
+              <a href={lp("/admin/customers/export")} className={smallBtn} download>
+                <Download className="size-3.5" /> {c.export}
+              </a>
+            ) : null}
             <AddButton to="/admin/customers/new">{c.new}</AddButton>
           </div>
         }

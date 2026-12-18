@@ -338,8 +338,12 @@ model Payment {
   submittedTrxId  String?
   /// The number (+8801XXXXXXXXX) the payer said they send from; an SMS from it pays the payment.
   submittedPayer  String?
-  /// The unique amount to send to an exact-amount wallet (amountMinor plus a few poisha).
+  /// The unique amount to send to an exact-amount wallet or dynamic QR (the price itself, or a few poisha more).
   payableMinor    Int?
+  /// The amount it held before the payer switched to an option with another fee: nobody else gets it
+  /// until `priorPayableUntil`, as the payer may already have sent it.
+  priorPayableMinor Int?
+  priorPayableUntil DateTime?
   /// Paid by smart verification before its SMS arrived; cleared when the SMS confirms it.
   awaitingSms     Boolean       @default(false)
   /// When the owner was told this smart-paid payment's SMS is late.

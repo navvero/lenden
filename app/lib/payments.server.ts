@@ -408,18 +408,27 @@ async function reserveUniqueAmount(open: Payment, base: number, target: { wallet
   const data = { ...target, walletId: target.methodId && (open.submittedTrxId || open.submittedPayer) ? open.walletId : target.walletId };
   return db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('lenden:unique-amounts'))`;
+    const now = new Date();
+    const inRange = (amount: number | null): amount is number => amount != null && amount >= base && amount <= base + EXACT_MAX_EXTRA;
     const hold = async (amount: number) => {
-      const updated = await tx.payment.updateMany({ where: { id: open.id, status: "PENDING" }, data: { ...data, payableMinor: amount } });
+      // Moving to another amount (another fee): the one shown before stays held for a while, as it may have been sent.
+      const moving = open.payableMinor != null && open.payableMinor !== amount;
+      const updated = await tx.payment.updateMany({
+        where: { id: open.id, status: "PENDING" },
+        data: { ...data, payableMinor: amount, ...(moving ? { priorPayableMinor: open.payableMinor, priorPayableUntil: new Date(now.getTime() + WAIT_FOR_SMS_MS) } : {}) },
+      });
       return updated.count ? amount : null;
     };
-    // Switching between wallets and QRs keeps the amount already shown: the payer may have sent it.
-    if (open.payableMinor != null && open.payableMinor >= base && open.payableMinor <= base + EXACT_MAX_EXTRA) return hold(open.payableMinor);
-    const lateSince = new Date(Date.now() - WAIT_FOR_SMS_MS);
+    // Switching between wallets and QRs keeps the amount already shown (or, back on the first one's
+    // fee, the one shown before): the payer may have sent it.
+    if (inRange(open.payableMinor)) return hold(open.payableMinor);
+    if (inRange(open.priorPayableMinor) && open.priorPayableUntil && open.priorPayableUntil > now) return hold(open.priorPayableMinor);
+    const lateSince = new Date(now.getTime() - WAIT_FOR_SMS_MS);
     // Taken: amounts other payments hold (open, in review, or expired so recently that their money
     // may still come), and amounts owed by payers who chose a wallet and pay it the usual way (TrxID
     // or number): an SMS for either must never look like this payment's. Payers who haven't chosen
     // yet don't count. A finished payment's amount is free again at once.
-    const [held, owed] = await Promise.all([
+    const [held, prior, owed] = await Promise.all([
       tx.payment.findMany({
         where: {
           id: { not: open.id },
@@ -428,13 +437,18 @@ async function reserveUniqueAmount(open: Payment, base: number, target: { wallet
         },
         select: { payableMinor: true },
       }),
+      // Amounts other payers were shown before switching to another fee, still within their wait.
+      tx.payment.findMany({
+        where: { id: { not: open.id }, priorPayableMinor: { gte: base, lte: base + EXACT_MAX_EXTRA }, priorPayableUntil: { gt: now } },
+        select: { priorPayableMinor: true },
+      }),
       tx.$queryRaw<{ due: number }[]>`
         SELECT ("amountMinor" + "feeMinor")::int AS due FROM "Payment"
         WHERE id <> ${open.id} AND "payableMinor" IS NULL AND "methodId" IS NULL AND "walletId" IS NOT NULL
           AND "amountMinor" + "feeMinor" BETWEEN ${base} AND ${base + EXACT_MAX_EXTRA}
           AND (status = 'PENDING' OR (status = 'EXPIRED' AND "expiresAt" > ${lateSince} AND ("submittedTrxId" IS NOT NULL OR "submittedPayer" IS NOT NULL)))`,
     ]);
-    const used = new Set([...held.map((p) => p.payableMinor), ...owed.map((p) => p.due)]);
+    const used = new Set([...held.map((p) => p.payableMinor), ...prior.map((p) => p.priorPayableMinor), ...owed.map((p) => p.due)]);
     // The price itself first (৳50.00), then ৳50.01, ৳50.02 … while those are taken.
     for (let extra = 0; extra <= EXACT_MAX_EXTRA; extra++) if (!used.has(base + extra)) return hold(base + extra);
     return null;

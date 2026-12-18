@@ -1,6 +1,6 @@
 import { clsx } from "clsx";
 import { ArrowLeft, ChevronLeft, ChevronRight, Pencil, Plus, Search, Trash2 } from "lucide-react";
-import type { ComponentProps, ReactNode } from "react";
+import { Children, cloneElement, Fragment, isValidElement, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { Form, Link, useNavigate, useNavigation, useSearchParams } from "react-router";
 import { ConfirmButton, type ConfirmOptions } from "~/components/ui/Confirm";
 import type { InvoiceStatus, PaymentStatus, Role, WebhookStatus } from "~/generated/prisma/enums";
@@ -159,7 +159,7 @@ export function FormSection({ title, description, children, className }: { title
         <h2 className="text-title-sm text-ink">{title}</h2>
         {description ? <p className="mt-xxs text-caption text-muted">{description}</p> : null}
       </div>
-      <div className={clsx("grid min-w-0 content-start gap-md sm:grid-cols-2", className)}>{children}</div>
+      <div className={clsx("grid min-w-0 content-start gap-md *:min-w-0 sm:grid-cols-2", className)}>{children}</div>
     </section>
   );
 }
@@ -264,17 +264,67 @@ export function Panel({ title, className, children, actions }: { title?: string;
   );
 }
 
-/** Responsive table wrapper: scrolls horizontally inside its card on small screens. `compact` drops the minimum width (short tables in half-width panels). */
+/** Plain text of a header cell, for the labels phones show next to each value. */
+function textOf(node: ReactNode): string {
+  if (node == null || typeof node === "boolean") return "";
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(textOf).join("");
+  if (isValidElement<{ children?: ReactNode }>(node)) return textOf(node.props.children);
+  return "";
+}
+
+type WithChildren = ReactElement<{ children?: ReactNode; colSpan?: number }>;
+const elementsOf = (children: ReactNode) => Children.toArray(children).filter(isValidElement) as WithChildren[];
+
+/** Gives every body cell a `data-label` from its column's header, so phones can show each row as a labelled card. */
+function labelCells(children: ReactNode): ReactNode {
+  const head = elementsOf(children).find((el) => el.type === "thead");
+  const headRow = head ? elementsOf(head.props.children).find((el) => el.type === "tr") : undefined;
+  if (!headRow) return children;
+  const labels = elementsOf(headRow.props.children).map((th) => textOf(th.props.children).trim());
+  const labelRow = (row: ReactNode): ReactNode => {
+    if (!isValidElement(row)) return row;
+    const el = row as WithChildren;
+    if (el.type === Fragment) return cloneElement(el, {}, Children.map(el.props.children, labelRow));
+    if (el.type !== "tr") return el;
+    let column = 0;
+    return cloneElement(
+      el,
+      {},
+      Children.map(el.props.children, (cell) => {
+        if (!isValidElement(cell) || cell.type !== "td") return cell;
+        const td = cell as WithChildren;
+        const span = td.props.colSpan ?? 1;
+        const label = labels[column] ?? "";
+        column += span;
+        return span > 1 ? td : cloneElement(td, { "data-label": label } as object);
+      }),
+    );
+  };
+  return Children.map(children, (part) => {
+    if (!isValidElement(part) || part.type !== "tbody") return part;
+    const body = part as WithChildren;
+    return cloneElement(body, {}, Children.map(body.props.children, labelRow));
+  });
+}
+
+/**
+ * List table. From `xl` up it is a table that scrolls sideways inside its card when it must; below that
+ * each row becomes a card (two per line from tablets up): the first cell as its title, the rest as
+ * "label  value" lines (`.data-table` in app.css). `compact` tables (short ones in half-width panels)
+ * stay tables everywhere and drop the minimum width.
+ */
 export function Table({ children, compact }: { children: ReactNode; compact?: boolean }) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-hairline bg-canvas shadow-subtle">
+    <div className="relative overflow-x-auto rounded-xl border border-hairline bg-canvas shadow-subtle">
       <table
         className={clsx(
+          !compact && "data-table",
           "w-full text-body-sm [&_td]:border-t [&_td]:border-hairline-soft [&_td]:px-md [&_td]:py-[13px] [&_th]:bg-surface-soft/70 [&_th]:px-md [&_th]:py-[10px] [&_th]:text-left [&_th]:text-caption [&_th]:font-semibold [&_th]:tracking-[0.02em] [&_th]:text-muted [&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-surface-soft/60",
-          !compact && "min-w-[640px]",
+          !compact && "xl:min-w-[640px]",
         )}
       >
-        {children}
+        {labelCells(children)}
       </table>
     </div>
   );
@@ -340,9 +390,9 @@ const field =
 
 export function Field({ label, error, hint, className, ...props }: ComponentProps<"input"> & { label: string; error?: string; hint?: string }) {
   return (
-    <label className={clsx("flex flex-col gap-xxs", className)}>
+    <label className={clsx("flex min-w-0 flex-col gap-xxs", className)}>
       <span className="text-caption text-body-strong">{label}</span>
-      <input className={clsx(field, "h-10", error && "border-error")} {...props} />
+      <input className={clsx(field, "h-10 w-full min-w-0", error && "border-error")} {...props} />
       {error ? <span className="text-caption text-error">{error}</span> : hint ? <span className="text-caption text-muted">{hint}</span> : null}
     </label>
   );
@@ -350,7 +400,7 @@ export function Field({ label, error, hint, className, ...props }: ComponentProp
 
 export function TextArea({ label, className, ...props }: ComponentProps<"textarea"> & { label: string }) {
   return (
-    <label className={clsx("flex flex-col gap-xxs", className)}>
+    <label className={clsx("flex min-w-0 flex-col gap-xxs", className)}>
       <span className="text-caption text-body-strong">{label}</span>
       <textarea className={clsx(field, "py-2")} {...props} />
     </label>
@@ -359,13 +409,13 @@ export function TextArea({ label, className, ...props }: ComponentProps<"textare
 
 export function Select({ label, hint, className, children, ...props }: ComponentProps<"select"> & { label?: string; hint?: string }) {
   const select = (
-    <select className={clsx(field, "h-10 disabled:opacity-60")} {...props}>
+    <select className={clsx(field, "h-10 min-w-0 disabled:opacity-60")} {...props}>
       {children}
     </select>
   );
   if (!label) return select;
   return (
-    <label className={clsx("flex flex-col gap-xxs", className)}>
+    <label className={clsx("flex min-w-0 flex-col gap-xxs", className)}>
       <span className="text-caption text-body-strong">{label}</span>
       {select}
       {hint ? <span className="text-caption text-muted">{hint}</span> : null}

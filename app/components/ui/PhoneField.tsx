@@ -32,7 +32,7 @@ export function PhoneField({ label, name, defaultValue, error, hint, required, d
   const height = size === "md" ? "h-12" : "h-10";
 
   return (
-    <div className={clsx("flex flex-col gap-xxs", className)}>
+    <div className={clsx("flex min-w-0 flex-col gap-xxs", className)}>
       <label htmlFor={`${id}-number`} className="text-caption font-semibold text-body-strong">
         {label}
       </label>
@@ -77,7 +77,7 @@ export function PhoneField({ label, name, defaultValue, error, hint, required, d
             setNational(next);
             onValueChange?.(joinPhone(next));
           }}
-          className={clsx(height, "min-w-0 flex-1 bg-transparent px-3.5 text-body-md text-ink tabular-nums outline-hidden placeholder:text-muted-soft disabled:cursor-not-allowed")}
+          className={clsx(height, "w-0 min-w-0 flex-1 bg-transparent px-3.5 text-body-md text-ink tabular-nums outline-hidden placeholder:text-muted-soft disabled:cursor-not-allowed")}
         />
       </div>
       {name ? <input type="hidden" name={name} value={joinPhone(national)} /> : null}

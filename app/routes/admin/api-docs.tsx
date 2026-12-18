@@ -19,7 +19,7 @@ export const meta: Route.MetaFunction = ({ matches }) => pageMeta(matches, metaT
 function Code({ children }: { children: string }) {
   return (
     <div className="relative">
-      <pre className="overflow-x-auto rounded-lg bg-surface-dark p-md text-code leading-relaxed text-on-dark">{children}</pre>
+      <pre className="overflow-x-auto rounded-lg bg-surface-dark p-md pt-12 text-code leading-relaxed text-on-dark sm:pt-md sm:pr-24">{children}</pre>
       <CopyButton value={children} className="absolute right-2 top-2 h-8 border-surface-dark-elevated bg-surface-dark-elevated text-on-dark hover:bg-surface-dark-soft" />
     </div>
   );

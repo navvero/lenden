@@ -156,3 +156,99 @@
     animation: none;
   }
 }
+
+/* Admin list tables below `xl`: every row is a card, two per line from tablets up (see `Table` in
+   components/admin/ui.tsx). The first cell is the card's title; the others show their column's
+   label (`data-label`) on the left. */
+@media (width < 80rem) {
+  .data-table,
+  .data-table tbody,
+  .data-table tr,
+  .data-table td {
+    display: block;
+  }
+  .data-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .data-table tbody tr {
+    padding: var(--spacing-sm) var(--spacing-md);
+    border-top: 1px solid var(--color-hairline-soft);
+  }
+  .data-table tbody tr:first-child {
+    border-top: 0;
+  }
+  .data-table td {
+    display: grid;
+    grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+    align-items: baseline;
+    justify-items: end;
+    column-gap: var(--spacing-sm);
+    row-gap: 0;
+    min-width: 0;
+    padding: var(--spacing-xxs) 0;
+    border: 0;
+    text-align: right;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .data-table td::before {
+    content: attr(data-label);
+    grid-column: 1;
+    grid-row: span 3;
+    align-self: start;
+    max-width: 10rem;
+    color: var(--color-muted);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.45;
+    text-align: left;
+  }
+  .data-table td > * {
+    grid-column: 2;
+    min-width: 0;
+  }
+  .data-table td > * + * {
+    margin-top: 2px;
+  }
+  .data-table td:first-child {
+    display: block;
+    justify-items: normal;
+    padding-bottom: var(--spacing-xs);
+    text-align: left;
+  }
+  .data-table td:first-child::before,
+  .data-table td[data-label=""]::before,
+  .data-table td:not([data-label])::before {
+    content: none;
+  }
+  .data-table td[data-label=""] {
+    display: flex;
+    justify-content: flex-end;
+  }
+  .data-table td[colspan] {
+    display: block;
+    justify-items: normal;
+    text-align: center;
+  }
+}
+@media (48rem <= width < 80rem) {
+  .data-table tbody {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .data-table tbody tr:nth-child(2) {
+    border-top: 0;
+  }
+  .data-table tbody tr:nth-child(even) {
+    border-left: 1px solid var(--color-hairline-soft);
+  }
+  .data-table tbody tr:only-child {
+    grid-column: 1 / -1;
+  }
+}
+

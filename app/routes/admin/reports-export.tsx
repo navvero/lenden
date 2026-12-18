@@ -63,11 +63,11 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
     const rows = await db.walletSms.findMany({
       where: { status: "PARSED", receivedAt: { gte: f.start, lt: f.end }, ...(f.wallet ? { walletId: f.wallet } : {}) },
       orderBy: { receivedAt: "asc" },
-      include: { wallet: true, payment: { select: { publicId: true } } },
+      include: { wallet: true, method: { select: { label: true } }, payment: { select: { publicId: true } } },
     });
     csv = toCsv(
-      ["received_at", "provider", "wallet", "amount", "trx_id", "payer_number", "balance", "payment_id", "sms"],
-      rows.map((s) => [s.receivedAt, s.provider?.toLowerCase(), s.wallet?.label, taka(s.amountMinor), shownTrxId(s.trxId), phone(s.payerNumber), taka(s.balanceMinor), s.payment?.publicId, s.body]),
+      ["received_at", "provider", "wallet", "bank_or_qr", "sender", "amount", "trx_id", "payer_number", "balance", "payment_id", "sms"],
+      rows.map((s) => [s.receivedAt, s.provider?.toLowerCase(), s.wallet?.label, s.method?.label, s.sender, taka(s.amountMinor), shownTrxId(s.trxId), phone(s.payerNumber), taka(s.balanceMinor), s.payment?.publicId, s.body]),
     );
   }
   return new Response(csv, {

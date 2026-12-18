@@ -1,3 +1,5 @@
+import { systemTimeZone } from "~/lib/settings.server";
+import { dayStart } from "~/lib/timezone";
 import { clsx } from "clsx";
 import { Link, useSearchParams } from "react-router";
 import type { Route } from "./+types/invoices";
@@ -20,8 +22,10 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
   const q = url.searchParams.get("q")?.trim() ?? "";
   const tab = url.searchParams.get("status") ?? "";
   const page = Math.max(1, Number(url.searchParams.get("page")) || 1);
+  const today = dayStart(new Date(), await systemTimeZone());
   const where: Prisma.InvoiceWhereInput = {
-    ...(tab === "overdue" ? { status: "OPEN", dueDate: { lt: new Date() } } : tab === "DRAFT" || tab === "OPEN" || tab === "PAID" || tab === "VOID" ? { status: tab } : {}),
+    // Overdue from the day after the due date (due dates are the start of the due day, system timezone).
+    ...(tab === "overdue" ? { status: "OPEN", dueDate: { lt: today } } : tab === "DRAFT" || tab === "OPEN" || tab === "PAID" || tab === "VOID" ? { status: tab } : {}),
     ...(q
       ? {
           OR: [
@@ -37,7 +41,6 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
     db.invoice.findMany({ where, orderBy: { seq: "desc" }, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE }),
     db.invoice.count({ where }),
   ]);
-  const now = Date.now();
   return {
     locale,
     page,
@@ -50,7 +53,7 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
       dueDate: i.dueDate?.toISOString() ?? null,
       totalMinor: i.totalMinor,
       status: i.status,
-      overdue: i.status === "OPEN" && Boolean(i.dueDate && i.dueDate.getTime() < now),
+      overdue: i.status === "OPEN" && Boolean(i.dueDate && i.dueDate < today),
     })),
   };
 }

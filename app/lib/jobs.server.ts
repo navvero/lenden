@@ -37,7 +37,10 @@ const settingNumber = (value: string, fallback: number, max: number) => {
 export async function invoiceReminders(now = new Date()) {
   const general = await getGeneralSettings();
   if (general.invoiceReminders === "off") return 0;
-  const hour = hourIn(now, await systemTimeZone());
+  const zone = await systemTimeZone();
+  const hour = hourIn(now, zone);
+  // Due dates are midnight at the start of the due day: an invoice is overdue from the next day.
+  const today = dayStart(now, zone);
   if (hour < SUMMARY_HOUR || hour >= 21) return 0;
   const before = settingNumber(general.reminderDaysBefore, 2, 30);
   const every = Math.max(1, settingNumber(general.reminderEveryDays, 3, 30));
@@ -51,7 +54,7 @@ export async function invoiceReminders(now = new Date()) {
       dueDate: { not: null, lte: new Date(now.getTime() + before * DAY_MS) },
       customerEmail: { not: null },
       remindersSent: { lt: max },
-      OR: [{ remindersSent: 0 }, { dueDate: { lte: now }, lastRemindedAt: { lte: new Date(now.getTime() - every * DAY_MS) } }],
+      OR: [{ remindersSent: 0 }, { dueDate: { lt: today }, lastRemindedAt: { lte: new Date(now.getTime() - every * DAY_MS) } }],
     },
     select: { id: true, dueDate: true, remindersSent: true, lastRemindedAt: true },
     orderBy: { lastRemindedAt: { sort: "asc", nulls: "first" } },
@@ -60,7 +63,8 @@ export async function invoiceReminders(now = new Date()) {
   let sent = 0;
   for (const invoice of invoices) {
     const due = invoice.dueDate!.getTime();
-    const next = invoice.remindersSent === 0 ? due - before * DAY_MS : Math.max(due, (invoice.lastRemindedAt?.getTime() ?? 0) + every * DAY_MS);
+    const overdue = invoice.dueDate! < today;
+    const next = invoice.remindersSent === 0 ? due - before * DAY_MS : overdue ? (invoice.lastRemindedAt?.getTime() ?? 0) + every * DAY_MS : Number.POSITIVE_INFINITY;
     if (now.getTime() < next) continue;
     // Counted first, so two cron runs at once can't both send it.
     const claimed = await db.invoice.updateMany({
@@ -68,7 +72,7 @@ export async function invoiceReminders(now = new Date()) {
       data: { remindersSent: { increment: 1 }, lastRemindedAt: now },
     });
     if (!claimed.count) continue;
-    queueEmail(() => sendInvoiceReminderEmail(invoice.id, now.getTime() > due));
+    queueEmail(() => sendInvoiceReminderEmail(invoice.id, overdue));
     sent++;
   }
   return sent;

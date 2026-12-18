@@ -4,7 +4,7 @@ import type { Route } from "./+types/customers";
 import { AddButton, EmptyRow, FormError, PageHeader, Pager, Panel, SearchBox, smallBtn, Table } from "~/components/admin/ui";
 import type { Prisma } from "~/generated/prisma/client";
 import { okToast, requireAdmin, requireStaff } from "~/lib/admin.server";
-import { importCustomers, paidTotals } from "~/lib/customers.server";
+import { IMPORT_MAX_ROWS, importCustomers, paidTotals } from "~/lib/customers.server";
 import { db } from "~/lib/db.server";
 import { formatNumber, formatPrice } from "~/lib/format";
 import { getDictionary, interpolate } from "~/lib/i18n";
@@ -47,7 +47,8 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
 }
 
 export async function action({ request, params }: Route.ActionArgs) {
-  const t = getDictionary(requireLocale(params));
+  const locale = requireLocale(params);
+  const t = getDictionary(locale);
   const c = t.admin.customers;
   await requireAdmin(request);
   const file = (await request.formData()).get("file");
@@ -55,7 +56,10 @@ export async function action({ request, params }: Route.ActionArgs) {
   if (file.size > IMPORT_MAX_BYTES) return data({ error: c.importTooBig }, { status: 400 });
   const result = await importCustomers(await file.text());
   if (!result.ok) return data({ error: c.importBadHeader }, { status: 400 });
-  return okToast(request, interpolate(c.imported, { created: String(result.created), updated: String(result.updated), skipped: String(result.skipped) }), { error: null as string | null });
+  const n = (value: number) => formatNumber(value, locale);
+  const message = interpolate(c.imported, { created: n(result.created), updated: n(result.updated), skipped: n(result.skipped) });
+  // Rows past the limit are not read: say so instead of dropping them quietly.
+  return okToast(request, result.truncated ? `${message} ${interpolate(c.importTruncated, { max: n(IMPORT_MAX_ROWS) })}` : message, { error: null as string | null });
 }
 
 export const meta: Route.MetaFunction = ({ matches }) => pageMeta(matches, metaT(matches).admin.nav.customers);

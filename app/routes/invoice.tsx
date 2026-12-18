@@ -1,3 +1,4 @@
+import { dayStart } from "~/lib/timezone";
 import { clsx } from "clsx";
 import { metaT } from "~/lib/meta";
 import { Printer } from "lucide-react";
@@ -14,7 +15,7 @@ import { expireStalePayments } from "~/lib/payments.server";
 import { formatPhone } from "~/lib/phone";
 import { clientIp, hit, isLimited } from "~/lib/rate-limit.server";
 import { requireLocale } from "~/lib/route.server";
-import { checkoutBusiness, getGeneralSettings } from "~/lib/settings.server";
+import { checkoutBusiness, getGeneralSettings, systemTimeZone } from "~/lib/settings.server";
 import { useTimeZone, useSystemTimeZone } from "~/lib/timezone-context";
 import { useLocale, useT } from "~/lib/use-app";
 
@@ -38,7 +39,8 @@ export async function loader({ params }: Route.LoaderArgs) {
       customerAddress: invoice.customerAddress,
       issueDate: invoice.issueDate.toISOString(),
       dueDate: invoice.dueDate?.toISOString() ?? null,
-      overdue: invoice.status === "OPEN" && Boolean(invoice.dueDate && invoice.dueDate < new Date()),
+      // From the day after the due date: due dates are the start of the due day (system timezone).
+      overdue: invoice.status === "OPEN" && Boolean(invoice.dueDate && invoice.dueDate < dayStart(new Date(), await systemTimeZone())),
       subtotalMinor: invoice.subtotalMinor,
       discountMinor: invoice.discountMinor,
       totalMinor: invoice.totalMinor,

@@ -17,7 +17,7 @@ A 2¾-minute tour in Bangla: set up the panel, add a wallet, pair the phone, tak
 
 ## What's inside
 - **Checkout** (`/pay/<id>`): choose a wallet, send money, enter the TrxID; paid the moment the SMS matches (even if the SMS arrives later).
-- **Verification** (per wallet): payers just give the number they send from and the SMS confirms it (no TrxID), plus an optional balance check that holds fake SMS, smart verification that pays before a late SMS within limits, and exact amounts (e.g. ৳500.37) so payers needn't type a TrxID.
+- **Verification** (per wallet): payers just give the number they send from and the SMS confirms it (no TrxID), plus an optional balance check that holds fake SMS, smart verification that pays before a late SMS within limits, and exact amounts (the price itself, or a few poisha more when another payer holds it) so payers needn't type a TrxID.
 - **Bank transfer & Bangla QR**: payers pay to your bank account or QR code, fill in your own fields and upload proof; you approve or reject it. A Bangla QR can also be **dynamic**: each payer gets a QR with their exact amount filled in and locked (any bank or wallet app scans it), and the received-money SMS of your account marks the payment paid, with no proof or review.
 - **Fees, refunds & customers**: optional fixed/percentage fees per wallet or method, full or partial refunds, and a customer list built from payments with CSV import/export.
 - **Alerts & reminders**: owner alerts in Telegram, Discord or Slack, questions on payment links, your own branding (name, icon, logos, colour) across the whole site, and automatic invoice reminders.

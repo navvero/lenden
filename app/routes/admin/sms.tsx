@@ -34,14 +34,16 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
   const page = Math.max(1, Number(url.searchParams.get("page")) || 1);
   const digits = q.replace(/\D/g, "").replace(/^0?88/, "");
   const where: Prisma.WalletSmsWhereInput = {
+    // "Unmatched" is money that paid nothing; held SMS have their own tab (as on the dashboard).
     ...(status === "unmatched"
-      ? { status: "PARSED" as const, payment: null }
+      ? { status: "PARSED" as const, payment: null, needsReview: false }
       : status === "held"
         ? { status: "PARSED" as const, needsReview: true }
         : status === "PARSED" || status === "IGNORED"
           ? { status }
           : {}),
-    ...((PROVIDERS as readonly string[]).includes(provider) ? { provider: provider as (typeof PROVIDERS)[number] } : {}),
+    // "qr": SMS of dynamic Bangla QR accounts (banks have no wallet provider).
+    ...(provider === "qr" ? { methodId: { not: null } } : (PROVIDERS as readonly string[]).includes(provider) ? { provider: provider as (typeof PROVIDERS)[number] } : {}),
     ...(q
       ? {
           OR: [
@@ -210,6 +212,7 @@ export default function SmsInbox({ loaderData, actionData }: Route.ComponentProp
               {PROVIDER_NAMES[p]}
             </option>
           ))}
+          <option value="qr">{t.admin.methods.kinds.QR}</option>
         </Select>
       </SearchBox>
       <Table>

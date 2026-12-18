@@ -1,3 +1,4 @@
+import { MethodBadge } from "~/components/methods/MethodBadge";
 import { Download } from "lucide-react";
 import { Form, useSearchParams } from "react-router";
 import type { Route } from "./+types/reports";
@@ -25,7 +26,7 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
   const [payments, wallets, smsIn, smsUnmatched, refunds] = await Promise.all([
     db.payment.findMany({
       where: paidWhere(f),
-      select: { paidAt: true, amountMinor: true, paidAmountMinor: true, feeMinor: true, refundedMinor: true, walletId: true, appId: true, linkId: true, invoiceId: true },
+      select: { paidAt: true, amountMinor: true, paidAmountMinor: true, feeMinor: true, refundedMinor: true, walletId: true, methodId: true, appId: true, linkId: true, invoiceId: true },
     }),
     db.wallet.findMany({ orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { id: true, provider: true, label: true, logoUrl: true } }),
     db.walletSms.aggregate({ where: { status: "PARSED", receivedAt: { gte: f.start, lt: f.end }, ...(f.wallet ? { walletId: f.wallet } : {}) }, _count: true, _sum: { amountMinor: true } }),
@@ -47,6 +48,9 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
     return map;
   };
   const byWallet = group((p) => p.walletId);
+  // Bank transfer and Bangla QR payments have a method instead of a wallet: listed with the wallets, so the rows add up.
+  const byMethod = group((p) => (p.walletId ? null : p.methodId));
+  const methods = byMethod.size ? await db.payMethod.findMany({ where: { id: { in: [...byMethod.keys()] } }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { id: true, kind: true, label: true, logoUrl: true } }) : [];
   const bySource = group((p) => sourceOf(p));
   return {
     locale,
@@ -57,6 +61,7 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
     sms: { count: smsIn._count, amountMinor: smsIn._sum.amountMinor ?? 0, unmatchedCount: smsUnmatched._count, unmatchedMinor: smsUnmatched._sum.amountMinor ?? 0 },
     days: byDay(payments, dayKeys(f.start, f.end, zone), zone),
     byWallet: wallets.filter((w) => byWallet.has(w.id)).map((w) => ({ ...w, ...byWallet.get(w.id)! })),
+    byMethod: methods.map((m) => ({ ...m, ...byMethod.get(m.id)! })),
     bySource: SOURCES.filter((s) => bySource.has(s)).map((s) => ({ source: s, ...bySource.get(s)! })),
   };
 }
@@ -152,7 +157,18 @@ export default function Reports({ loaderData }: Route.ComponentProps) {
                     <td className="whitespace-nowrap text-right font-semibold text-ink">{formatPrice(w.amountMinor, locale)}</td>
                   </tr>
                 ))}
-                {!loaderData.byWallet.length ? <EmptyRow colSpan={3} /> : null}
+                {loaderData.byMethod.map((m) => (
+                  <tr key={m.id}>
+                    <td>
+                      <span className="flex items-center gap-xs">
+                        <MethodBadge kind={m.kind} logoUrl={m.logoUrl} label={m.label} size="sm" /> {m.label}
+                      </span>
+                    </td>
+                    <td className="text-muted">{payments(m.count)}</td>
+                    <td className="whitespace-nowrap text-right font-semibold text-ink">{formatPrice(m.amountMinor, locale)}</td>
+                  </tr>
+                ))}
+                {!loaderData.byWallet.length && !loaderData.byMethod.length ? <EmptyRow colSpan={3} /> : null}
               </tbody>
             </Table>
           </Panel>

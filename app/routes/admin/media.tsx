@@ -31,15 +31,19 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const where: Prisma.MediaWhereInput = {
     ...(q ? { fileName: { contains: q, mode: "insensitive" } } : {}),
   };
-  const [items, total] = await Promise.all([
-    db.media.findMany({
-      where,
-      orderBy: { createdAt: "desc" },
-      skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
-    }),
-    db.media.count({ where }),
-  ]);
+  // "Not used" comes from mediaUsageMap (it also looks inside settings and text), so it is worked out
+  // over the whole library first and paginated after; otherwise pages would come out half empty.
+  let items;
+  let total;
+  if (unused) {
+    const all = await db.media.findMany({ where, orderBy: { createdAt: "desc" } });
+    const allUsage = await mediaUsageMap(all.map((m) => m.url), locale);
+    const free = all.filter((m) => !(allUsage.get(m.url) ?? []).length);
+    total = free.length;
+    items = free.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  } else {
+    [items, total] = await Promise.all([db.media.findMany({ where, orderBy: { createdAt: "desc" }, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE }), db.media.count({ where })]);
+  }
   const usage = await mediaUsageMap(items.map((m) => m.url), locale);
   return {
     locale,
@@ -49,8 +53,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     total,
     maxMb: MEDIA_MAX_BYTES / 1024 / 1024,
     accept: MEDIA_ACCEPT,
-    // "Not used" is worked out from mediaUsageMap, which also looks inside settings and text.
-    media: items.filter((m) => !unused || !(usage.get(m.url) ?? []).length).map((m) => ({
+    media: items.map((m) => ({
       id: m.id,
       url: m.url,
       fileName: m.fileName,
@@ -185,6 +188,8 @@ export default function AdminMedia({ loaderData, actionData }: Route.ComponentPr
       </Form>
 
       <SearchBox>
+        {/* A search keeps the "Not used" filter on. */}
+        {unused ? <input type="hidden" name="unused" value="1" /> : null}
         <Link
           to={lp(unused ? "/admin/media" : "/admin/media?unused=1")}
           className={clsx(

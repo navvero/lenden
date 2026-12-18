@@ -1,3 +1,5 @@
+import { MethodBadge } from "~/components/methods/MethodBadge";
+import { shownTrxId } from "~/lib/sms-parser";
 import { Link, useSearchParams } from "react-router";
 import type { Route } from "./+types/payments";
 import { AddButton, EmptyRow, PageHeader, Pager, paymentTone, Pill, SearchBox, Table, tabClass, tabsNav, tone } from "~/components/admin/ui";
@@ -14,7 +16,7 @@ import { useTimeZone } from "~/lib/timezone-context";
 import { useLocale, useLocalePath, useT } from "~/lib/use-app";
 
 const PAGE_SIZE = 50;
-const TABS = ["", "waiting", "REVIEW", "smart", "PENDING", "PAID", "EXPIRED", "CANCELLED"] as const;
+const TABS = ["", "waiting", "REVIEW", "smart", "PENDING", "PAID", "REFUNDED", "EXPIRED", "CANCELLED"] as const;
 
 export async function loader({ request, params, url }: Route.LoaderArgs) {
   const locale = requireLocale(params);
@@ -29,7 +31,7 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
       ? waitingWhere
       : tab === "smart"
         ? { status: "PAID", awaitingSms: true }
-        : tab === "PENDING" || tab === "REVIEW" || tab === "PAID" || tab === "EXPIRED" || tab === "CANCELLED" ? { status: tab } : {}),
+        : tab === "PENDING" || tab === "REVIEW" || tab === "PAID" || tab === "REFUNDED" || tab === "EXPIRED" || tab === "CANCELLED" ? { status: tab } : {}),
     ...(q
       ? {
           OR: [
@@ -47,7 +49,7 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
       : {}),
   };
   const [rows, total] = await Promise.all([
-    db.payment.findMany({ where, orderBy: { createdAt: "desc" }, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE, include: { wallet: { select: { provider: true, label: true, logoUrl: true } }, app: { select: { name: true } } } }),
+    db.payment.findMany({ where, orderBy: { createdAt: "desc" }, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE, include: { wallet: { select: { provider: true, label: true, logoUrl: true } }, method: { select: { kind: true, label: true, logoUrl: true } }, app: { select: { name: true } } } }),
     db.payment.count({ where }),
   ]);
   return {
@@ -63,8 +65,9 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
       status: p.status,
       waiting: isWaiting(p),
       awaitingSms: p.status === "PAID" && p.awaitingSms,
-      trxId: p.trxId ?? p.submittedTrxId,
+      trxId: shownTrxId(p.trxId) ?? p.submittedTrxId,
       wallet: p.wallet,
+      method: p.method,
     })),
   };
 }
@@ -79,7 +82,7 @@ export default function Payments({ loaderData }: Route.ComponentProps) {
   const p = t.admin.payments;
   const [params] = useSearchParams();
   const status = params.get("status") ?? "";
-  const label: Record<(typeof TABS)[number], string> = { "": p.all, waiting: p.waiting, REVIEW: p.statuses.REVIEW, smart: p.awaitingSms, PENDING: p.statuses.PENDING, PAID: p.statuses.PAID, EXPIRED: p.statuses.EXPIRED, CANCELLED: p.statuses.CANCELLED };
+  const label: Record<(typeof TABS)[number], string> = { "": p.all, waiting: p.waiting, REVIEW: p.statuses.REVIEW, smart: p.awaitingSms, PENDING: p.statuses.PENDING, PAID: p.statuses.PAID, REFUNDED: p.statuses.REFUNDED, EXPIRED: p.statuses.EXPIRED, CANCELLED: p.statuses.CANCELLED };
   return (
     <div>
       <PageHeader title={t.admin.nav.payments} description={p.hint} actions={<AddButton to="/admin/payments/new">{p.new}</AddButton>} />
@@ -124,6 +127,11 @@ export default function Payments({ loaderData }: Route.ComponentProps) {
                   <span className="flex items-center gap-xs">
                     <ProviderBadge provider={x.wallet.provider} logoUrl={x.wallet.logoUrl} size="sm" />
                     <span className="text-body-sm">{x.wallet.label}</span>
+                  </span>
+                ) : x.method ? (
+                  <span className="flex items-center gap-xs">
+                    <MethodBadge kind={x.method.kind} logoUrl={x.method.logoUrl} label={x.method.label} size="sm" />
+                    <span className="text-body-sm">{x.method.label}</span>
                   </span>
                 ) : (
                   "—"

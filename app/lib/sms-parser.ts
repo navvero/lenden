@@ -106,17 +106,29 @@ export function parseSms(provider: WalletProvider, rawBody: string): ParsedSms |
 
 type CreditSms = { amountMinor: number; trxId: string | null; balanceMinor: number | null };
 
-/** Money in, in English or Bangla (bank SMS: "credited", "deposited"; "টাকা জমা হয়েছে"). */
-const CREDIT_IN = [/\bdeposited\b/i, /জমা\s*হয়েছে/, /পেয়েছেন/, /গ্রহণ\s*করেছেন/];
+/** Money in, in English or Bangla (bank SMS: "credited", "deposited", "Tk 500 Deposit"; "টাকা জমা হয়েছে"). */
+const CREDIT_IN = [/\bdeposit(?:ed)?\b/i, /(?:Tk|BDT|৳)\.?\s*[\d,.]+\s+(?:has\s+been\s+)?received\b/i, /জমা\s*হয়েছে/, /পেয়েছেন/, /গ্রহণ\s*করেছেন/];
 /** Money out in Bangla, on top of `OUTGOING`. */
 const DEBIT_BN = [/পাঠিয়েছেন/, /কাটা\s*হয়েছে/, /উত্তোলন/, /খরচ/];
-/** Offers that say "credited" without money arriving from a payer. */
-const PROMO = /\b(?:cashback|bonus|reward|offer|promo|discount|coupon|points?)\b|ক্যাশব্যাক|বোনাস|অফার/i;
-/** Amounts that aren't what arrived: the balance, limits, fees, charges. */
+/** Offers that say "credited" without money arriving from a payer, and the owner's own savings schemes (DPS/FDR deposits). */
+const PROMO = /\b(?:cashback|bonus|reward|offer|promo|discount|coupon|points?|dps|fdr)\b|ক্যাশব্যাক|বোনাস|অফার|ডিপিএস|এফডিআর|সঞ্চয়/i;
+/** Money that didn't (or not yet, or not from a payer) arrive: failed, reversed, pending, due, rejected, refunds, loans. */
+const NOT_A_CREDIT = /\b(?:fail(?:ed|ure)?|revers(?:al|ed)?|due|pending|reject(?:ed)?|declined?|unsuccessful|request(?:ed)?|instal?ments?|loan|emi)\b|ব্যর্থ|বাতিল|ফেরত|বকেয়া|কিস্তি|ঋণ|অপেক্ষমাণ/i;
+/** Amounts that aren't what arrived: the balance, limits, fees, charges, labelled before ("Balance Tk 125") or right after ("Tk 125 Balance"). */
 const NOT_THE_AMOUNT = /\b(?:balance|bal|avl|available|limit|fee|charge|charges|vat|cost)\b[^\d]{0,16}$|ব্যালেন্স[^\d]{0,16}$|চার্জ[^\d]{0,16}$/i;
+/** "Tk 500 Deposit": the label right after an amount names it, whatever came before (e.g. another line's balance). */
+// Only spaces between: "Tk 500. Available Balance …" must not make 500 the balance.
+const LABELLED_CREDIT = /^\s{0,2}(?:deposit(?:ed)?|credited|received)\b/i;
+const NOT_THE_AMOUNT_AFTER = /^\s{0,2}(?:balance|bal|avl|available|limit|fee|charge|charges|vat|cost)\b|^\s{0,2}(?:ব্যালেন্স|চার্জ)/i;
 /** Words next to the amount that arrived. */
 const NEAR_BEFORE = /\b(?:amount|amt|credited|deposited|received|cash[\s-]?in)\b[^\d]{0,24}$|জমা[^\d]{0,16}$/i;
-const NEAR_AFTER = /^[^\d]{0,24}?(?:\b(?:credited|deposited|received)\b|জমা|এসেছে)/i;
+const NEAR_AFTER = /^[^\d]{0,24}?(?:\b(?:credited|deposit(?:ed)?|received)\b|জমা|এসেছে)/i;
+/** The balance, labelled after the amount ("Tk. 125 Balance") or before it ("Balance Tk 125"). */
+const CREDIT_BALANCE = [
+  new RegExp(String.raw`(?:Tk|BDT|৳)\.?\s*${MONEY}\s*(?:Avl\.?\s*|Available\s+)?(?:Balance|Bal)\b`, "i"),
+  BALANCE,
+  new RegExp(String.raw`ব্যালেন্স[^\d]{0,16}?${MONEY}`),
+];
 const CANDIDATES = [
   new RegExp(String.raw`(?:Tk|BDT|৳)\.?\s*${MONEY}`, "gi"),
   new RegExp(String.raw`${MONEY}\s*(?:Tk|BDT|Taka|টাকা)`, "gi"),
@@ -126,21 +138,28 @@ const CANDIDATES = [
 /**
  * Reads any bank's or wallet's money-received SMS for a dynamic Bangla QR: only the amount is
  * needed there, because each payment's amount is unique. It must say money came in, not that it
- * went out, and not be an offer. The amount is the one next to "amount"/"credited"/"received"/
- * "জমা", else the first Tk/BDT amount that isn't the balance, a fee or a charge. The TrxID and
- * balance are kept when the SMS has them.
+ * went out, and not be an offer. The amount is the one next to "amount"/"credited"/"deposit"/
+ * "received"/"জমা" (on either side: banks write "Tk 500 Deposit" too), else the first Tk/BDT amount
+ * that isn't the balance, a fee or a charge (labelled before or after it). The TrxID and balance
+ * are kept when the SMS has them.
  */
 export function parseCreditSms(rawBody: string): CreditSms | null {
   const body = asciiDigits(rawBody).replace(/\s+/g, " ").trim();
   const incoming = INCOMING.some((r) => r.test(body)) || CREDIT_IN.some((r) => r.test(body));
-  if (!incoming || OUTGOING.some((r) => r.test(body)) || DEBIT_BN.some((r) => r.test(body)) || PROMO.test(body)) return null;
+  if (!incoming || OUTGOING.some((r) => r.test(body)) || DEBIT_BN.some((r) => r.test(body)) || PROMO.test(body) || NOT_A_CREDIT.test(body)) return null;
   const found = CANDIDATES.flatMap((pattern) => [...body.matchAll(pattern)].map((m) => ({ index: m.index ?? 0, end: (m.index ?? 0) + m[0].length, minor: toMinor(m[1]) })))
-    .filter((c): c is { index: number; end: number; minor: number } => Boolean(c.minor) && !NOT_THE_AMOUNT.test(body.slice(Math.max(0, c.index - 24), c.index)))
+    .filter(
+      (c): c is { index: number; end: number; minor: number } =>
+        Boolean(c.minor) &&
+        (LABELLED_CREDIT.test(body.slice(c.end, c.end + 20)) || !NOT_THE_AMOUNT.test(body.slice(Math.max(0, c.index - 24), c.index))) &&
+        !NOT_THE_AMOUNT_AFTER.test(body.slice(c.end, c.end + 20)),
+    )
     .sort((x, y) => x.index - y.index);
   const near = found.find((c) => NEAR_BEFORE.test(body.slice(Math.max(0, c.index - 30), c.index)) || NEAR_AFTER.test(body.slice(c.end, c.end + 30)));
   const amountMinor = (near ?? found[0])?.minor;
   if (!amountMinor) return null;
-  return { amountMinor, trxId: TRX_ID.exec(body)?.[1]?.toUpperCase() ?? null, balanceMinor: toMinor(BALANCE.exec(body)?.[1]) };
+  const balance = CREDIT_BALANCE.map((r) => r.exec(body)?.[1]).find(Boolean);
+  return { amountMinor, trxId: TRX_ID.exec(body)?.[1]?.toUpperCase() ?? null, balanceMinor: toMinor(balance) };
 }
 
 /** Same sender id? (ignores case, spaces, dashes and underscores, as `providerFromSender` does) */

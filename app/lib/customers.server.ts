@@ -86,7 +86,7 @@ function parseCsv(text: string): string[][] {
   return rows.filter((r) => r.some((c) => c.trim()));
 }
 
-const IMPORT_MAX_ROWS = 5000;
+export const IMPORT_MAX_ROWS = 5000;
 
 /**
  * Import customers from CSV with a header row naming the columns name, phone, email and note (any
@@ -102,7 +102,8 @@ export async function importCustomers(text: string) {
   let updated = 0;
   let skipped = 0;
   for (const row of rows.slice(0, IMPORT_MAX_ROWS)) {
-    const get = (i: number) => (i >= 0 ? (row[i] ?? "").trim() : "");
+    // Our own export guards cells that look like formulas with a leading "'": take it off again.
+    const get = (i: number) => (i >= 0 ? (row[i] ?? "").trim().replace(/^'(?=[=+\-@])/, "") : "");
     const phone = get(at.phone) ? bdPhone.safeParse(get(at.phone)) : null;
     const emailRaw = cleanEmail(get(at.email));
     const email = emailRaw && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailRaw) ? emailRaw : null;

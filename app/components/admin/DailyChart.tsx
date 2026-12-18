@@ -46,7 +46,7 @@ export function DailyChart({ days, locale, label, countLabel, tone = "light", he
           ))}
           <span className="invisible">{axisLabel(top, locale)}</span>
         </div>
-        <div className={clsx("relative", height)} role="img" aria-label={label}>
+        <div className={clsx("relative", height)} role="group" aria-label={label}>
           {ticks.map((tick) => (
             <div key={tick} className={clsx("absolute inset-x-0 border-t", dark ? "border-surface-dark-elevated" : "border-hairline-soft")} style={{ bottom: `${(tick / top) * 100}%` }} aria-hidden />
           ))}

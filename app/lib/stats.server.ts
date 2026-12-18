@@ -1,5 +1,7 @@
 import type { Prisma } from "~/generated/prisma/client";
 import { db } from "./db.server";
+import { receivedToday } from "./payments.server";
+import { shownTrxId } from "./sms-parser";
 import { waitingWhere } from "./payment-state";
 import { systemTimeZone } from "./settings.server";
 import { addDays, dateKey, dayStart } from "./timezone";
@@ -65,20 +67,20 @@ export async function dashboardStats(now = new Date()) {
     db.payment.count({ where: { status: "REVIEW" } }),
     db.wallet.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { id: true, provider: true, label: true, logoUrl: true, dailyLimitMinor: true } }),
     db.device.findMany({ where: { isActive: true, keyHash: { not: null } }, orderBy: { name: "asc" }, select: { id: true, name: true, lastSeenAt: true, battery: true } }),
-    db.payment.findMany({ where: { status: "PAID" }, orderBy: { paidAt: "desc" }, take: 6, include: { wallet: { select: { provider: true, label: true, logoUrl: true } } } }),
+    db.payment.findMany({ where: { status: "PAID" }, orderBy: { paidAt: "desc" }, take: 6, include: { wallet: { select: { provider: true, label: true, logoUrl: true } }, method: { select: { kind: true, label: true, logoUrl: true } } } }),
   ]);
   const from7 = dayStart(now, zone, 6);
   const todayRows = paid30.filter((p) => p.paidAt! >= today);
   const walletTotals = new Map<string, Totals>();
-  const walletToday = new Map<string, number>();
   for (const p of paid30) {
     if (!p.walletId) continue;
     const t = walletTotals.get(p.walletId) ?? { count: 0, amountMinor: 0 };
     t.count++;
     t.amountMinor += received(p);
     walletTotals.set(p.walletId, t);
-    if (p.paidAt! >= today) walletToday.set(p.walletId, (walletToday.get(p.walletId) ?? 0) + received(p));
   }
+  // Today against the daily limit counts what checkout counts: every money-received SMS of the wallet today.
+  const walletToday = await receivedToday(wallets.map((w) => w.id));
   return {
     totals: { today: sum(todayRows), week: sum(paid30.filter((p) => p.paidAt! >= from7)), month: sum(paid30) },
     days: byDay(
@@ -93,6 +95,6 @@ export async function dashboardStats(now = new Date()) {
     review,
     wallets: wallets.map((w) => ({ ...w, month: walletTotals.get(w.id) ?? { count: 0, amountMinor: 0 }, todayMinor: walletToday.get(w.id) ?? 0 })),
     devices: devices.map((d) => ({ id: d.id, name: d.name, battery: d.battery, online: isOnline(d.lastSeenAt, now.getTime()), lastSeenAt: d.lastSeenAt?.toISOString() ?? null })),
-    recent: recent.map((p) => ({ id: p.id, description: p.description, amountMinor: received(p), paidAt: p.paidAt!.toISOString(), trxId: p.trxId, wallet: p.wallet })),
+    recent: recent.map((p) => ({ id: p.id, description: p.description, amountMinor: received(p), paidAt: p.paidAt!.toISOString(), trxId: shownTrxId(p.trxId), wallet: p.wallet, method: p.method })),
   };
 }

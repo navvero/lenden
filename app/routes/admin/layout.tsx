@@ -18,10 +18,12 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   requireLocale(params);
   const user = await requireStaff(request);
   // Payers waiting on us: a TrxID whose SMS hasn't arrived yet, or bank/QR proof to check.
-  const waiting = await db.payment.count({
-    where: { OR: [{ ...waitingWhere, expiresAt: { gt: new Date() } }, { status: "REVIEW" }] },
-  });
-  return { user, badges: { payments: waiting } };
+  const [waiting, held] = await Promise.all([
+    db.payment.count({ where: { OR: [{ ...waitingWhere, expiresAt: { gt: new Date() } }, { status: "REVIEW" }] } }),
+    // Money-received SMS the balance check held: nothing they could pay moves until someone looks.
+    db.walletSms.count({ where: { status: "PARSED", needsReview: true, payment: null } }),
+  ]);
+  return { user, badges: { payments: waiting, sms: held } };
 }
 
 export default function AdminLayout({ loaderData }: Route.ComponentProps) {
@@ -50,7 +52,7 @@ export default function AdminLayout({ loaderData }: Route.ComponentProps) {
       { to: "/admin/links", label: t.admin.nav.links, icon: Link2 },
       { to: "/admin/invoices", label: t.admin.nav.invoices, icon: FileText },
       { to: "/admin/reports", label: t.admin.nav.reports, icon: ChartColumn },
-      { to: "/admin/sms", label: t.admin.nav.sms, icon: MessageSquareText },
+      { to: "/admin/sms", label: t.admin.nav.sms, icon: MessageSquareText, badge: loaderData.badges.sms },
     ],
     ...(isAdmin
       ? [

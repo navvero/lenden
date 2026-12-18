@@ -1,3 +1,4 @@
+import { received } from "~/lib/stats.server";
 import { Link } from "react-router";
 import type { Route } from "./+types/links";
 import { AddButton, EmptyRow, PageHeader, Pill, RowActions, Table, tone } from "~/components/admin/ui";
@@ -5,7 +6,7 @@ import { CopyButton } from "~/components/ui/CopyButton";
 import { requireStaff } from "~/lib/admin.server";
 import { db } from "~/lib/db.server";
 import { formatNumber, formatPrice } from "~/lib/format";
-import { linkState, linkUrl } from "~/lib/links.server";
+import { linkStateFrom, linkUrl } from "~/lib/links.server";
 import { metaT, pageMeta } from "~/lib/meta";
 import { requireLocale } from "~/lib/route.server";
 import { useLocale, useLocalePath, useT } from "~/lib/use-app";
@@ -14,21 +15,30 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const locale = requireLocale(params);
   await requireStaff(request);
   const links = await db.paymentLink.findMany({ orderBy: { createdAt: "desc" } });
-  const paid = await db.payment.groupBy({ by: ["linkId"], where: { linkId: { in: links.map((l) => l.id) }, status: "PAID" }, _count: true, _sum: { amountMinor: true } });
-  const paidBy = new Map(paid.map((p) => [p.linkId, p]));
+  // Money in per link as everywhere else (`received()`: what arrived, fees included, minus refunds),
+  // and its taken count for the single-use state, from one query.
+  const taken = await db.payment.findMany({
+    where: { linkId: { in: links.map((l) => l.id) }, status: { in: ["PAID", "REFUNDED"] } },
+    select: { linkId: true, amountMinor: true, paidAmountMinor: true, feeMinor: true, refundedMinor: true },
+  });
+  const totals = new Map<string, { count: number; amountMinor: number }>();
+  for (const p of taken) {
+    const row = totals.get(p.linkId!) ?? { count: 0, amountMinor: 0 };
+    row.count++;
+    row.amountMinor += received(p);
+    totals.set(p.linkId!, row);
+  }
   return {
     locale,
-    links: await Promise.all(
-      links.map(async (l) => ({
-        id: l.id,
-        title: l.title,
-        url: linkUrl(l.slug, request),
-        amountMinor: l.amountMinor,
-        paidCount: paidBy.get(l.id)?._count ?? 0,
-        paidMinor: paidBy.get(l.id)?._sum.amountMinor ?? 0,
-        state: await linkState(l),
-      })),
-    ),
+    links: links.map((l) => ({
+      id: l.id,
+      title: l.title,
+      url: linkUrl(l.slug, request),
+      amountMinor: l.amountMinor,
+      paidCount: totals.get(l.id)?.count ?? 0,
+      paidMinor: totals.get(l.id)?.amountMinor ?? 0,
+      state: linkStateFrom(l, totals.get(l.id)?.count ?? 0),
+    })),
   };
 }
 

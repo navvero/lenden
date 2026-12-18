@@ -25,20 +25,23 @@ export async function loader({ params }: Route.LoaderArgs) {
   const locale = requireLocale(params);
   const link = await db.paymentLink.findUnique({ where: { slug: params.slug } });
   if (!link) throw data("Not Found", { status: 404 });
+  const state = await linkState(link);
+  const open = state === "open";
   return {
     locale,
     business: checkoutBusiness(await getGeneralSettings()),
-    state: await linkState(link),
+    state,
+    // A closed link shows only its title: its description, prices and questions are for open ones.
     link: {
       title: link.title,
-      description: link.description,
+      description: open ? link.description : "",
       amountMinor: link.amountMinor,
       minAmountMinor: link.minAmountMinor,
       maxAmountMinor: link.maxAmountMinor,
       askName: link.askName,
       askPhone: link.askPhone,
       askEmail: link.askEmail,
-      fields: methodFields(link).map((f) => ({ id: f.id, type: f.type, label: pick(f, "label", locale), required: f.required, options: f.options })),
+      fields: open ? methodFields(link).map((f) => ({ id: f.id, type: f.type, label: pick(f, "label", locale), required: f.required, options: f.options })) : [],
     },
   };
 }

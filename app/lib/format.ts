@@ -49,5 +49,6 @@ export function localizeDigits(value: string, locale: Locale): string {
 /** File size for people: "240 KB", "1.4 MB" (Bangla digits in bn). */
 export function formatBytes(bytes: number, locale: Locale): string {
   if (bytes < 1024 * 1024) return `${formatNumber(Math.max(1, Math.round(bytes / 1024)), locale)} KB`;
-  return `${formatNumber(Math.round((bytes / 1024 / 1024) * 10) / 10, locale)} MB`;
+  const mb = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 1 }).format(bytes / 1024 / 1024);
+  return `${locale === "bn" ? toBanglaDigits(mb) : mb} MB`;
 }

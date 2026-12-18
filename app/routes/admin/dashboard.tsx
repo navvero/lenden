@@ -1,3 +1,4 @@
+import { MethodBadge } from "~/components/methods/MethodBadge";
 import { clsx } from "clsx";
 import { ArrowRight, CircleAlert, CircleCheck, FileCheck2, MessageSquareWarning, ShieldAlert, Smartphone, TimerReset, Zap } from "lucide-react";
 import type { ReactNode } from "react";
@@ -31,6 +32,8 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   return {
     locale,
     name: user.name.split(" ")[0],
+    // Setup tasks and wallet/device pages are admin-only: staff see the numbers without those links.
+    isAdmin: user.role === "ADMIN",
     checks: {
       wallet: wallets > 0,
       device: devices > 0,
@@ -65,15 +68,24 @@ function HeroFigure({ label, amountMinor, count }: { label: string; amountMinor:
   );
 }
 
-function Alert({ tone, icon, to, children }: { tone: "warning" | "error"; icon: ReactNode; to: string; children: ReactNode }) {
+/** One alert; without `to` (a page the viewer can't open) it is plain text. */
+function Alert({ tone, icon, to, children }: { tone: "warning" | "error"; icon: ReactNode; to?: string; children: ReactNode }) {
   const lp = useLocalePath();
+  const badge = <span className={clsx("mt-px grid size-8 shrink-0 place-items-center rounded-md", tone === "warning" ? "bg-warning-soft text-warning-ink" : "bg-error-soft text-error")}>{icon}</span>;
   return (
     <li>
-      <Link to={lp(to)} className="group -mx-sm flex items-start gap-sm rounded-md px-sm py-sm text-body-sm text-ink transition-colors hover:bg-surface-soft">
-        <span className={clsx("mt-px grid size-8 shrink-0 place-items-center rounded-md", tone === "warning" ? "bg-warning-soft text-warning-ink" : "bg-error-soft text-error")}>{icon}</span>
-        <span className="flex-1 pt-1">{children}</span>
-        <ArrowRight className="mt-2 size-4 shrink-0 text-muted transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden />
-      </Link>
+      {to ? (
+        <Link to={lp(to)} className="group -mx-sm flex items-start gap-sm rounded-md px-sm py-sm text-body-sm text-ink transition-colors hover:bg-surface-soft">
+          {badge}
+          <span className="flex-1 pt-1">{children}</span>
+          <ArrowRight className="mt-2 size-4 shrink-0 text-muted transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden />
+        </Link>
+      ) : (
+        <div className="flex items-start gap-sm py-sm text-body-sm text-ink">
+          {badge}
+          <span className="flex-1 pt-1">{children}</span>
+        </div>
+      )}
     </li>
   );
 }
@@ -95,7 +107,7 @@ export default function Dashboard({ loaderData }: Route.ComponentProps) {
   const timeZone = useTimeZone();
   const lp = useLocalePath();
   const d = t.admin.dashboard;
-  const { checks, stats } = loaderData;
+  const { checks, stats, isAdmin } = loaderData;
   const items: { ok: boolean; label: string; hint: string; to?: string }[] = [
     { ok: checks.wallet, label: d.checks.wallet, hint: d.checks.walletHint, to: "/admin/wallets/new" },
     { ok: checks.device, label: d.checks.device, hint: d.checks.deviceHint, to: "/admin/devices" },
@@ -141,7 +153,7 @@ export default function Dashboard({ loaderData }: Route.ComponentProps) {
 
   const alerts = [
     offline.length ? (
-      <Alert key="offline" tone="error" icon={<Smartphone className="size-4" />} to="/admin/devices">
+      <Alert key="offline" tone="error" icon={<Smartphone className="size-4" />} to={isAdmin ? "/admin/devices" : undefined}>
         {interpolate(d.offline, { names: offline.map((x) => x.name).join(", ") })}
       </Alert>
     ) : null,
@@ -210,10 +222,13 @@ export default function Dashboard({ loaderData }: Route.ComponentProps) {
           </Panel>
         </div>
 
-        {done < items.length ? setup : null}
+        {isAdmin && done < items.length ? setup : null}
 
         <div className="grid grid-cols-[minmax(0,1fr)] gap-lg lg:grid-cols-2">
-          <Panel title={d.walletsTitle} actions={<Link to={lp("/admin/wallets")} className="text-caption font-semibold text-primary underline underline-offset-4">{d.manage}</Link>}>
+          <Panel
+            title={d.walletsTitle}
+            actions={isAdmin ? <Link to={lp("/admin/wallets")} className="text-caption font-semibold text-primary underline underline-offset-4">{d.manage}</Link> : undefined}
+          >
             {stats.wallets.length ? (
               <ul className="flex flex-col divide-y divide-hairline-soft">
                 {stats.wallets.map((w) => (
@@ -240,7 +255,10 @@ export default function Dashboard({ loaderData }: Route.ComponentProps) {
             )}
             <p className="mt-md text-caption text-muted">{d.walletsHint}</p>
           </Panel>
-          <Panel title={d.phonesTitle} actions={<Link to={lp("/admin/devices")} className="text-caption font-semibold text-primary underline underline-offset-4">{d.manage}</Link>}>
+          <Panel
+            title={d.phonesTitle}
+            actions={isAdmin ? <Link to={lp("/admin/devices")} className="text-caption font-semibold text-primary underline underline-offset-4">{d.manage}</Link> : undefined}
+          >
             {stats.devices.length ? (
               <ul className="flex flex-col divide-y divide-hairline-soft">
                 {stats.devices.map((x) => (
@@ -275,9 +293,13 @@ export default function Dashboard({ loaderData }: Route.ComponentProps) {
             {stats.recent.map((p) => (
               <li key={p.id}>
                 <Link to={lp(`/admin/payments/${p.id}`)} className="flex items-center gap-sm px-md py-sm active:bg-surface-soft">
-                  {p.wallet ? <ProviderBadge provider={p.wallet.provider} logoUrl={p.wallet.logoUrl} size="sm" /> : null}
+                  {p.wallet ? (
+                    <ProviderBadge provider={p.wallet.provider} logoUrl={p.wallet.logoUrl} size="sm" />
+                  ) : p.method ? (
+                    <MethodBadge kind={p.method.kind} logoUrl={p.method.logoUrl} label={p.method.label} size="sm" />
+                  ) : null}
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-body-sm font-semibold text-ink">{p.description || p.wallet?.label || "—"}</span>
+                    <span className="block truncate text-body-sm font-semibold text-ink">{p.description || p.wallet?.label || p.method?.label || "—"}</span>
                     <span className="block text-caption text-muted">{formatDateTime(p.paidAt, locale, timeZone)}</span>
                   </span>
                   <span className="whitespace-nowrap text-title-md text-ink tabular-nums">{formatPrice(p.amountMinor, locale)}</span>
@@ -301,6 +323,10 @@ export default function Dashboard({ loaderData }: Route.ComponentProps) {
                     {p.wallet ? (
                       <span className="flex items-center gap-xs">
                         <ProviderBadge provider={p.wallet.provider} logoUrl={p.wallet.logoUrl} size="sm" /> {p.wallet.label}
+                      </span>
+                    ) : p.method ? (
+                      <span className="flex items-center gap-xs">
+                        <MethodBadge kind={p.method.kind} logoUrl={p.method.logoUrl} label={p.method.label} size="sm" /> {p.method.label}
                       </span>
                     ) : (
                       "—"

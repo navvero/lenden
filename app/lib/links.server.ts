@@ -15,13 +15,17 @@ export const SLUG = /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/;
 
 type LinkState = "open" | "inactive" | "expired" | "used";
 
-/** Whether a link still takes payments. */
-export async function linkState(link: PaymentLink): Promise<LinkState> {
+/** Whether a link still takes payments, given how many payments it has taken (paid, or paid and refunded). */
+export function linkStateFrom(link: Pick<PaymentLink, "isActive" | "expiresAt" | "singleUse">, takenCount: number): LinkState {
   if (!link.isActive) return "inactive";
   if (link.expiresAt && link.expiresAt < new Date()) return "expired";
-  // A payment refunded later still used the link up.
-  if (link.singleUse && (await db.payment.count({ where: { linkId: link.id, status: { in: ["PAID", "REFUNDED"] } } }))) return "used";
-  return "open";
+  return link.singleUse && takenCount > 0 ? "used" : "open";
+}
+
+/** Whether a link still takes payments. A payment refunded later still used a single-use link up. */
+export async function linkState(link: PaymentLink): Promise<LinkState> {
+  const taken = link.singleUse ? await db.payment.count({ where: { linkId: link.id, status: { in: ["PAID", "REFUNDED"] } } }) : 0;
+  return linkStateFrom(link, taken);
 }
 
 export function linkUrl(slug: string, request?: Request) {

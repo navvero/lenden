@@ -111,9 +111,14 @@ const CREDIT_IN = [/\bdeposit(?:ed)?\b/i, /(?:Tk|BDT|৳)\.?\s*[\d,.]+\s+(?:has\
 /** Money out in Bangla, on top of `OUTGOING`. */
 const DEBIT_BN = [/পাঠিয়েছেন/, /কাটা\s*হয়েছে/, /উত্তোলন/, /খরচ/];
 /** Offers that say "credited" without money arriving from a payer, and the owner's own savings schemes (DPS/FDR deposits). */
-const PROMO = /\b(?:cashback|bonus|reward|offer|promo|discount|coupon|points?|dps|fdr)\b|ক্যাশব্যাক|বোনাস|অফার|ডিপিএস|এফডিআর|সঞ্চয়/i;
-/** Money that didn't (or not yet, or not from a payer) arrive: failed, reversed, pending, due, rejected, refunds, loans. */
-const NOT_A_CREDIT = /\b(?:fail(?:ed|ure)?|revers(?:al|ed)?|due|pending|reject(?:ed)?|declined?|unsuccessful|request(?:ed)?|instal?ments?|loan|emi)\b|ব্যর্থ|বাতিল|ফেরত|বকেয়া|কিস্তি|ঋণ|অপেক্ষমাণ/i;
+const PROMO = /\b(?:cashback|bonus|reward|offer|promo|discount|coupon|points?|dps|fdr)\b|ক্যাশব্যাক|বোনাস|অফার|ডিপিএস|এফডিআর|সঞ্চয়\s*(?:প্রকল্প|পত্র|স্কিম)/i;
+/**
+ * Money that didn't (or not yet, or not from a payer) arrive: failed, reversed, pending, rejected,
+ * a payment or deposit that is due or only requested, loans and instalments, refunds. Narrow on
+ * purpose: "credited due to transfer", "transfer request received" or "EMI card" are real credits.
+ */
+const NOT_A_CREDIT =
+  /\b(?:fail(?:ed|ure)?|revers(?:al|ed)?|pending|reject(?:ed)?|declined?|unsuccessful|loan|instal?ments?)\b|\b(?:is|are|payment|amount|bill)\s+due\b|\bdue\s+(?:on|date|by)\b|\b(?:deposit|payment|withdrawal)\s+request\b|\bemi\s+(?:payment|due|deducted)\b|ব্যর্থ|বাতিল|ফেরত|বকেয়া|কিস্তি|ঋণ|অপেক্ষমাণ/i;
 /** Amounts that aren't what arrived: the balance, limits, fees, charges, labelled before ("Balance Tk 125") or right after ("Tk 125 Balance"). */
 const NOT_THE_AMOUNT = /\b(?:balance|bal|avl|available|limit|fee|charge|charges|vat|cost)\b[^\d]{0,16}$|ব্যালেন্স[^\d]{0,16}$|চার্জ[^\d]{0,16}$/i;
 /** "Tk 500 Deposit": the label right after an amount names it, whatever came before (e.g. another line's balance). */

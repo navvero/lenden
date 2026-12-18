@@ -35,12 +35,12 @@ export async function loader({ params }: Route.LoaderArgs) {
     link: {
       title: link.title,
       description: open ? link.description : "",
-      amountMinor: link.amountMinor,
-      minAmountMinor: link.minAmountMinor,
-      maxAmountMinor: link.maxAmountMinor,
-      askName: link.askName,
-      askPhone: link.askPhone,
-      askEmail: link.askEmail,
+      amountMinor: open ? link.amountMinor : null,
+      minAmountMinor: open ? link.minAmountMinor : null,
+      maxAmountMinor: open ? link.maxAmountMinor : null,
+      askName: open && link.askName,
+      askPhone: open && link.askPhone,
+      askEmail: open && link.askEmail,
       fields: open ? methodFields(link).map((f) => ({ id: f.id, type: f.type, label: pick(f, "label", locale), required: f.required, options: f.options })) : [],
     },
   };

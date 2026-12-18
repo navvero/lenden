@@ -1,3 +1,5 @@
+import { systemTimeZone } from "~/lib/settings.server";
+import { dayStart } from "~/lib/timezone";
 import { clsx } from "clsx";
 import { CheckCheck, EyeOff, RefreshCw, RotateCcw } from "lucide-react";
 import { useState } from "react";
@@ -30,13 +32,15 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
   await requireStaff(request);
   const q = url.searchParams.get("q")?.trim() ?? "";
   const status = url.searchParams.get("status") ?? "";
+  // "?days=7": only the last days (the dashboard's alert counts the last week).
+  const days = Math.min(366, Math.max(0, Number(url.searchParams.get("days")) || 0));
   const provider = url.searchParams.get("provider") ?? "";
   const page = Math.max(1, Number(url.searchParams.get("page")) || 1);
   const digits = q.replace(/\D/g, "").replace(/^0?88/, "");
   const where: Prisma.WalletSmsWhereInput = {
     // "Unmatched" is money that paid nothing; held SMS have their own tab (as on the dashboard).
     ...(status === "unmatched"
-      ? { status: "PARSED" as const, payment: null, needsReview: false }
+      ? { status: "PARSED" as const, payment: null, needsReview: false, ...(days ? { receivedAt: { gte: dayStart(new Date(), await systemTimeZone(), days - 1) } } : {}) }
       : status === "held"
         ? { status: "PARSED" as const, needsReview: true }
         : status === "PARSED" || status === "IGNORED"

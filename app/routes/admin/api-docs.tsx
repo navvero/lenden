@@ -116,8 +116,8 @@ POST /api/v1/payments/<id>/cancel
 X-Lenden-Event: payment.paid          // payment.paid | payment.expired | payment.cancelled | payment.refunded | ping
                                       // payment.cancelled can follow payment.paid when the owner reverses
                                       // a smart-verified payment whose money never came (smsConfirmed was false);
-                                      // payment.paid comes again when its SMS confirms it (smsConfirmed true,
-                                      // paidAmount what really arrived), so treat payment.paid as "check again"
+                                      // payment.paid comes again when its SMS shows less money arrived
+                                      // (smsConfirmed true, paidAmount what came): treat payment.paid as "check again"
 X-Lenden-Delivery: cmx…               // same on every retry: ignore ones you've handled
 X-Lenden-Signature: t=1797140000,v1=5d41…
 

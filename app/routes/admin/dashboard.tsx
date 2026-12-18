@@ -178,7 +178,7 @@ export default function Dashboard({ loaderData }: Route.ComponentProps) {
       </Alert>
     ) : null,
     stats.unmatched.count ? (
-      <Alert key="unmatched" tone="warning" icon={<MessageSquareWarning className="size-4" />} to="/admin/sms?status=unmatched">
+      <Alert key="unmatched" tone="warning" icon={<MessageSquareWarning className="size-4" />} to="/admin/sms?status=unmatched&days=7">
         {interpolate(d.unmatched, { count: formatNumber(stats.unmatched.count, locale), amount: formatPrice(stats.unmatched.amountMinor, locale) })}
       </Alert>
     ) : null,

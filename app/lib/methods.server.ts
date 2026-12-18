@@ -5,7 +5,7 @@ import { alertOwner } from "./notify.server";
 import { getDictionary, pick, type Locale } from "./i18n";
 import { queueEmail, sendProofRejectedEmail, sendProofSubmittedEmail } from "./mail.server";
 import { SIGNATURES } from "./media.server";
-import { afterPaid, orderSettled, withFee } from "./payments.server";
+import { afterPaid, orderSettled, releaseAmount, withFee } from "./payments.server";
 import { deleteObject, putObject, StorageError } from "./storage.server";
 
 /**
@@ -151,7 +151,7 @@ export async function submitProof(open: Payment, method: PayMethod, form: FormDa
       methodId: method.id,
       walletId: null,
       // A dynamic QR's amount stays reserved: the payer sending proof may already have sent it, and its SMS still pays.
-      payableMinor: method.kind === "QR" && method.qrMode === "DYNAMIC" && payment.methodId === method.id ? undefined : null,
+      ...(method.kind === "QR" && method.qrMode === "DYNAMIC" && payment.methodId === method.id ? {} : releaseAmount(payment)),
       submittedTrxId: null,
       submittedPayer: null,
       submission: { fields: submitted } as Prisma.InputJsonObject,

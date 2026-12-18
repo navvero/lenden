@@ -1,6 +1,6 @@
 import { tr } from "~/components/form/RichTextEditor/lib/i18n";
 
-import { forwardRef, useCallback } from "react";
+import { useCallback } from "react";
 
 // --- Lib ---
 import { parseShortcutKeys } from "~/components/form/RichTextEditor/lib/tiptap-utils";
@@ -45,68 +45,62 @@ function HeadingShortcutBadge({
  *
  * For custom button implementations, use the `useHeading` hook instead.
  */
-export const HeadingButton = forwardRef<HTMLButtonElement, HeadingButtonProps>(
-  (
-    {
-      editor: providedEditor,
-      level,
-      text,
-      hideWhenUnavailable = false,
-      onToggled,
-      showShortcut = false,
-      onClick,
-      children,
-      ...buttonProps
+export function HeadingButton({
+  editor: providedEditor,
+  level,
+  text,
+  hideWhenUnavailable = false,
+  onToggled,
+  showShortcut = false,
+  onClick,
+  children,
+  ref,
+  ...buttonProps
+}: HeadingButtonProps & { ref?: React.Ref<HTMLButtonElement> }) {
+  const { editor } = useTiptapEditor(providedEditor);
+  const { isVisible, canToggle, isActive, handleToggle, label, Icon, shortcutKeys } = useHeading({
+    editor,
+    level,
+    hideWhenUnavailable,
+    onToggled,
+  });
+
+  const handleClick = useCallback(
+    (event: React.MouseEvent<HTMLButtonElement>) => {
+      onClick?.(event);
+      if (event.defaultPrevented) return;
+      handleToggle();
     },
-    ref
-  ) => {
-    const { editor } = useTiptapEditor(providedEditor);
-    const { isVisible, canToggle, isActive, handleToggle, label, Icon, shortcutKeys } = useHeading({
-      editor,
-      level,
-      hideWhenUnavailable,
-      onToggled,
-    });
+    [handleToggle, onClick]
+  );
 
-    const handleClick = useCallback(
-      (event: React.MouseEvent<HTMLButtonElement>) => {
-        onClick?.(event);
-        if (event.defaultPrevented) return;
-        handleToggle();
-      },
-      [handleToggle, onClick]
-    );
-
-    if (!isVisible) {
-      return null;
-    }
-
-    return (
-      <Button
-        type="button"
-        variant="ghost"
-        data-active-state={isActive ? "on" : "off"}
-        role="button"
-        tabIndex={-1}
-        disabled={!canToggle}
-        data-disabled={!canToggle}
-        aria-label={tr(label)}
-        aria-pressed={isActive}
-        tooltip={tr(label)}
-        onClick={handleClick}
-        {...buttonProps}
-        ref={ref}
-      >
-        {children ?? (
-          <>
-            <Icon className="tiptap-button-icon" />
-            {text && <span className="tiptap-button-text">{text}</span>}
-            {showShortcut && <HeadingShortcutBadge level={level} shortcutKeys={shortcutKeys} />}
-          </>
-        )}
-      </Button>
-    );
+  if (!isVisible) {
+    return null;
   }
-);
 
-HeadingButton.displayName = "HeadingButton";
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      data-active-state={isActive ? "on" : "off"}
+      role="button"
+      tabIndex={-1}
+      disabled={!canToggle}
+      data-disabled={!canToggle}
+      aria-label={tr(label)}
+      aria-pressed={isActive}
+      tooltip={tr(label)}
+      onClick={handleClick}
+      {...buttonProps}
+      ref={ref}
+    >
+      {children ?? (
+        <>
+          <Icon className="tiptap-button-icon" />
+          {text && <span className="tiptap-button-text">{text}</span>}
+          {showShortcut && <HeadingShortcutBadge level={level} shortcutKeys={shortcutKeys} />}
+        </>
+      )}
+    </Button>
+  );
+}

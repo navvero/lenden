@@ -1,11 +1,13 @@
 import { randomBytes } from "node:crypto";
-import { Prisma, type Payment, type Wallet, type WalletSms } from "~/generated/prisma/client";
+import { Prisma, type PayMethod, type Payment, type Wallet, type WalletSms } from "~/generated/prisma/client";
+import type { PaymentStatus } from "~/generated/prisma/enums";
 import { customerFor } from "./customers.server";
 import { db } from "./db.server";
 import { alertOwner } from "./notify.server";
 import { queueEmail, sendPaymentPaidEmails, sendRefundEmail, sendSmartPaymentEmail } from "./mail.server";
 import { paymentExpiryMinutes, systemTimeZone } from "./settings.server";
 import { dayStart } from "./timezone";
+import { sameSender, shownTrxId } from "./sms-parser";
 import { dueMinor, feeFor } from "./wallets";
 import { notifyApp } from "./webhooks.server";
 
@@ -159,16 +161,19 @@ function problemWith(payment: Pick<Payment, "amountMinor" | "feeMinor" | "create
  * or expired while waiting for this SMS when `allowExpired`), and the unique `smsId` stops one
  * SMS from paying twice. Returns false when someone else got there first.
  */
-async function settle(paymentId: string, sms: WalletSms, userId: string | null, allowExpired: boolean, note?: string) {
+async function settle(paymentId: string, sms: WalletSms, userId: string | null, allowExpired: boolean, note?: string, allowReview = false) {
+  const statuses: PaymentStatus[] = [...(allowExpired ? (["PENDING", "EXPIRED"] as const) : (["PENDING"] as const)), ...(allowReview ? (["REVIEW"] as const) : [])];
   try {
     const paid = await db.$transaction(async (tx) => {
       const updated = await tx.payment.updateMany({
-        where: { id: paymentId, status: { in: allowExpired ? ["PENDING", "EXPIRED"] : ["PENDING"] } },
+        where: { id: paymentId, status: { in: statuses } },
         data: {
           status: "PAID",
           smsId: sms.id,
           walletId: sms.walletId ?? undefined,
-          trxId: sms.trxId,
+          // Paid by a wallet's own SMS: a QR the payer looked at earlier isn't how it was paid.
+          methodId: sms.methodId ? undefined : sms.walletId ? null : undefined,
+          trxId: shownTrxId(sms.trxId),
           payerNumber: sms.payerNumber,
           paidAmountMinor: sms.amountMinor,
           paidAt: new Date(),
@@ -178,7 +183,7 @@ async function settle(paymentId: string, sms: WalletSms, userId: string | null, 
         },
       });
       if (!updated.count) return false;
-      await tx.paymentEvent.create({ data: { paymentId, type: "PAID", trxId: sms.trxId, userId, note: note ?? null } });
+      await tx.paymentEvent.create({ data: { paymentId, type: "PAID", trxId: shownTrxId(sms.trxId), userId, note: note ?? null } });
       return true;
     });
     if (paid) await afterPaid(paymentId);
@@ -247,8 +252,9 @@ async function waitForSms(payment: Payment, wallet: Wallet, trxId: string): Prom
     data: {
       submittedTrxId: trxId,
       walletId: wallet.id,
-      // An exact amount reserved on another wallet doesn't belong to this one.
-      payableMinor: payment.walletId === wallet.id ? undefined : null,
+      // An exact amount reserved on another wallet doesn't belong to this one; one shown in a dynamic
+      // QR stays (with its method), as the payer may already have sent it.
+      payableMinor: payment.walletId === wallet.id || payment.methodId ? undefined : null,
       expiresAt: new Date(Math.max(payment.expiresAt.getTime(), Date.now() + WAIT_FOR_SMS_MS)),
       events: { create: { type: "TRX_SUBMITTED", trxId } },
     },
@@ -269,7 +275,7 @@ export async function submitPayer(open: Payment, wallet: Wallet, payerNumber: st
     data: {
       submittedPayer: payerNumber,
       walletId: wallet.id,
-      payableMinor: payment.walletId === wallet.id ? undefined : null,
+      payableMinor: payment.walletId === wallet.id || payment.methodId ? undefined : null,
       expiresAt: new Date(Math.max(payment.expiresAt.getTime(), Date.now() + WAIT_FOR_SMS_MS)),
       events: { create: { type: "PAYER_SUBMITTED", note: payerNumber } },
     },
@@ -342,6 +348,7 @@ async function smartPay(payment: Payment, wallet: Wallet, trxId: string): Promis
         // An exact amount counts only when it was reserved on this wallet.
         paidAmountMinor: payment.walletId === wallet.id && wallet.exactAmount && payment.payableMinor != null ? payment.payableMinor : dueMinor(payment),
         payableMinor: payment.walletId === wallet.id ? undefined : null,
+        methodId: null,
         paidAt: new Date(),
         submittedTrxId: null,
         submittedPayer: null,
@@ -363,27 +370,48 @@ async function smartPay(payment: Payment, wallet: Wallet, trxId: string): Promis
 export async function reserveExactAmount(open: Payment, wallet: Wallet) {
   if (open.status !== "PENDING") return null;
   const feeMinor = feeFor(wallet, open.amountMinor);
-  if (open.walletId === wallet.id && open.payableMinor != null && open.feeMinor === feeMinor) return open.payableMinor;
-  const base = open.amountMinor + feeMinor;
+  if (open.walletId === wallet.id && !open.methodId && open.payableMinor != null && open.feeMinor === feeMinor) return open.payableMinor;
+  return reserveUniqueAmount(open, open.amountMinor + feeMinor, { walletId: wallet.id, methodId: null, feeMinor });
+}
+
+/**
+ * Dynamic Bangla QR: the payment's unique amount for this method's QR (amount + fee + the fewest
+ * poisha free), so the account's SMS for exactly that amount finds it. Null when none is free.
+ */
+export async function reserveQrAmount(open: Payment, method: PayMethod) {
+  if (open.status !== "PENDING") return null;
+  const feeMinor = feeFor(method, open.amountMinor);
+  if (open.methodId === method.id && open.payableMinor != null && open.feeMinor === feeMinor) return open.payableMinor;
+  return reserveUniqueAmount(open, open.amountMinor + feeMinor, { walletId: null, methodId: method.id, feeMinor });
+}
+
+/**
+ * Hold `base` + the fewest poisha (from ৳0.01) that no other open payment holds, on any wallet or
+ * QR method: a bank or wallet SMS then matches one payment only, even when a QR's money lands in
+ * a wallet Lenden also watches. Expired payments keep their amount for a while: their money may
+ * still be on its way. One lock for all reservations.
+ */
+async function reserveUniqueAmount(open: Payment, base: number, target: { walletId: string | null; methodId: string | null; feeMinor: number }) {
+  // A payer who already chose a wallet or typed a TrxID or number keeps that wallet while looking at a QR.
+  const data = { ...target, walletId: target.methodId && (open.submittedTrxId || open.submittedPayer) ? open.walletId : target.walletId };
   return db.$transaction(async (tx) => {
-    await lockWallet(tx, wallet.id);
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('lenden:unique-amounts'))`;
+    const hold = async (amount: number) => {
+      const updated = await tx.payment.updateMany({ where: { id: open.id, status: "PENDING" }, data: { ...data, payableMinor: amount } });
+      return updated.count ? amount : null;
+    };
+    // Switching between wallets and QRs keeps the amount already shown: the payer may have sent it.
+    if (open.payableMinor != null && open.payableMinor > base && open.payableMinor <= base + EXACT_MAX_EXTRA) return hold(open.payableMinor);
     const taken = await tx.payment.findMany({
       where: {
-        walletId: wallet.id,
         id: { not: open.id },
         payableMinor: { gte: base + 1, lte: base + EXACT_MAX_EXTRA },
-        // Expired ones keep their amount for a while: their money may still be on its way.
-        OR: [{ status: "PENDING" }, { status: "EXPIRED", expiresAt: { gt: new Date(Date.now() - WAIT_FOR_SMS_MS) } }],
+        OR: [{ status: { in: ["PENDING", "REVIEW"] } }, { status: "EXPIRED", expiresAt: { gt: new Date(Date.now() - WAIT_FOR_SMS_MS) } }],
       },
       select: { payableMinor: true },
     });
     const used = new Set(taken.map((p) => p.payableMinor));
-    for (let extra = 1; extra <= EXACT_MAX_EXTRA; extra++) {
-      const amount = base + extra;
-      if (used.has(amount)) continue;
-      await tx.payment.update({ where: { id: open.id }, data: { walletId: wallet.id, payableMinor: amount, feeMinor } });
-      return amount;
-    }
+    for (let extra = 1; extra <= EXACT_MAX_EXTRA; extra++) if (!used.has(base + extra)) return hold(base + extra);
     return null;
   });
 }
@@ -395,10 +423,20 @@ export async function reserveExactAmount(open: Payment, wallet: Wallet) {
  */
 export async function matchIncomingSms(smsId: string) {
   const sms = await db.walletSms.findUnique({ where: { id: smsId }, include: { payment: { select: { id: true } }, wallet: true } });
-  if (!sms?.trxId || !sms.provider || sms.status !== "PARSED" || sms.needsReview || sms.payment) return;
+  if (!sms || sms.status !== "PARSED" || sms.needsReview || sms.payment) return;
+  if (sms.trxId && sms.provider && (await matchWalletPayment({ ...sms, trxId: sms.trxId, provider: sms.provider }))) return;
+  if (sms.methodId && sms.amountMinor) await matchQrPayment(sms);
+}
 
+type MatchableSms = WalletSms & { payment: { id: string } | null; wallet: Wallet | null };
+
+/** The wallet ways an SMS can pay: smart confirmation, an entered TrxID, the payer's number, an exact amount. True when it paid one. */
+async function matchWalletPayment(sms: MatchableSms & { trxId: string; provider: NonNullable<WalletSms["provider"]> }) {
   const smart = await db.payment.findFirst({ where: { awaitingSms: true, status: "PAID", trxId: sms.trxId, wallet: { provider: sms.provider } } });
-  if (smart) return confirmSmartPayment(smart, sms);
+  if (smart) {
+    await confirmSmartPayment(smart, sms);
+    return true;
+  }
 
   const candidates = await db.payment.findMany({
     where: { submittedTrxId: sms.trxId, status: { in: ["PENDING", "EXPIRED"] }, wallet: { provider: sms.provider } },
@@ -407,24 +445,56 @@ export async function matchIncomingSms(smsId: string) {
   });
   for (const payment of candidates) {
     if (problemWith(payment, sms) || uncheckedFor(sms, payment.wallet)) continue;
-    if (await settle(payment.id, { ...sms, walletId: sms.walletId ?? payment.walletId }, null, true)) return;
+    if (await settle(payment.id, { ...sms, walletId: sms.walletId ?? payment.walletId }, null, true)) return true;
   }
 
   if (sms.wallet?.matchByPayer && sms.payerNumber) {
     const byPayer = await payerPaymentFor(sms);
-    if (byPayer && (await settle(byPayer.id, sms, null, true))) return;
+    if (byPayer && (await settle(byPayer.id, sms, null, true))) return true;
   }
 
   if (sms.wallet?.exactAmount && sms.amountMinor) {
     const exact = await db.payment.findMany({
-      where: { walletId: sms.wallet.id, payableMinor: sms.amountMinor, status: { in: ["PENDING", "EXPIRED"] }, expiresAt: { gt: new Date(sms.receivedAt.getTime() - WAIT_FOR_SMS_MS) } },
+      where: { walletId: sms.wallet.id, methodId: null, payableMinor: sms.amountMinor, status: { in: ["PENDING", "EXPIRED"] }, expiresAt: { gt: new Date(sms.receivedAt.getTime() - WAIT_FOR_SMS_MS) } },
       orderBy: { createdAt: "asc" },
     });
     for (const payment of exact) {
       if (problemWith(payment, sms)) continue;
-      if (await settle(payment.id, sms, null, true)) return;
+      if (await settle(payment.id, sms, null, true)) return true;
     }
   }
+  return false;
+}
+
+/**
+ * Dynamic Bangla QR: the SMS of a method's account pays the open payment holding exactly its amount
+ * (amounts are unique, so every dynamic method with this sender can be searched). A payer who sent
+ * proof as well is still paid by the SMS. When a wallet payment of this provider owes exactly this
+ * amount and waits for its payer's TrxID, the money may be theirs: it is left for that TrxID or staff.
+ */
+async function matchQrPayment(sms: MatchableSms) {
+  const methods = await db.payMethod.findMany({ where: { kind: "QR", qrMode: "DYNAMIC", smsSender: { not: "" } }, select: { id: true, smsSender: true } });
+  const methodIds = [...new Set([sms.methodId!, ...methods.filter((m) => sameSender(m.smsSender, sms.sender)).map((m) => m.id)])];
+  const open = await db.payment.findMany({
+    where: { methodId: { in: methodIds }, payableMinor: sms.amountMinor, status: { in: ["PENDING", "EXPIRED", "REVIEW"] }, expiresAt: { gt: new Date(sms.receivedAt.getTime() - WAIT_FOR_SMS_MS) } },
+    orderBy: { createdAt: "asc" },
+  });
+  if (!open.length || (await walletPayerMayClaim(sms))) return false;
+  for (const payment of open) {
+    if (problemWith(payment, sms)) continue;
+    if (await settle(payment.id, sms, null, true, undefined, true)) return true;
+  }
+  return false;
+}
+
+/** A wallet payment of the SMS's provider, without an exact amount, owes exactly this much: its payer may type this SMS's TrxID. */
+async function walletPayerMayClaim(sms: MatchableSms) {
+  if (!sms.provider || !sms.amountMinor) return false;
+  const candidates = await db.payment.findMany({
+    where: { status: { in: ["PENDING", "EXPIRED"] }, methodId: null, payableMinor: null, wallet: { provider: sms.provider }, amountMinor: { lte: sms.amountMinor } },
+    select: { amountMinor: true, feeMinor: true },
+  });
+  return candidates.some((p) => dueMinor(p) === sms.amountMinor);
 }
 
 /** The SMS for a smart-paid payment arrived: link it. Less money than asked is reported to the owner. */

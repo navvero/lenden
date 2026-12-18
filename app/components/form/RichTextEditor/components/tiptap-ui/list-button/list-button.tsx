@@ -1,6 +1,6 @@
 import { tr } from "~/components/form/RichTextEditor/lib/i18n";
 
-import { forwardRef, useCallback } from "react";
+import { useCallback } from "react";
 
 // --- Lib ---
 import { parseShortcutKeys } from "~/components/form/RichTextEditor/lib/tiptap-utils";
@@ -44,68 +44,62 @@ function ListShortcutBadge({
  *
  * For custom button implementations, use the `useList` hook instead.
  */
-export const ListButton = forwardRef<HTMLButtonElement, ListButtonProps>(
-  (
-    {
-      editor: providedEditor,
-      type,
-      text,
-      hideWhenUnavailable = false,
-      onToggled,
-      showShortcut = false,
-      onClick,
-      children,
-      ...buttonProps
+export function ListButton({
+  editor: providedEditor,
+  type,
+  text,
+  hideWhenUnavailable = false,
+  onToggled,
+  showShortcut = false,
+  onClick,
+  children,
+  ref,
+  ...buttonProps
+}: ListButtonProps & { ref?: React.Ref<HTMLButtonElement> }) {
+  const { editor } = useTiptapEditor(providedEditor);
+  const { isVisible, canToggle, isActive, handleToggle, label, shortcutKeys, Icon } = useList({
+    editor,
+    type,
+    hideWhenUnavailable,
+    onToggled,
+  });
+
+  const handleClick = useCallback(
+    (event: React.MouseEvent<HTMLButtonElement>) => {
+      onClick?.(event);
+      if (event.defaultPrevented) return;
+      handleToggle();
     },
-    ref
-  ) => {
-    const { editor } = useTiptapEditor(providedEditor);
-    const { isVisible, canToggle, isActive, handleToggle, label, shortcutKeys, Icon } = useList({
-      editor,
-      type,
-      hideWhenUnavailable,
-      onToggled,
-    });
+    [handleToggle, onClick]
+  );
 
-    const handleClick = useCallback(
-      (event: React.MouseEvent<HTMLButtonElement>) => {
-        onClick?.(event);
-        if (event.defaultPrevented) return;
-        handleToggle();
-      },
-      [handleToggle, onClick]
-    );
-
-    if (!isVisible) {
-      return null;
-    }
-
-    return (
-      <Button
-        type="button"
-        variant="ghost"
-        data-active-state={isActive ? "on" : "off"}
-        role="button"
-        tabIndex={-1}
-        disabled={!canToggle}
-        data-disabled={!canToggle}
-        aria-label={tr(label)}
-        aria-pressed={isActive}
-        tooltip={tr(label)}
-        onClick={handleClick}
-        {...buttonProps}
-        ref={ref}
-      >
-        {children ?? (
-          <>
-            <Icon className="tiptap-button-icon" />
-            {text && <span className="tiptap-button-text">{text}</span>}
-            {showShortcut && <ListShortcutBadge type={type} shortcutKeys={shortcutKeys} />}
-          </>
-        )}
-      </Button>
-    );
+  if (!isVisible) {
+    return null;
   }
-);
 
-ListButton.displayName = "ListButton";
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      data-active-state={isActive ? "on" : "off"}
+      role="button"
+      tabIndex={-1}
+      disabled={!canToggle}
+      data-disabled={!canToggle}
+      aria-label={tr(label)}
+      aria-pressed={isActive}
+      tooltip={tr(label)}
+      onClick={handleClick}
+      {...buttonProps}
+      ref={ref}
+    >
+      {children ?? (
+        <>
+          <Icon className="tiptap-button-icon" />
+          {text && <span className="tiptap-button-text">{text}</span>}
+          {showShortcut && <ListShortcutBadge type={type} shortcutKeys={shortcutKeys} />}
+        </>
+      )}
+    </Button>
+  );
+}

@@ -1,5 +1,5 @@
 import { tr } from "~/components/form/RichTextEditor/lib/i18n";
-import { forwardRef, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Separator } from "~/components/form/RichTextEditor/components/tiptap-ui-primitive/separator";
 import { cn } from "~/components/form/RichTextEditor/lib/tiptap-utils";
 import { useMenuNavigation } from "~/components/form/RichTextEditor/hooks/use-menu-navigation";
@@ -74,36 +74,39 @@ const useToolbarNavigation = (toolbarRef: React.RefObject<HTMLDivElement | null>
   }, [selectedIndex, items]);
 };
 
-export const Toolbar = forwardRef<HTMLDivElement, ToolbarProps>(
-  ({ children, className, variant = "fixed", ...props }, ref) => {
-    const toolbarRef = useRef<HTMLDivElement>(null);
-    const composedRef = useComposedRef(toolbarRef, ref);
-    useToolbarNavigation(toolbarRef);
+export function Toolbar({
+  children,
+  className,
+  variant = "fixed",
+  ref,
+  ...props
+}: ToolbarProps & { ref?: React.Ref<HTMLDivElement> }) {
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const composedRef = useComposedRef(toolbarRef, ref);
+  useToolbarNavigation(toolbarRef);
 
-    return (
-      <div
-        ref={composedRef}
-        role="toolbar"
-        aria-label={tr("Formatting")}
-        data-variant={variant}
-        className={cn("tiptap-toolbar", className)}
-        {...props}
-      >
-        {children}
-      </div>
-    );
-  }
-);
-Toolbar.displayName = "Toolbar";
+  return (
+    <div
+      ref={composedRef}
+      role="toolbar"
+      aria-label={tr("Formatting")}
+      data-variant={variant}
+      className={cn("tiptap-toolbar", className)}
+      {...props}
+    >
+      {children}
+    </div>
+  );
+}
 
-export const ToolbarGroup = forwardRef<HTMLDivElement, BaseProps>(({ children, className, ...props }, ref) => (
-  <div ref={ref} role="group" className={cn("tiptap-toolbar-group", className)} {...props}>
-    {children}
-  </div>
-));
-ToolbarGroup.displayName = "ToolbarGroup";
+export function ToolbarGroup({ children, className, ref, ...props }: BaseProps & { ref?: React.Ref<HTMLDivElement> }) {
+  return (
+    <div ref={ref} role="group" className={cn("tiptap-toolbar-group", className)} {...props}>
+      {children}
+    </div>
+  );
+}
 
-export const ToolbarSeparator = forwardRef<HTMLDivElement, BaseProps>(({ ...props }, ref) => (
-  <Separator ref={ref} orientation="vertical" decorative {...props} />
-));
-ToolbarSeparator.displayName = "ToolbarSeparator";
+export function ToolbarSeparator({ ref, ...props }: BaseProps & { ref?: React.Ref<HTMLDivElement> }) {
+  return <Separator ref={ref} orientation="vertical" decorative {...props} />;
+}

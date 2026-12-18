@@ -6,6 +6,8 @@ import { z } from "zod";
 import type { Route } from "./+types/sms";
 import { AddButton, EmptyRow, FormError, PageHeader, Pager, Pill, SearchBox, Select, smallBtn, Table, tabClass, tabsNav, tone } from "~/components/admin/ui";
 import { Modal } from "~/components/ui/Modal";
+import { MethodBadge } from "~/components/methods/MethodBadge";
+import { shownTrxId } from "~/lib/sms-parser";
 import { ProviderBadge } from "~/components/wallet/ProviderBadge";
 import type { Prisma } from "~/generated/prisma/client";
 import { okToast, requireStaff } from "~/lib/admin.server";
@@ -56,7 +58,7 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
       orderBy: { receivedAt: "desc" },
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
-      include: { wallet: { select: { label: true, logoUrl: true } }, device: { select: { name: true } }, addedBy: { select: { name: true } }, payment: { select: { id: true } } },
+      include: { wallet: { select: { label: true, logoUrl: true } }, method: { select: { label: true, logoUrl: true } }, device: { select: { name: true } }, addedBy: { select: { name: true } }, payment: { select: { id: true } } },
     }),
     db.walletSms.count({ where }),
   ]);
@@ -68,12 +70,13 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
       id: s.id,
       provider: s.provider,
       wallet: s.wallet,
+      method: s.method,
       sender: s.sender,
       body: s.body,
       receivedAt: s.receivedAt.toISOString(),
       status: s.status,
       amountMinor: s.amountMinor,
-      trxId: s.trxId,
+      trxId: shownTrxId(s.trxId),
       payerNumber: s.payerNumber,
       held: s.needsReview && s.status === "PARSED",
       balanceMinor: s.balanceMinor,
@@ -229,10 +232,15 @@ export default function SmsInbox({ loaderData, actionData }: Route.ComponentProp
                 <div className="text-caption text-muted">{x.source ? (x.byStaff ? `${s.byStaff}: ${x.source}` : x.source) : x.sender}</div>
               </td>
               <td>
-                {x.provider ? (
+                {x.provider && (x.wallet || !x.method) ? (
                   <span className="flex items-center gap-xs">
                     <ProviderBadge provider={x.provider} logoUrl={x.wallet?.logoUrl} size="sm" />
                     <span className="text-body-sm">{x.wallet?.label ?? <span className="text-warning-ink">{s.noWallet}</span>}</span>
+                  </span>
+                ) : x.method ? (
+                  <span className="flex items-center gap-xs">
+                    <MethodBadge kind="QR" logoUrl={x.method.logoUrl} label={x.method.label} size="sm" />
+                    <span className="text-body-sm">{x.method.label}</span>
                   </span>
                 ) : (
                   <span className="text-caption text-muted">{x.sender}</span>

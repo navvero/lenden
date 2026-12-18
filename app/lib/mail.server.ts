@@ -1,5 +1,6 @@
 import type { Role } from "~/generated/prisma/enums";
 import { db } from "./db.server";
+import { shownTrxId } from "./sms-parser";
 import { waitingWhere } from "./payment-state";
 import { formatDate, formatDateTime, formatNumber, formatPrice } from "./format";
 import { getDictionary, interpolate, localizePath, type Locale } from "./i18n";
@@ -207,7 +208,7 @@ export async function sendSmsHeldEmail(smsId: string) {
   const rows: [string, string][] = [
     ...(sms.wallet ? [[m.wallet, walletName(sms.wallet)] as [string, string]] : []),
     [m.amount, sms.amountMinor != null ? formatPrice(sms.amountMinor, ol) : "—"],
-    [m.trxId, sms.trxId ?? "—"],
+    [m.trxId, shownTrxId(sms.trxId) ?? "—"],
     [m.smsBalance, sms.balanceMinor != null ? formatPrice(sms.balanceMinor, ol) : "—"],
     [m.expected, sms.expectedBalanceMinor != null ? formatPrice(sms.expectedBalanceMinor, ol) : m.unknown],
   ];

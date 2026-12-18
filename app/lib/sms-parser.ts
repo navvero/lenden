@@ -103,3 +103,50 @@ export function parseSms(provider: WalletProvider, rawBody: string): ParsedSms |
     balanceMinor: toMinor(BALANCE.exec(body)?.[1]),
   };
 }
+
+type CreditSms = { amountMinor: number; trxId: string | null; balanceMinor: number | null };
+
+/** Money in, in English or Bangla (bank SMS: "credited", "deposited"; "টাকা জমা হয়েছে"). */
+const CREDIT_IN = [/\bdeposited\b/i, /জমা\s*হয়েছে/, /পেয়েছেন/, /গ্রহণ\s*করেছেন/];
+/** Money out in Bangla, on top of `OUTGOING`. */
+const DEBIT_BN = [/পাঠিয়েছেন/, /কাটা\s*হয়েছে/, /উত্তোলন/, /খরচ/];
+/** Offers that say "credited" without money arriving from a payer. */
+const PROMO = /\b(?:cashback|bonus|reward|offer|promo|discount|coupon|points?)\b|ক্যাশব্যাক|বোনাস|অফার/i;
+/** Amounts that aren't what arrived: the balance, limits, fees, charges. */
+const NOT_THE_AMOUNT = /\b(?:balance|bal|avl|available|limit|fee|charge|charges|vat|cost)\b[^\d]{0,16}$|ব্যালেন্স[^\d]{0,16}$|চার্জ[^\d]{0,16}$/i;
+/** Words next to the amount that arrived. */
+const NEAR_BEFORE = /\b(?:amount|amt|credited|deposited|received|cash[\s-]?in)\b[^\d]{0,24}$|জমা[^\d]{0,16}$/i;
+const NEAR_AFTER = /^[^\d]{0,24}?(?:\b(?:credited|deposited|received)\b|জমা|এসেছে)/i;
+const CANDIDATES = [
+  new RegExp(String.raw`(?:Tk|BDT|৳)\.?\s*${MONEY}`, "gi"),
+  new RegExp(String.raw`${MONEY}\s*(?:Tk|BDT|Taka|টাকা)`, "gi"),
+  new RegExp(String.raw`\bAmount\s*:?\s*${MONEY}`, "gi"),
+];
+
+/**
+ * Reads any bank's or wallet's money-received SMS for a dynamic Bangla QR: only the amount is
+ * needed there, because each payment's amount is unique. It must say money came in, not that it
+ * went out, and not be an offer. The amount is the one next to "amount"/"credited"/"received"/
+ * "জমা", else the first Tk/BDT amount that isn't the balance, a fee or a charge. The TrxID and
+ * balance are kept when the SMS has them.
+ */
+export function parseCreditSms(rawBody: string): CreditSms | null {
+  const body = asciiDigits(rawBody).replace(/\s+/g, " ").trim();
+  const incoming = INCOMING.some((r) => r.test(body)) || CREDIT_IN.some((r) => r.test(body));
+  if (!incoming || OUTGOING.some((r) => r.test(body)) || DEBIT_BN.some((r) => r.test(body)) || PROMO.test(body)) return null;
+  const found = CANDIDATES.flatMap((pattern) => [...body.matchAll(pattern)].map((m) => ({ index: m.index ?? 0, end: (m.index ?? 0) + m[0].length, minor: toMinor(m[1]) })))
+    .filter((c): c is { index: number; end: number; minor: number } => Boolean(c.minor) && !NOT_THE_AMOUNT.test(body.slice(Math.max(0, c.index - 24), c.index)))
+    .sort((x, y) => x.index - y.index);
+  const near = found.find((c) => NEAR_BEFORE.test(body.slice(Math.max(0, c.index - 30), c.index)) || NEAR_AFTER.test(body.slice(c.end, c.end + 30)));
+  const amountMinor = (near ?? found[0])?.minor;
+  if (!amountMinor) return null;
+  return { amountMinor, trxId: TRX_ID.exec(body)?.[1]?.toUpperCase() ?? null, balanceMinor: toMinor(BALANCE.exec(body)?.[1]) };
+}
+
+/** Same sender id? (ignores case, spaces, dashes and underscores, as `providerFromSender` does) */
+export const sameSender = (a: string, b: string) => Boolean(a.trim()) && squash(a) === squash(b);
+
+/** Money-received SMS without a TrxID (many bank SMS) are stored under an internal key with this prefix; it is never shown or sent as a TrxID. */
+export const SMS_KEY_PREFIX = "SMS-";
+/** The SMS's TrxID as people should see it: null for the internal key. */
+export const shownTrxId = (trxId: string | null | undefined) => (trxId && !trxId.startsWith(SMS_KEY_PREFIX) ? trxId : null);

@@ -1,4 +1,4 @@
-import { forwardRef, Fragment, useMemo } from "react";
+import { Fragment, useMemo } from "react";
 
 // --- Tiptap UI Primitive ---
 import {
@@ -36,45 +36,51 @@ const ShortcutDisplay: React.FC<{ shortcuts: string[] }> = ({ shortcuts }) => {
   );
 };
 
-export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, children, tooltip, showTooltip = true, shortcutKeys, variant, size, ...props }, ref) => {
-    const shortcuts = useMemo<string[]>(() => parseShortcutKeys({ shortcutKeys }), [shortcutKeys]);
+export function Button({
+  className,
+  children,
+  tooltip,
+  showTooltip = true,
+  shortcutKeys,
+  variant,
+  size,
+  ref,
+  ...props
+}: ButtonProps & { ref?: React.Ref<HTMLButtonElement> }) {
+  const shortcuts = useMemo<string[]>(() => parseShortcutKeys({ shortcutKeys }), [shortcutKeys]);
 
-    if (!tooltip || !showTooltip) {
-      return (
-        <button
-          data-slot="tiptap-button"
-          className={cn("tiptap-button", className)}
-          ref={ref}
-          data-style={variant}
-          data-size={size}
-          {...props}
-        >
-          {children}
-        </button>
-      );
-    }
-
+  if (!tooltip || !showTooltip) {
     return (
-      <Tooltip delay={200}>
-        <TooltipTrigger
-          data-slot="tiptap-button"
-          className={cn("tiptap-button", className)}
-          ref={ref}
-          data-style={variant}
-          data-size={size}
-          {...props}
-        >
-          {children}
-        </TooltipTrigger>
-        <TooltipContent>
-          {tooltip}
-          <ShortcutDisplay shortcuts={shortcuts} />
-        </TooltipContent>
-      </Tooltip>
+      <button
+        data-slot="tiptap-button"
+        className={cn("tiptap-button", className)}
+        ref={ref}
+        data-style={variant}
+        data-size={size}
+        {...props}
+      >
+        {children}
+      </button>
     );
   }
-);
 
-Button.displayName = "Button";
+  return (
+    <Tooltip delay={200}>
+      <TooltipTrigger
+        data-slot="tiptap-button"
+        className={cn("tiptap-button", className)}
+        ref={ref}
+        data-style={variant}
+        data-size={size}
+        {...props}
+      >
+        {children}
+      </TooltipTrigger>
+      <TooltipContent>
+        {tooltip}
+        <ShortcutDisplay shortcuts={shortcuts} />
+      </TooltipContent>
+    </Tooltip>
+  );
+}
 

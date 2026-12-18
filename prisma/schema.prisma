@@ -232,11 +232,16 @@ model WalletSms {
   expectedBalanceMinor Int?
   /// Staff who typed it in (null when a device sent it).
   addedById    String?
+  /// The dynamic Bangla QR method whose account this SMS is from (matched by its sender id).
+  methodId     String?
+  /// One copy per SMS of a dynamic QR account without a wallet provider: method id + TrxID (or the internal key).
+  dedupeKey    String?         @unique
   createdAt    DateTime        @default(now())
 
   device  Device?  @relation(fields: [deviceId], references: [id], onDelete: SetNull)
   wallet  Wallet?  @relation(fields: [walletId], references: [id], onDelete: SetNull)
   addedBy User?    @relation(fields: [addedById], references: [id], onDelete: SetNull)
+  method  PayMethod? @relation(fields: [methodId], references: [id], onDelete: SetNull)
   payment Payment?
 
   @@unique([provider, trxId])
@@ -252,6 +257,14 @@ enum MethodKind {
   QR
 }
 
+/// How a Bangla QR method works. STATIC: the payer scans the uploaded QR, types the amount and sends
+/// proof for staff to check. DYNAMIC: checkout shows a QR with the payment's exact amount and the
+/// received-money SMS of the account behind it pays the payment.
+enum QrMode {
+  STATIC
+  DYNAMIC
+}
+
 /**
  * A way to pay that staff check by hand: a bank account or a Bangla QR code. The payer sends the
  * money, fills in `fields` and uploads proof; the payment waits in REVIEW.
@@ -264,6 +277,11 @@ model PayMethod {
   logoUrl        String?
   /// The QR code image payers scan (QR methods).
   qrUrl          String?
+  qrMode         QrMode     @default(STATIC)
+  /// The text inside the uploaded QR (EMVCo), read when a DYNAMIC method is saved; checkout adds the amount to it.
+  qrPayload      String?
+  /// Sender id of the SMS the QR's account gets when money arrives (DYNAMIC), e.g. "bKash" or the bank's.
+  smsSender      String     @default("")
   bankName       String     @default("")
   accountName    String     @default("")
   accountNumber  String     @default("")
@@ -285,6 +303,7 @@ model PayMethod {
   updatedAt      DateTime   @updatedAt
 
   payments Payment[]
+  sms      WalletSms[]
 }
 
 // ─── Payments ───────────────────────────────────────────────────
@@ -384,7 +403,7 @@ model Payment {
   @@index([walletId, submittedPayer])
   @@index([walletId, status, payableMinor])
   @@index([walletId, awaitingSms])
-  @@index([methodId])
+  @@index([methodId, status, payableMinor])
   @@index([customerId])
   @@index([createdAt])
 }

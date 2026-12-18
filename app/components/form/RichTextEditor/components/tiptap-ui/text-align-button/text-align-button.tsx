@@ -1,6 +1,6 @@
 import { tr } from "~/components/form/RichTextEditor/lib/i18n";
 
-import { forwardRef, useCallback } from "react";
+import { useCallback } from "react";
 
 // --- Lib ---
 import { parseShortcutKeys } from "~/components/form/RichTextEditor/lib/tiptap-utils";
@@ -57,71 +57,65 @@ function TextAlignShortcutBadge({
  *
  * For custom button implementations, use the `useTextAlign` hook instead.
  */
-export const TextAlignButton = forwardRef<HTMLButtonElement, TextAlignButtonProps>(
-  (
-    {
-      editor: providedEditor,
-      align,
-      text,
-      hideWhenUnavailable = false,
-      onAligned,
-      showShortcut = false,
-      onClick,
-      icon: CustomIcon,
-      children,
-      ...buttonProps
+export function TextAlignButton({
+  editor: providedEditor,
+  align,
+  text,
+  hideWhenUnavailable = false,
+  onAligned,
+  showShortcut = false,
+  onClick,
+  icon: CustomIcon,
+  children,
+  ref,
+  ...buttonProps
+}: TextAlignButtonProps & { ref?: React.Ref<HTMLButtonElement> }) {
+  const { editor } = useTiptapEditor(providedEditor);
+  const { isVisible, handleTextAlign, label, canAlign, isActive, Icon, shortcutKeys } = useTextAlign({
+    editor,
+    align,
+    hideWhenUnavailable,
+    onAligned,
+  });
+
+  const handleClick = useCallback(
+    (event: React.MouseEvent<HTMLButtonElement>) => {
+      onClick?.(event);
+      if (event.defaultPrevented) return;
+      handleTextAlign();
     },
-    ref
-  ) => {
-    const { editor } = useTiptapEditor(providedEditor);
-    const { isVisible, handleTextAlign, label, canAlign, isActive, Icon, shortcutKeys } = useTextAlign({
-      editor,
-      align,
-      hideWhenUnavailable,
-      onAligned,
-    });
+    [handleTextAlign, onClick]
+  );
 
-    const handleClick = useCallback(
-      (event: React.MouseEvent<HTMLButtonElement>) => {
-        onClick?.(event);
-        if (event.defaultPrevented) return;
-        handleTextAlign();
-      },
-      [handleTextAlign, onClick]
-    );
-
-    if (!isVisible) {
-      return null;
-    }
-
-    const RenderIcon = CustomIcon ?? Icon;
-
-    return (
-      <Button
-        type="button"
-        disabled={!canAlign}
-        variant="ghost"
-        data-active-state={isActive ? "on" : "off"}
-        data-disabled={!canAlign}
-        role="button"
-        tabIndex={-1}
-        aria-label={tr(label)}
-        aria-pressed={isActive}
-        tooltip={tr(label)}
-        onClick={handleClick}
-        {...buttonProps}
-        ref={ref}
-      >
-        {children ?? (
-          <>
-            <RenderIcon className="tiptap-button-icon" />
-            {text && <span className="tiptap-button-text">{text}</span>}
-            {showShortcut && <TextAlignShortcutBadge align={align} shortcutKeys={shortcutKeys} />}
-          </>
-        )}
-      </Button>
-    );
+  if (!isVisible) {
+    return null;
   }
-);
 
-TextAlignButton.displayName = "TextAlignButton";
+  const RenderIcon = CustomIcon ?? Icon;
+
+  return (
+    <Button
+      type="button"
+      disabled={!canAlign}
+      variant="ghost"
+      data-active-state={isActive ? "on" : "off"}
+      data-disabled={!canAlign}
+      role="button"
+      tabIndex={-1}
+      aria-label={tr(label)}
+      aria-pressed={isActive}
+      tooltip={tr(label)}
+      onClick={handleClick}
+      {...buttonProps}
+      ref={ref}
+    >
+      {children ?? (
+        <>
+          <RenderIcon className="tiptap-button-icon" />
+          {text && <span className="tiptap-button-text">{text}</span>}
+          {showShortcut && <TextAlignShortcutBadge align={align} shortcutKeys={shortcutKeys} />}
+        </>
+      )}
+    </Button>
+  );
+}

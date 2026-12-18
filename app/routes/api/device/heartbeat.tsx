@@ -4,6 +4,7 @@ import { apiError, apiOk, methodNotAllowed, readJson } from "~/lib/api.server";
 import { db } from "~/lib/db.server";
 import { authenticateDevice } from "~/lib/devices.server";
 import { getSenderMap } from "~/lib/settings.server";
+import { qrSenders } from "~/lib/sms.server";
 
 const schema = z.object({ battery: z.number().int().min(0).max(100).optional(), appVersion: z.string().trim().max(40).optional() });
 
@@ -20,7 +21,7 @@ export async function action({ request }: Route.ActionArgs) {
     where: { id: device.id },
     data: { ...(body.battery !== undefined ? { battery: body.battery } : {}), ...(body.appVersion ? { appVersion: body.appVersion } : {}) },
   });
-  return apiOk({ ok: true, serverTime: new Date().toISOString(), senders: [...new Set(Object.values(await getSenderMap()).flat())] });
+  return apiOk({ ok: true, serverTime: new Date().toISOString(), senders: [...new Set([...Object.values(await getSenderMap()).flat(), ...(await qrSenders())])] });
 }
 
 export const loader = methodNotAllowed;

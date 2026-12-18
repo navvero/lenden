@@ -18,8 +18,12 @@ import { PROVIDER_NAMES } from "~/lib/wallets";
 export async function loader({ request, params }: Route.LoaderArgs) {
   const locale = requireLocale(params);
   await requireStaff(request);
-  const wallets = await db.wallet.findMany({ orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { id: true, provider: true, label: true } });
-  return { locale, wallets };
+  const [wallets, methods] = await Promise.all([
+    db.wallet.findMany({ orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { id: true, provider: true, label: true } }),
+    // Dynamic Bangla QR accounts: their SMS (often a bank's) pay QR payments.
+    db.payMethod.findMany({ where: { kind: "QR", qrMode: "DYNAMIC" }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { id: true, label: true } }),
+  ]);
+  return { locale, wallets, methods };
 }
 
 const schema = z.object({
@@ -35,9 +39,18 @@ export async function action({ request, params }: Route.ActionArgs) {
   const user = await requireStaff(request);
   const parsed = schema.safeParse(Object.fromEntries(await request.formData()));
   if (!parsed.success) return data({ error: t.admin.sms.pasteError }, { status: 400 });
+  const at = parsed.data.receivedAt ? zonedTime(parsed.data.receivedAt, await viewerTimeZone(request)) : null;
+  const s = t.admin.sms;
+  // "qr:<id>": an SMS of a dynamic Bangla QR method's account.
+  if (parsed.data.walletId.startsWith("qr:")) {
+    const method = await db.payMethod.findFirst({ where: { id: parsed.data.walletId.slice(3), kind: "QR", qrMode: "DYNAMIC" } });
+    if (!method) return data({ error: t.errors.invalid }, { status: 400 });
+    const saved = await recordSms({ sender: method.smsSender || method.label, methodId: method.id, body: parsed.data.body, receivedAt: sanitizeReceivedAt(at), addedById: user.id });
+    if (saved.result === "duplicate") return data({ error: s.duplicate }, { status: 409 });
+    return redirectToast(request, localizePath("/admin/sms", locale), saved.parsed ? s.addedParsed : interpolate(s.addedIgnored, { provider: method.label }));
+  }
   const wallet = await db.wallet.findUnique({ where: { id: parsed.data.walletId } });
   if (!wallet) return data({ error: t.errors.invalid }, { status: 400 });
-  const at = parsed.data.receivedAt ? zonedTime(parsed.data.receivedAt, await viewerTimeZone(request)) : null;
   const saved = await recordSms({
     sender: PROVIDER_SENDERS[wallet.provider][0],
     provider: wallet.provider,
@@ -46,7 +59,6 @@ export async function action({ request, params }: Route.ActionArgs) {
     receivedAt: sanitizeReceivedAt(at),
     addedById: user.id,
   });
-  const s = t.admin.sms;
   if (saved.result === "duplicate") return data({ error: s.duplicate }, { status: 409 });
   return redirectToast(request, localizePath("/admin/sms", locale), saved.parsed ? s.addedParsed : interpolate(s.addedIgnored, { provider: PROVIDER_NAMES[wallet.provider] }));
 }
@@ -60,7 +72,7 @@ export default function SmsNew({ loaderData, actionData }: Route.ComponentProps)
     <div>
       <PageHeader title={s.add} description={s.addHint} back={{ to: "/admin/sms", label: t.admin.nav.sms }} />
       <FormError message={actionData?.error} />
-      {loaderData.wallets.length ? (
+      {loaderData.wallets.length || loaderData.methods.length ? (
         <Form method="post">
           <Panel>
             <FormSection title={s.smsSection} description={s.smsSectionHint}>
@@ -68,6 +80,11 @@ export default function SmsNew({ loaderData, actionData }: Route.ComponentProps)
                 {loaderData.wallets.map((w) => (
                   <option key={w.id} value={w.id}>
                     {PROVIDER_NAMES[w.provider]} · {w.label}
+                  </option>
+                ))}
+                {loaderData.methods.map((m) => (
+                  <option key={m.id} value={`qr:${m.id}`}>
+                    {t.admin.methods.kinds.QR} · {m.label}
                   </option>
                 ))}
               </Select>

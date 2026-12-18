@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { Route } from "./+types/payment";
 import { EmptyRow, Field, FormError, PageHeader, Panel, paymentTone, Pill, smallBtn, smallPrimary, Table, TextArea, webhookTone, tone } from "~/components/admin/ui";
 import { MethodBadge } from "~/components/methods/MethodBadge";
+import { shownTrxId } from "~/lib/sms-parser";
 import { ConfirmButton } from "~/components/ui/Confirm";
 import { CopyButton } from "~/components/ui/CopyButton";
 import { ProviderBadge } from "~/components/wallet/ProviderBadge";
@@ -52,7 +53,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
         where: { status: "PARSED", needsReview: false, payment: null, amountMinor: { gte: payment.amountMinor + payment.feeMinor }, receivedAt: { gte: new Date(payment.createdAt.getTime() - 7 * 86400000) } },
         orderBy: { receivedAt: "desc" },
         take: 20,
-        include: { wallet: { select: { label: true, logoUrl: true } } },
+        include: { wallet: { select: { label: true, logoUrl: true } }, method: { select: { label: true, logoUrl: true } } },
       })
     : [];
   return {
@@ -100,10 +101,12 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     events: payment.events.map((e) => ({ id: e.id, type: e.type, trxId: e.trxId, note: e.note, by: e.user?.name ?? null, at: e.createdAt.toISOString() })),
     candidates: candidates.map((s) => ({
       id: s.id,
-      provider: s.provider!,
+      provider: s.provider,
       wallet: s.wallet,
+      method: s.method,
+      sender: s.sender,
       amountMinor: s.amountMinor!,
-      trxId: s.trxId!,
+      trxId: shownTrxId(s.trxId),
       payerNumber: s.payerNumber,
       receivedAt: s.receivedAt.toISOString(),
     })),
@@ -372,13 +375,20 @@ export default function PaymentDetail({ loaderData, actionData }: Route.Componen
                   <tr key={s.id}>
                     <td className="whitespace-nowrap">{formatDateTime(s.receivedAt, locale, timeZone)}</td>
                     <td>
-                      <span className="flex items-center gap-xs">
-                        <ProviderBadge provider={s.provider} logoUrl={s.wallet?.logoUrl} size="sm" />
-                        <span className="text-body-sm">{s.wallet?.label ?? PROVIDER_NAMES[s.provider]}</span>
-                      </span>
+                      {s.provider ? (
+                        <span className="flex items-center gap-xs">
+                          <ProviderBadge provider={s.provider} logoUrl={s.wallet?.logoUrl} size="sm" />
+                          <span className="text-body-sm">{s.wallet?.label ?? PROVIDER_NAMES[s.provider]}</span>
+                        </span>
+                      ) : (
+                        <span className="flex items-center gap-xs">
+                          <MethodBadge kind="QR" logoUrl={s.method?.logoUrl} label={s.method?.label ?? s.sender} size="sm" />
+                          <span className="text-body-sm">{s.method?.label ?? s.sender}</span>
+                        </span>
+                      )}
                     </td>
                     <td className="whitespace-nowrap font-semibold">{formatPrice(s.amountMinor, locale)}</td>
-                    <td className="text-code">{s.trxId}</td>
+                    <td className="text-code">{s.trxId ?? "—"}</td>
                     <td className="whitespace-nowrap text-code">{s.payerNumber ? formatPhone(s.payerNumber, locale) : "—"}</td>
                     <td>
                       <Form method="post" className="flex justify-end">

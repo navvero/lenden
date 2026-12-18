@@ -1,6 +1,6 @@
 import { tr } from "~/components/form/RichTextEditor/lib/i18n";
 
-import { forwardRef, useCallback, useState } from "react";
+import { useCallback, useState } from "react";
 
 // --- Icons ---
 import { ChevronDownIcon } from "~/components/form/RichTextEditor/components/tiptap-icons/chevron-down-icon";
@@ -40,81 +40,75 @@ interface HeadingDropdownMenuProps extends Omit<ButtonProps, "type">, UseHeading
  *
  * For custom dropdown implementations, use the `useHeadingDropdownMenu` hook instead.
  */
-export const HeadingDropdownMenu = forwardRef<HTMLButtonElement, HeadingDropdownMenuProps>(
-  (
-    {
-      editor: providedEditor,
-      levels = [1, 2, 3, 4, 5, 6],
-      hideWhenUnavailable = false,
-      onOpenChange,
-      children,
-      modal = true,
-      ...buttonProps
+export function HeadingDropdownMenu({
+  editor: providedEditor,
+  levels = [1, 2, 3, 4, 5, 6],
+  hideWhenUnavailable = false,
+  onOpenChange,
+  children,
+  modal = true,
+  ref,
+  ...buttonProps
+}: HeadingDropdownMenuProps & { ref?: React.Ref<HTMLButtonElement> }) {
+  const { editor } = useTiptapEditor(providedEditor);
+  const [isOpen, setIsOpen] = useState<boolean>(false);
+  const { isVisible, isActive, canToggle, Icon } = useHeadingDropdownMenu({
+    editor,
+    levels,
+    hideWhenUnavailable,
+  });
+
+  const handleOpenChange = useCallback(
+    (open: boolean) => {
+      if (!editor || !canToggle) return;
+      setIsOpen(open);
+      onOpenChange?.(open);
     },
-    ref
-  ) => {
-    const { editor } = useTiptapEditor(providedEditor);
-    const [isOpen, setIsOpen] = useState<boolean>(false);
-    const { isVisible, isActive, canToggle, Icon } = useHeadingDropdownMenu({
-      editor,
-      levels,
-      hideWhenUnavailable,
-    });
+    [canToggle, editor, onOpenChange]
+  );
 
-    const handleOpenChange = useCallback(
-      (open: boolean) => {
-        if (!editor || !canToggle) return;
-        setIsOpen(open);
-        onOpenChange?.(open);
-      },
-      [canToggle, editor, onOpenChange]
-    );
-
-    if (!isVisible) {
-      return null;
-    }
-
-    return (
-      <DropdownMenu modal={modal} open={isOpen} onOpenChange={handleOpenChange}>
-        <DropdownMenuTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            data-active-state={isActive ? "on" : "off"}
-            role="button"
-            tabIndex={-1}
-            disabled={!canToggle}
-            data-disabled={!canToggle}
-            aria-label={tr("Format text as heading")}
-            aria-pressed={isActive}
-            tooltip={tr("Heading")}
-            {...buttonProps}
-            ref={ref}
-          >
-            {children ? (
-              children
-            ) : (
-              <>
-                <Icon className="tiptap-button-icon" />
-                <ChevronDownIcon className="tiptap-button-dropdown-small" />
-              </>
-            )}
-          </Button>
-        </DropdownMenuTrigger>
-
-        <DropdownMenuContent align="start">
-          <DropdownMenuGroup>
-            {levels.map((level) => (
-              <DropdownMenuItem key={`heading-${level}`} asChild>
-                <HeadingButton editor={editor} level={level} text={`Heading ${level}`} showTooltip={false} />
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    );
+  if (!isVisible) {
+    return null;
   }
-);
 
-HeadingDropdownMenu.displayName = "HeadingDropdownMenu";
+  return (
+    <DropdownMenu modal={modal} open={isOpen} onOpenChange={handleOpenChange}>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          data-active-state={isActive ? "on" : "off"}
+          role="button"
+          tabIndex={-1}
+          disabled={!canToggle}
+          data-disabled={!canToggle}
+          aria-label={tr("Format text as heading")}
+          aria-pressed={isActive}
+          tooltip={tr("Heading")}
+          {...buttonProps}
+          ref={ref}
+        >
+          {children ? (
+            children
+          ) : (
+            <>
+              <Icon className="tiptap-button-icon" />
+              <ChevronDownIcon className="tiptap-button-dropdown-small" />
+            </>
+          )}
+        </Button>
+      </DropdownMenuTrigger>
+
+      <DropdownMenuContent align="start">
+        <DropdownMenuGroup>
+          {levels.map((level) => (
+            <DropdownMenuItem key={`heading-${level}`} asChild>
+              <HeadingButton editor={editor} level={level} text={`Heading ${level}`} showTooltip={false} />
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
 

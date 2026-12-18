@@ -150,7 +150,8 @@ export async function submitProof(open: Payment, method: PayMethod, form: FormDa
       status: "REVIEW",
       methodId: method.id,
       walletId: null,
-      payableMinor: null,
+      // A dynamic QR's amount stays reserved: the payer sending proof may already have sent it, and its SMS still pays.
+      payableMinor: method.kind === "QR" && method.qrMode === "DYNAMIC" && payment.methodId === method.id ? undefined : null,
       submittedTrxId: null,
       submittedPayer: null,
       submission: { fields: submitted } as Prisma.InputJsonObject,

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Prisma } from "~/generated/prisma/client";
 import type { WalletProvider } from "~/generated/prisma/enums";
 import { db } from "./db.server";
@@ -5,7 +6,7 @@ import { alertOwner } from "./notify.server";
 import { queueEmail, sendSmsHeldEmail } from "./mail.server";
 import { matchIncomingSms } from "./payments.server";
 import { getSenderMap } from "./settings.server";
-import { parseSms, providerFromSender } from "./sms-parser";
+import { parseCreditSms, parseSms, providerFromSender, sameSender, SMS_KEY_PREFIX } from "./sms-parser";
 
 type IncomingSms = {
   sender: string;
@@ -15,6 +16,8 @@ type IncomingSms = {
   deviceId?: string | null;
   /** Staff typing an SMS in: the provider they chose (the sender id may be anything). */
   provider?: WalletProvider | null;
+  /** Staff typing in an SMS of a dynamic Bangla QR account: the method they chose. */
+  methodId?: string | null;
   walletId?: string | null;
   addedById?: string | null;
 };
@@ -35,6 +38,63 @@ async function walletFor(provider: WalletProvider, deviceId: string | null | und
   return all.length === 1 && (!all[0].deviceId || !deviceId || all[0].deviceId === deviceId) ? all[0].id : null;
 }
 
+/** The active dynamic Bangla QR method whose account's SMS come from this sender, if any (matching then searches every method with this sender). */
+async function qrMethodFor(sender: string) {
+  const methods = await db.payMethod.findMany({ where: { kind: "QR", qrMode: "DYNAMIC", isActive: true, smsSender: { not: "" } }, select: { id: true, smsSender: true } });
+  return methods.find((m) => sameSender(m.smsSender, sender)) ?? null;
+}
+
+/** Senders whose SMS the phones should forward for dynamic Bangla QR methods (added to the heartbeat's list). */
+export async function qrSenders() {
+  const methods = await db.payMethod.findMany({ where: { kind: "QR", qrMode: "DYNAMIC", isActive: true, smsSender: { not: "" } }, select: { smsSender: true } });
+  return methods.map((m) => m.smsSender);
+}
+
+/**
+ * An id for a money-received SMS without a TrxID (many bank SMS): the same SMS reported twice (app
+ * retry, two phones) gets the same one; the same wording at another minute is another SMS.
+ */
+const smsKey = (sender: string, body: string, receivedAt: Date) =>
+  `${SMS_KEY_PREFIX}${createHash("sha256").update(`${sender.toLowerCase()}|${body.replace(/\s+/g, " ").trim()}|${receivedAt.toISOString().slice(0, 16)}`).digest("hex").slice(0, 12).toUpperCase()}`;
+
+/**
+ * A dynamic Bangla QR account's SMS that the wallet reader can't read (bank SMS, no TrxID): read
+ * the amount with the general reader and store it, tied to the method, so it can pay that method's
+ * payment with exactly this amount.
+ */
+async function recordQrSms(input: IncomingSms, methodId: string) {
+  const credit = parseCreditSms(input.body);
+  if (!credit) return null;
+  const trxId = credit.trxId ?? smsKey(input.sender, input.body, input.receivedAt);
+  const dedupeKey = `${methodId}:${trxId}`;
+  const existing = await db.walletSms.findUnique({ where: { dedupeKey }, select: { id: true } });
+  if (existing) return { result: "duplicate" as const, id: existing.id, parsed: true };
+  const sms = await db.walletSms
+    .create({
+      data: {
+        deviceId: input.deviceId ?? null,
+        methodId,
+        dedupeKey,
+      sender: input.sender.slice(0, 40),
+      body: input.body.slice(0, 1000),
+      receivedAt: input.receivedAt,
+      status: "PARSED",
+      amountMinor: credit.amountMinor,
+      trxId,
+        balanceMinor: credit.balanceMinor,
+        addedById: input.addedById ?? null,
+      },
+    })
+    .catch(async (error) => {
+      // Two copies arriving at the same moment: the unique key keeps one.
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return null;
+      throw error;
+    });
+  if (!sms) return { result: "duplicate" as const, id: (await db.walletSms.findUniqueOrThrow({ where: { dedupeKey }, select: { id: true } })).id, parsed: true };
+  await afterParsed(sms.id, Boolean(input.addedById));
+  return { result: "created" as const, id: sms.id, parsed: true };
+}
+
 /**
  * Parse and store one SMS. An SMS whose provider + TrxID is already stored (e.g. sent twice by
  * the app, or by two phones) is a duplicate and is not stored again.
@@ -42,6 +102,15 @@ async function walletFor(provider: WalletProvider, deviceId: string | null | und
 export async function recordSms(input: IncomingSms): Promise<{ result: "created" | "duplicate"; id: string; parsed: boolean }> {
   const provider = input.provider ?? providerFromSender(input.sender, await getSenderMap());
   const parsed = provider ? parseSms(provider, input.body) : null;
+  const qrMethod = input.methodId ? { id: input.methodId } : input.provider ? null : await qrMethodFor(input.sender);
+  if (input.methodId) {
+    const stored = await recordQrSms(input, input.methodId);
+    if (stored) return stored;
+  }
+  if (!parsed && qrMethod) {
+    const stored = await recordQrSms(input, qrMethod.id);
+    if (stored) return stored;
+  }
   if (parsed) {
     const existing = await db.walletSms.findUnique({ where: { provider_trxId: { provider: parsed.provider, trxId: parsed.trxId } }, select: { id: true } });
     if (existing) return { result: "duplicate", id: existing.id, parsed: true };
@@ -52,6 +121,7 @@ export async function recordSms(input: IncomingSms): Promise<{ result: "created"
       data: {
         deviceId: input.deviceId ?? null,
         walletId,
+        methodId: parsed ? (qrMethod?.id ?? null) : (input.methodId ?? null),
         provider,
         sender: input.sender.slice(0, 40),
         body: input.body.slice(0, 1000),
@@ -85,7 +155,7 @@ export async function rereadSms(id: string): Promise<"parsed" | "unchanged" | "d
   if (!sms || sms.status !== "IGNORED" || sms.trxId) return "unchanged";
   const provider = sms.provider ?? providerFromSender(sms.sender, await getSenderMap());
   const parsed = provider ? parseSms(provider, sms.body) : null;
-  if (!parsed) return "unchanged";
+  if (!parsed) return rereadQrSms(sms);
   if (await db.walletSms.findUnique({ where: { provider_trxId: { provider: parsed.provider, trxId: parsed.trxId } }, select: { id: true } })) return "duplicate";
   try {
     await db.walletSms.update({
@@ -106,6 +176,24 @@ export async function rereadSms(id: string): Promise<"parsed" | "unchanged" | "d
     throw error;
   }
   await afterParsed(id, Boolean(sms.addedById));
+  return "parsed";
+}
+
+/** "Read again" for an ignored SMS from a dynamic Bangla QR account (e.g. it came before the method's sender id was set). */
+async function rereadQrSms(sms: { id: string; sender: string; body: string; receivedAt: Date; addedById: string | null }): Promise<"parsed" | "unchanged" | "duplicate"> {
+  const method = await qrMethodFor(sms.sender);
+  const credit = method ? parseCreditSms(sms.body) : null;
+  if (!method || !credit) return "unchanged";
+  const trxId = credit.trxId ?? smsKey(sms.sender, sms.body, sms.receivedAt);
+  const dedupeKey = `${method.id}:${trxId}`;
+  if (await db.walletSms.findUnique({ where: { dedupeKey }, select: { id: true } })) return "duplicate";
+  try {
+    await db.walletSms.update({ where: { id: sms.id }, data: { status: "PARSED", methodId: method.id, dedupeKey, amountMinor: credit.amountMinor, trxId, balanceMinor: credit.balanceMinor } });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return "duplicate";
+    throw error;
+  }
+  await afterParsed(sms.id, Boolean(sms.addedById));
   return "parsed";
 }
 

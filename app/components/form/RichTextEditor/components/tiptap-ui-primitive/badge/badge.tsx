@@ -1,5 +1,3 @@
-import { forwardRef } from "react";
-
 interface BadgeProps extends React.HTMLAttributes<HTMLDivElement> {
   variant?: "ghost" | "white" | "gray" | "green" | "yellow" | "default";
   size?: "default" | "small";
@@ -7,23 +5,23 @@ interface BadgeProps extends React.HTMLAttributes<HTMLDivElement> {
   trimText?: boolean;
 }
 
-export const Badge = forwardRef<HTMLDivElement, BadgeProps>(
-  ({ variant, size = "default", appearance = "default", trimText = false, className, children, ...props }, ref) => {
-    return (
-      <div
-        ref={ref}
-        className={`tiptap-badge ${className || ""}`}
-        data-style={variant}
-        data-size={size}
-        data-appearance={appearance}
-        data-text-trim={trimText ? "on" : "off"}
-        {...props}
-      >
-        {children}
-      </div>
-    );
-  }
-);
-
-Badge.displayName = "Badge";
+export function Badge({
+  variant, size = "default", appearance = "default", trimText = false, className, children,
+  ref,
+  ...props
+}: BadgeProps & { ref?: React.Ref<HTMLDivElement> }) {
+  return (
+    <div
+      ref={ref}
+      className={`tiptap-badge ${className || ""}`}
+      data-style={variant}
+      data-size={size}
+      data-appearance={appearance}
+      data-text-trim={trimText ? "on" : "off"}
+      {...props}
+    >
+      {children}
+    </div>
+  );
+}
 

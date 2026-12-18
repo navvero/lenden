@@ -1,6 +1,6 @@
 import { tr } from "~/components/form/RichTextEditor/lib/i18n";
 
-import { forwardRef, useCallback } from "react";
+import { useCallback } from "react";
 
 // --- Lib ---
 import { parseShortcutKeys } from "~/components/form/RichTextEditor/lib/tiptap-utils";
@@ -48,69 +48,63 @@ function ImageShortcutBadge({ shortcutKeys = IMAGE_UPLOAD_SHORTCUT_KEY }: { shor
  *
  * For custom button implementations, use the `useImage` hook instead.
  */
-export const ImageUploadButton = forwardRef<HTMLButtonElement, ImageUploadButtonProps>(
-  (
-    {
-      editor: providedEditor,
-      text,
-      hideWhenUnavailable = false,
-      onInserted,
-      showShortcut = false,
-      onClick,
-      icon: CustomIcon,
-      children,
-      ...buttonProps
+export function ImageUploadButton({
+  editor: providedEditor,
+  text,
+  hideWhenUnavailable = false,
+  onInserted,
+  showShortcut = false,
+  onClick,
+  icon: CustomIcon,
+  children,
+  ref,
+  ...buttonProps
+}: ImageUploadButtonProps & { ref?: React.Ref<HTMLButtonElement> }) {
+  const { editor } = useTiptapEditor(providedEditor);
+  const { isVisible, canInsert, handleImage, label, isActive, shortcutKeys, Icon } = useImageUpload({
+    editor,
+    hideWhenUnavailable,
+    onInserted,
+  });
+
+  const handleClick = useCallback(
+    (event: React.MouseEvent<HTMLButtonElement>) => {
+      onClick?.(event);
+      if (event.defaultPrevented) return;
+      handleImage();
     },
-    ref
-  ) => {
-    const { editor } = useTiptapEditor(providedEditor);
-    const { isVisible, canInsert, handleImage, label, isActive, shortcutKeys, Icon } = useImageUpload({
-      editor,
-      hideWhenUnavailable,
-      onInserted,
-    });
+    [handleImage, onClick]
+  );
 
-    const handleClick = useCallback(
-      (event: React.MouseEvent<HTMLButtonElement>) => {
-        onClick?.(event);
-        if (event.defaultPrevented) return;
-        handleImage();
-      },
-      [handleImage, onClick]
-    );
-
-    if (!isVisible) {
-      return null;
-    }
-
-    const RenderIcon = CustomIcon ?? Icon;
-
-    return (
-      <Button
-        type="button"
-        variant="ghost"
-        data-active-state={isActive ? "on" : "off"}
-        role="button"
-        tabIndex={-1}
-        disabled={!canInsert}
-        data-disabled={!canInsert}
-        aria-label={tr(label)}
-        aria-pressed={isActive}
-        tooltip={tr(label)}
-        onClick={handleClick}
-        {...buttonProps}
-        ref={ref}
-      >
-        {children ?? (
-          <>
-            <RenderIcon className="tiptap-button-icon" />
-            {text && <span className="tiptap-button-text">{text}</span>}
-            {showShortcut && <ImageShortcutBadge shortcutKeys={shortcutKeys} />}
-          </>
-        )}
-      </Button>
-    );
+  if (!isVisible) {
+    return null;
   }
-);
 
-ImageUploadButton.displayName = "ImageUploadButton";
+  const RenderIcon = CustomIcon ?? Icon;
+
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      data-active-state={isActive ? "on" : "off"}
+      role="button"
+      tabIndex={-1}
+      disabled={!canInsert}
+      data-disabled={!canInsert}
+      aria-label={tr(label)}
+      aria-pressed={isActive}
+      tooltip={tr(label)}
+      onClick={handleClick}
+      {...buttonProps}
+      ref={ref}
+    >
+      {children ?? (
+        <>
+          <RenderIcon className="tiptap-button-icon" />
+          {text && <span className="tiptap-button-text">{text}</span>}
+          {showShortcut && <ImageShortcutBadge shortcutKeys={shortcutKeys} />}
+        </>
+      )}
+    </Button>
+  );
+}

@@ -6,6 +6,7 @@ import { requireLocale } from "~/lib/route.server";
 import { systemTimeZone } from "~/lib/settings.server";
 import { nationalPart } from "~/lib/phone";
 import { providerSlug } from "~/lib/wallets";
+import { shownTrxId } from "~/lib/sms-parser";
 
 const taka = (minor: number | null) => (minor == null ? "" : (minor / 100).toFixed(2));
 /** "+8801712345678" → "01712-345678": the local form, kept as text by spreadsheets. */
@@ -66,7 +67,7 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
     });
     csv = toCsv(
       ["received_at", "provider", "wallet", "amount", "trx_id", "payer_number", "balance", "payment_id", "sms"],
-      rows.map((s) => [s.receivedAt, s.provider?.toLowerCase(), s.wallet?.label, taka(s.amountMinor), s.trxId, phone(s.payerNumber), taka(s.balanceMinor), s.payment?.publicId, s.body]),
+      rows.map((s) => [s.receivedAt, s.provider?.toLowerCase(), s.wallet?.label, taka(s.amountMinor), shownTrxId(s.trxId), phone(s.payerNumber), taka(s.balanceMinor), s.payment?.publicId, s.body]),
     );
   }
   return new Response(csv, {

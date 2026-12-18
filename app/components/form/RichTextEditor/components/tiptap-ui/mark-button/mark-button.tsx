@@ -1,6 +1,6 @@
 import { tr } from "~/components/form/RichTextEditor/lib/i18n";
 
-import { forwardRef, useCallback } from "react";
+import { useCallback } from "react";
 
 // --- Lib ---
 import { parseShortcutKeys } from "~/components/form/RichTextEditor/lib/tiptap-utils";
@@ -44,68 +44,62 @@ function MarkShortcutBadge({
  *
  * For custom button implementations, use the `useMark` hook instead.
  */
-export const MarkButton = forwardRef<HTMLButtonElement, MarkButtonProps>(
-  (
-    {
-      editor: providedEditor,
-      type,
-      text,
-      hideWhenUnavailable = false,
-      onToggled,
-      showShortcut = false,
-      onClick,
-      children,
-      ...buttonProps
+export function MarkButton({
+  editor: providedEditor,
+  type,
+  text,
+  hideWhenUnavailable = false,
+  onToggled,
+  showShortcut = false,
+  onClick,
+  children,
+  ref,
+  ...buttonProps
+}: MarkButtonProps & { ref?: React.Ref<HTMLButtonElement> }) {
+  const { editor } = useTiptapEditor(providedEditor);
+  const { isVisible, handleMark, label, canToggle, isActive, Icon, shortcutKeys } = useMark({
+    editor,
+    type,
+    hideWhenUnavailable,
+    onToggled,
+  });
+
+  const handleClick = useCallback(
+    (event: React.MouseEvent<HTMLButtonElement>) => {
+      onClick?.(event);
+      if (event.defaultPrevented) return;
+      handleMark();
     },
-    ref
-  ) => {
-    const { editor } = useTiptapEditor(providedEditor);
-    const { isVisible, handleMark, label, canToggle, isActive, Icon, shortcutKeys } = useMark({
-      editor,
-      type,
-      hideWhenUnavailable,
-      onToggled,
-    });
+    [handleMark, onClick]
+  );
 
-    const handleClick = useCallback(
-      (event: React.MouseEvent<HTMLButtonElement>) => {
-        onClick?.(event);
-        if (event.defaultPrevented) return;
-        handleMark();
-      },
-      [handleMark, onClick]
-    );
-
-    if (!isVisible) {
-      return null;
-    }
-
-    return (
-      <Button
-        type="button"
-        disabled={!canToggle}
-        variant="ghost"
-        data-active-state={isActive ? "on" : "off"}
-        data-disabled={!canToggle}
-        role="button"
-        tabIndex={-1}
-        aria-label={tr(label)}
-        aria-pressed={isActive}
-        tooltip={tr(label)}
-        onClick={handleClick}
-        {...buttonProps}
-        ref={ref}
-      >
-        {children ?? (
-          <>
-            <Icon className="tiptap-button-icon" />
-            {text && <span className="tiptap-button-text">{text}</span>}
-            {showShortcut && <MarkShortcutBadge type={type} shortcutKeys={shortcutKeys} />}
-          </>
-        )}
-      </Button>
-    );
+  if (!isVisible) {
+    return null;
   }
-);
 
-MarkButton.displayName = "MarkButton";
+  return (
+    <Button
+      type="button"
+      disabled={!canToggle}
+      variant="ghost"
+      data-active-state={isActive ? "on" : "off"}
+      data-disabled={!canToggle}
+      role="button"
+      tabIndex={-1}
+      aria-label={tr(label)}
+      aria-pressed={isActive}
+      tooltip={tr(label)}
+      onClick={handleClick}
+      {...buttonProps}
+      ref={ref}
+    >
+      {children ?? (
+        <>
+          <Icon className="tiptap-button-icon" />
+          {text && <span className="tiptap-button-text">{text}</span>}
+          {showShortcut && <MarkShortcutBadge type={type} shortcutKeys={shortcutKeys} />}
+        </>
+      )}
+    </Button>
+  );
+}

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ALERT_EVENTS, type AlertEvent } from "./alerts";
 import { db } from "./db.server";
+import { shownTrxId } from "./sms-parser";
 import { formatDateTime, formatPrice } from "./format";
 import { brandDictionary } from "./branding.server";
 import { interpolate, localizePath, type Locale } from "./i18n";
@@ -124,7 +125,7 @@ async function message(event: AlertEvent, id: string): Promise<string | null> {
     return lines(
       interpolate(t.held, { amount: s.amountMinor != null ? formatPrice(s.amountMinor, locale) : "—" }),
       s.wallet && `${t.wallet}: ${walletName(s.wallet)}`,
-      s.trxId && `TrxID: ${s.trxId}`,
+      shownTrxId(s.trxId) && `TrxID: ${shownTrxId(s.trxId)}`,
       link("/admin/sms?status=held", locale),
     );
   }

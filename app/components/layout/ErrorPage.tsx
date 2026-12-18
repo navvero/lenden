@@ -3,7 +3,7 @@ import { ButtonLink } from "~/components/ui/Button";
 import { formatNumber } from "~/lib/format";
 import { useLocale, useLocalePath, useT } from "~/lib/use-app";
 import { PublicShell } from "./PublicShell";
-import signpost from "../../../public/illustrations/lost-signpost.svg?raw";
+import signpost from "~/assets/illustrations/lost-signpost.svg?raw";
 
 function ErrorContent({ status }: { status: number }) {
   const t = useT();

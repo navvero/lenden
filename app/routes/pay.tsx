@@ -1,4 +1,5 @@
 import { clsx } from "clsx";
+import QRCode from "qrcode";
 import { metaT } from "~/lib/meta";
 import { Check, CircleAlert, FileClock, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -12,12 +13,13 @@ import { PROVIDER_BG, ProviderBadge } from "~/components/wallet/ProviderBadge";
 import { ChosenHeader, CopyRow, LiveStatus, MethodTile, NumberedSteps, OrderSummary, StepIndicator, TextAction } from "~/components/checkout/CheckoutParts";
 import { CheckoutContact, CheckoutShell } from "~/components/layout/CheckoutShell";
 import { returnUrl } from "~/lib/apps.server";
+import { dynamicQr } from "~/lib/bangla-qr";
 import { db } from "~/lib/db.server";
 import { formatDateTime, formatPrice, localizeDigits } from "~/lib/format";
 import { getDictionary, interpolate, localizePath, pick } from "~/lib/i18n";
 import { methodFields, methodsFor, PROOF_ACCEPT, submitProof } from "~/lib/methods.server";
 import { isWaiting } from "~/lib/payment-state";
-import { expireStalePayments, normalizeTrxId, reserveExactAmount, submitPayer, submitTrxId, TRX_ID, walletsFor } from "~/lib/payments.server";
+import { expireStalePayments, normalizeTrxId, reserveExactAmount, reserveQrAmount, submitPayer, submitTrxId, TRX_ID, walletsFor } from "~/lib/payments.server";
 import { formatLocalPhone } from "~/lib/phone";
 import { bdPhone } from "~/lib/validation";
 import { PhoneField } from "~/components/ui/PhoneField";
@@ -41,9 +43,16 @@ export async function loader({ params, url }: Route.LoaderArgs) {
   const [wallets, usable, methods] = open
     ? await Promise.all([walletsFor(payment.amountMinor), walletsFor(payment.amountMinor, { dailyLimit: false }), methodsFor(payment.amountMinor)])
     : [[], [], []];
-  const chosenMethod = methods.find((m) => m.id === url.searchParams.get("method")) ?? null;
   // "?pick=1" reopens the picker even when the payer already chose a wallet.
   const picking = url.searchParams.has("pick");
+  // A payer coming back to a dynamic QR payment sees its QR again.
+  const methodId = url.searchParams.get("method") ?? (!picking && !url.searchParams.has("wallet") && payment.methodId && payment.payableMinor != null ? payment.methodId : null);
+  const chosenMethod = methods.find((m) => m.id === methodId) ?? null;
+  // Dynamic Bangla QR: a QR with this payment's unique amount; "?proof=1" falls back to sending proof.
+  const qrMethod = chosenMethod?.kind === "QR" && chosenMethod.qrMode === "DYNAMIC" && chosenMethod.qrPayload && !url.searchParams.has("proof") ? chosenMethod : null;
+  const qrPayableMinor = qrMethod ? await reserveQrAmount(payment, qrMethod) : null;
+  const qrText = qrMethod?.qrPayload && qrPayableMinor != null ? dynamicQr(qrMethod.qrPayload, qrPayableMinor, payment.publicId) : null;
+  const qrSvg = qrText ? await QRCode.toString(qrText, { type: "svg", margin: 1, errorCorrectionLevel: "M", color: { dark: "#111111", light: "#FFFFFF" } }) : null;
   const requested = url.searchParams.get("wallet") ?? (!picking && (payment.submittedTrxId || payment.submittedPayer || payment.payableMinor != null) ? payment.walletId : null);
   // The chosen wallet stays chosen even when the payer's own money has since filled its daily limit.
   const chosenWallet = usable.find((w) => w.id === requested) ?? null;
@@ -95,6 +104,7 @@ export async function loader({ params, url }: Route.LoaderArgs) {
           kind: chosenMethod.kind,
           label: chosenMethod.label,
           qrUrl: chosenMethod.qrUrl,
+          dynamic: qrSvg && qrPayableMinor != null ? { svg: qrSvg, payableMinor: qrPayableMinor } : null,
           bank: [
             ["bankName", chosenMethod.bankName],
             ["accountName", chosenMethod.accountName],
@@ -193,7 +203,7 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
   const revalidator = useRevalidator();
   const countdown = useCountdown(payment.expiresAt);
   const waiting = isWaiting(payment);
-  const exact = payment.status === "PENDING" && payableMinor != null;
+  const exact = payment.status === "PENDING" && (payableMinor != null || Boolean(method?.dynamic));
   // Payer-number wallets ask for the sending number; the payer can switch to the TrxID instead.
   const [useTrx, setUseTrx] = useState(false);
   // "Wrong number?" / "Wrong TrxID?" reopen the form while the payment waits.
@@ -468,7 +478,29 @@ export default function Pay({ loaderData, actionData }: Route.ComponentProps) {
               </div>
             ) : null}
 
-            {method ? (
+            {method?.dynamic ? (
+              <div className="grid gap-md p-md sm:p-lg">
+                <h1 className="text-title-lg text-ink">{interpolate(c.qrDynamicTitle, { amount: sendDisplay(method.dynamic.payableMinor) })}</h1>
+                <div className="rounded-lg bg-surface-soft p-md text-center">
+                  <div
+                    role="img"
+                    aria-label={interpolate(c.qrDynamicAlt, { amount: sendDisplay(method.dynamic.payableMinor) })}
+                    className="mx-auto size-60 rounded-md bg-white p-xs [&_svg]:size-full"
+                    dangerouslySetInnerHTML={{ __html: method.dynamic.svg }}
+                  />
+                  <p className="mt-xs text-caption text-muted">{c.qrDynamicHint}</p>
+                </div>
+                <CopyRow label={c.sendExact} value={(method.dynamic.payableMinor / 100).toFixed(2)} display={sendDisplay(method.dynamic.payableMinor)} emphasis />
+                {method.instructions ? <RichContent value={method.instructions} className="text-body-sm" /> : null}
+                <LiveStatus title={c.waitingTitle} body={c.qrDynamicWaiting} />
+                <p className="text-center text-caption text-muted">
+                  {c.qrDynamicStuck}{" "}
+                  <a href={`?method=${method.id}&proof=1`} className="font-semibold text-primary underline-offset-2 hover:underline">
+                    {c.qrDynamicProof}
+                  </a>
+                </p>
+              </div>
+            ) : method ? (
               <div className="grid gap-md p-md sm:p-lg">
                 <h1 className="text-title-lg text-ink">{method.kind === "QR" ? c.step2Qr : c.step2Bank}</h1>
                 {method.kind === "QR" && method.qrUrl ? (

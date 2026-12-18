@@ -1,4 +1,4 @@
-import { cloneElement, createContext, forwardRef, isValidElement, useContext, useMemo, useState, version } from "react";
+import { cloneElement, createContext, isValidElement, useContext, useMemo, useState, version } from "react";
 import {
   useFloating,
   autoUpdate,
@@ -133,10 +133,12 @@ export function Tooltip({ children, ...props }: TooltipProviderProps) {
   );
 }
 
-export const TooltipTrigger = forwardRef<HTMLElement, TooltipTriggerProps>(function TooltipTrigger(
-  { children, asChild = false, ...props },
-  propRef
-) {
+export function TooltipTrigger({
+  children,
+  asChild = false,
+  ref: propRef,
+  ...props
+}: TooltipTriggerProps & { ref?: React.Ref<HTMLElement> }) {
   const context = useTooltipContext();
   const childrenRef = isValidElement(children)
     ? parseInt(version, 10) >= 19
@@ -168,12 +170,16 @@ export const TooltipTrigger = forwardRef<HTMLElement, TooltipTriggerProps>(funct
       {children}
     </button>
   );
-});
+}
 
-export const TooltipContent = forwardRef<HTMLDivElement, TooltipContentProps>(function TooltipContent(
-  { style, children, portal = true, portalProps = {}, ...props },
-  propRef
-) {
+export function TooltipContent({
+  style,
+  children,
+  portal = true,
+  portalProps = {},
+  ref: propRef,
+  ...props
+}: TooltipContentProps & { ref?: React.Ref<HTMLDivElement> }) {
   const context = useTooltipContext();
   const ref = useMergeRefs([context.refs.setFloating, propRef]);
 
@@ -198,8 +204,5 @@ export const TooltipContent = forwardRef<HTMLDivElement, TooltipContentProps>(fu
   }
 
   return content;
-});
+}
 
-Tooltip.displayName = "Tooltip";
-TooltipTrigger.displayName = "TooltipTrigger";
-TooltipContent.displayName = "TooltipContent";

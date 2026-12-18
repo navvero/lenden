@@ -1,6 +1,6 @@
 import { tr } from "~/components/form/RichTextEditor/lib/i18n";
 
-import { forwardRef, useCallback } from "react";
+import { useCallback } from "react";
 
 // --- Lib ---
 import { parseShortcutKeys } from "~/components/form/RichTextEditor/lib/tiptap-utils";
@@ -50,66 +50,60 @@ function HistoryShortcutBadge({
  *
  * For custom button implementations, use the `useHistory` hook instead.
  */
-export const UndoRedoButton = forwardRef<HTMLButtonElement, UndoRedoButtonProps>(
-  (
-    {
-      editor: providedEditor,
-      action,
-      text,
-      hideWhenUnavailable = false,
-      onExecuted,
-      showShortcut = false,
-      onClick,
-      children,
-      ...buttonProps
+export function UndoRedoButton({
+  editor: providedEditor,
+  action,
+  text,
+  hideWhenUnavailable = false,
+  onExecuted,
+  showShortcut = false,
+  onClick,
+  children,
+  ref,
+  ...buttonProps
+}: UndoRedoButtonProps & { ref?: React.Ref<HTMLButtonElement> }) {
+  const { editor } = useTiptapEditor(providedEditor);
+  const { isVisible, handleAction, label, canExecute, Icon, shortcutKeys } = useUndoRedo({
+    editor,
+    action,
+    hideWhenUnavailable,
+    onExecuted,
+  });
+
+  const handleClick = useCallback(
+    (event: React.MouseEvent<HTMLButtonElement>) => {
+      onClick?.(event);
+      if (event.defaultPrevented) return;
+      handleAction();
     },
-    ref
-  ) => {
-    const { editor } = useTiptapEditor(providedEditor);
-    const { isVisible, handleAction, label, canExecute, Icon, shortcutKeys } = useUndoRedo({
-      editor,
-      action,
-      hideWhenUnavailable,
-      onExecuted,
-    });
+    [handleAction, onClick]
+  );
 
-    const handleClick = useCallback(
-      (event: React.MouseEvent<HTMLButtonElement>) => {
-        onClick?.(event);
-        if (event.defaultPrevented) return;
-        handleAction();
-      },
-      [handleAction, onClick]
-    );
-
-    if (!isVisible) {
-      return null;
-    }
-
-    return (
-      <Button
-        type="button"
-        disabled={!canExecute}
-        variant="ghost"
-        data-disabled={!canExecute}
-        role="button"
-        tabIndex={-1}
-        aria-label={tr(label)}
-        tooltip={tr(label)}
-        onClick={handleClick}
-        {...buttonProps}
-        ref={ref}
-      >
-        {children ?? (
-          <>
-            <Icon className="tiptap-button-icon" />
-            {text && <span className="tiptap-button-text">{text}</span>}
-            {showShortcut && <HistoryShortcutBadge action={action} shortcutKeys={shortcutKeys} />}
-          </>
-        )}
-      </Button>
-    );
+  if (!isVisible) {
+    return null;
   }
-);
 
-UndoRedoButton.displayName = "UndoRedoButton";
+  return (
+    <Button
+      type="button"
+      disabled={!canExecute}
+      variant="ghost"
+      data-disabled={!canExecute}
+      role="button"
+      tabIndex={-1}
+      aria-label={tr(label)}
+      tooltip={tr(label)}
+      onClick={handleClick}
+      {...buttonProps}
+      ref={ref}
+    >
+      {children ?? (
+        <>
+          <Icon className="tiptap-button-icon" />
+          {text && <span className="tiptap-button-text">{text}</span>}
+          {showShortcut && <HistoryShortcutBadge action={action} shortcutKeys={shortcutKeys} />}
+        </>
+      )}
+    </Button>
+  );
+}

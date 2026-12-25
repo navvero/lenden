@@ -7,6 +7,7 @@ import { alertOwner } from "./notify.server";
 import { queueEmail, sendPaymentPaidEmails, sendRefundEmail, sendSmartPaymentEmail } from "./mail.server";
 import { paymentExpiryMinutes, systemTimeZone } from "./settings.server";
 import { dayStart } from "./timezone";
+import { asciiDigits } from "./phone";
 import { senderListHas, shownTrxId } from "./sms-parser";
 import { dueMinor, feeFor } from "./wallets";
 import { notifyApp } from "./webhooks.server";
@@ -34,14 +35,14 @@ const SMS_GRACE_MS = 15 * 60 * 1000;
 export const WAIT_FOR_SMS_MS = 30 * 60 * 1000;
 /** A smart-paid payment whose SMS hasn't come after this long is reported to the owner. */
 const SMART_SMS_LATE_MS = 30 * 60 * 1000;
-/** Exact amounts add 1–99 poisha to the price. */
+/** An exact amount is the price itself or up to 99 poisha more. */
 const EXACT_MAX_EXTRA = 99;
 
 /** The most one payment can ask for or record: ৳1,000,000 (the amount columns are 32-bit integers). */
 export const MAX_PAYMENT_MINOR = 100_000_000;
 
 export const TRX_ID = /^[A-Z0-9]{6,20}$/;
-export const normalizeTrxId = (value: string) => value.replace(/[\s-]/g, "").toUpperCase();
+export const normalizeTrxId = (value: string) => asciiDigits(value).replace(/[\s-]/g, "").toUpperCase();
 
 const newPublicId = () => randomBytes(12).toString("base64url");
 
@@ -99,8 +100,8 @@ export async function createPayment(input: {
  */
 export async function expireStalePayments() {
   const expired = await db.$queryRaw<{ id: string }[]>`
-    UPDATE "Payment" SET "status" = 'EXPIRED', "updatedAt" = now()
-    WHERE "id" IN (SELECT "id" FROM "Payment" WHERE "status" = 'PENDING' AND "expiresAt" < now() LIMIT 500)
+    UPDATE "Payment" SET "status" = 'EXPIRED', "updatedAt" = now() AT TIME ZONE 'UTC'
+    WHERE "id" IN (SELECT "id" FROM "Payment" WHERE "status" = 'PENDING' AND "expiresAt" < now() AT TIME ZONE 'UTC' LIMIT 500)
       AND "status" = 'PENDING'
     RETURNING "id"`;
   if (!expired.length) return;
@@ -232,7 +233,10 @@ export async function submitTrxId(open: Payment, wallet: Wallet, rawTrxId: strin
   }
   if (wallet.smartVerify) {
     const smart = await smartPay(payment, wallet, trxId);
-    if (smart === "paid") return { ok: true, state: "paid" };
+    if (smart === "paid") {
+      await matchArrived(wallet, trxId);
+      return { ok: true, state: "paid" };
+    }
     if (smart === "used") return { ok: false, problem: "used" };
   }
   return waitForSms(payment, wallet, trxId);
@@ -242,7 +246,15 @@ export async function submitTrxId(open: Payment, wallet: Wallet, rawTrxId: strin
 export async function withFee(payment: Payment, source: { feeFixedMinor: number; feeBasisPoints: number }) {
   const feeMinor = feeFor(source, payment.amountMinor);
   if (payment.feeMinor === feeMinor) return payment;
-  return db.payment.update({ where: { id: payment.id }, data: { feeMinor } });
+  // Never on a payment that was paid meanwhile: its fee is part of what was paid.
+  await db.payment.updateMany({ where: { id: payment.id, status: "PENDING" }, data: { feeMinor } });
+  return { ...payment, feeMinor };
+}
+
+/** The SMS may have arrived between looking for it and storing what the payer gave: it saw nothing to pay then, so match it now. */
+async function matchArrived(wallet: Wallet, trxId: string) {
+  const sms = await db.walletSms.findUnique({ where: { provider_trxId: { provider: wallet.provider, trxId } }, select: { id: true } });
+  if (sms) await matchIncomingSms(sms.id);
 }
 
 /**
@@ -262,8 +274,8 @@ async function sameProvider(walletId: string | null, wallet: Wallet) {
 
 /** No usable SMS yet: remember the TrxID and keep the payment open long enough for it to arrive. */
 async function waitForSms(payment: Payment, wallet: Wallet, trxId: string): Promise<SubmitResult> {
-  await db.payment.update({
-    where: { id: payment.id },
+  const updated = await db.payment.updateMany({
+    where: { id: payment.id, status: "PENDING" },
     data: {
       submittedTrxId: trxId,
       // A number given on another wallet isn't how this money comes.
@@ -273,10 +285,15 @@ async function waitForSms(payment: Payment, wallet: Wallet, trxId: string): Prom
       // QR stays (with its method), as the payer may already have sent it.
       ...(payment.walletId === wallet.id || payment.methodId ? {} : releaseAmount(payment)),
       expiresAt: new Date(Math.max(payment.expiresAt.getTime(), Date.now() + WAIT_FOR_SMS_MS)),
-      events: { create: { type: "TRX_SUBMITTED", trxId } },
     },
   });
-  return { ok: true, state: "waiting" };
+  if (updated.count) {
+    await db.paymentEvent.create({ data: { paymentId: payment.id, type: "TRX_SUBMITTED", trxId } });
+    await matchArrived(wallet, trxId);
+  }
+  const { status } = await db.payment.findUniqueOrThrow({ where: { id: payment.id }, select: { status: true } });
+  if (status === "PAID") return { ok: true, state: "paid" };
+  return updated.count ? { ok: true, state: "waiting" } : { ok: false, problem: "closed" };
 }
 
 /**
@@ -287,8 +304,8 @@ async function waitForSms(payment: Payment, wallet: Wallet, trxId: string): Prom
 export async function submitPayer(open: Payment, wallet: Wallet, payerNumber: string): Promise<SubmitResult> {
   if (open.status !== "PENDING" || open.expiresAt < new Date()) return { ok: false, problem: "closed" };
   const payment = await withFee(open, wallet);
-  await db.payment.update({
-    where: { id: payment.id },
+  const updated = await db.payment.updateMany({
+    where: { id: payment.id, status: "PENDING" },
     data: {
       submittedPayer: payerNumber,
       // A TrxID given on a wallet of another provider can't match this one's SMS (TrxIDs match per provider).
@@ -296,9 +313,10 @@ export async function submitPayer(open: Payment, wallet: Wallet, payerNumber: st
       walletId: wallet.id,
       ...(payment.walletId === wallet.id || payment.methodId ? {} : releaseAmount(payment)),
       expiresAt: new Date(Math.max(payment.expiresAt.getTime(), Date.now() + WAIT_FOR_SMS_MS)),
-      events: { create: { type: "PAYER_SUBMITTED", note: payerNumber } },
     },
   });
+  if (!updated.count) return { ok: false, problem: "closed" };
+  await db.paymentEvent.create({ data: { paymentId: payment.id, type: "PAYER_SUBMITTED", note: payerNumber } });
   // Money that came in from this number before the payer told us.
   const unused = await db.walletSms.findMany({
     where: {
@@ -382,9 +400,9 @@ async function smartPay(payment: Payment, wallet: Wallet, trxId: string): Promis
 }
 
 /**
- * The unique amount this payment should send to an exact-amount wallet: the price and fee plus 1–99
- * poisha that no other open payment on that wallet is using. Kept while the payer stays on the
- * same wallet; null when every amount is taken (the payer then enters the TrxID as usual).
+ * The unique amount this payment should send to an exact-amount wallet: the price and fee, or a few
+ * poisha more while other payers hold that (see `reserveUniqueAmount`). Kept while the payer stays
+ * on the same wallet; null when every amount is taken (the payer then enters the TrxID as usual).
  */
 export async function reserveExactAmount(open: Payment, wallet: Wallet) {
   if (open.status !== "PENDING") return null;
@@ -408,7 +426,8 @@ export async function reserveQrAmount(open: Payment, method: PayMethod) {
  * Hold `base` itself, else `base` + the fewest poisha (up to ৳0.99), that no other payment holds
  * or owes, on any wallet or QR method: a bank or wallet SMS then matches one payment only, even
  * when a QR's money lands in a wallet Lenden also watches. A paid or cancelled payment's amount is
- * free again at once; an expired one keeps it for `WAIT_FOR_SMS_MS`, as its money may still come.
+ * free again at once; an expired one, or one staff marked paid before its SMS came, keeps it for
+ * `WAIT_FOR_SMS_MS`, as that SMS may still come.
  * One lock for all reservations.
  */
 async function reserveUniqueAmount(open: Payment, base: number, target: { walletId: string | null; methodId: string | null; feeMinor: number }) {
@@ -445,9 +464,10 @@ async function reserveUniqueAmount(open: Payment, base: number, target: { wallet
         },
         select: { payableMinor: true },
       }),
-      // Amounts other payers were shown before switching to another fee, still within their wait.
+      // Amounts other payers were shown before switching to another fee, or before staff marked them
+      // paid without their SMS, still within their wait.
       tx.payment.findMany({
-        where: { id: { not: open.id }, priorPayableMinor: { gte: base, lte: base + EXACT_MAX_EXTRA }, priorPayableUntil: { gt: now }, status: { in: ["PENDING", "REVIEW", "EXPIRED"] } },
+        where: { id: { not: open.id }, priorPayableMinor: { gte: base, lte: base + EXACT_MAX_EXTRA }, priorPayableUntil: { gt: now }, OR: [{ status: { in: ["PENDING", "REVIEW", "EXPIRED"] } }, { status: "PAID", smsId: null }] },
         select: { priorPayableMinor: true },
       }),
       tx.$queryRaw<{ due: number }[]>`
@@ -598,7 +618,10 @@ export async function reverseSmartPayment(paymentId: string, userId: string, not
   const updated = await db.payment.updateMany({ where: { id: paymentId, awaitingSms: true, status: "PAID" }, data: { status: "CANCELLED", awaitingSms: false } });
   if (!updated.count) return false;
   await db.paymentEvent.create({ data: { paymentId, type: "CANCELLED", userId, note } });
-  if (payment?.invoiceId) await db.invoice.updateMany({ where: { id: payment.invoiceId, status: "PAID" }, data: { status: "OPEN", paidAt: null } });
+  // Unless another payment paid the invoice for real.
+  if (payment?.invoiceId && !(await db.payment.count({ where: { invoiceId: payment.invoiceId, status: "PAID" } }))) {
+    await db.invoice.updateMany({ where: { id: payment.invoiceId, status: "PAID" }, data: { status: "OPEN", paidAt: null } });
+  }
   notifyApp(paymentId, "payment.cancelled");
   return true;
 }
@@ -621,7 +644,6 @@ export async function alertLateSmartPayments() {
   return alerted;
 }
 
-/** Staff settle a payment with an SMS the payer didn't (or couldn't) enter correctly. */
 /**
  * Is what this payment was for already settled another way? Its invoice is paid or void, or its
  * single-use link took another payment. Paying this try by hand would charge twice.
@@ -638,6 +660,7 @@ export async function orderSettled(payment: Pick<Payment, "id" | "invoiceId" | "
   return false;
 }
 
+/** Staff settle a payment with an SMS the payer didn't (or couldn't) enter correctly. */
 export async function matchManually(paymentId: string, smsId: string, userId: string): Promise<MatchProblem | "closed" | null> {
   const [payment, sms] = await Promise.all([
     db.payment.findUnique({ where: { id: paymentId } }),
@@ -655,11 +678,11 @@ export async function matchManually(paymentId: string, smsId: string, userId: st
 
 /** Admin marks a payment paid without an SMS (e.g. received in cash); the note says why. */
 export async function markPaidWithoutSms(paymentId: string, userId: string, note: string) {
-  const payment = await db.payment.findUnique({ where: { id: paymentId }, select: { id: true, invoiceId: true, linkId: true } });
+  const payment = await db.payment.findUnique({ where: { id: paymentId }, select: { id: true, invoiceId: true, linkId: true, payableMinor: true } });
   if (!payment || (await orderSettled(payment))) return false;
   const updated = await db.payment.updateMany({
     where: { id: paymentId, status: { in: ["PENDING", "EXPIRED"] } },
-    data: { status: "PAID", paidAt: new Date(), submittedTrxId: null, submittedPayer: null, awaitingSms: false },
+    data: { ...releaseAmount(payment), status: "PAID", paidAt: new Date(), submittedTrxId: null, submittedPayer: null, awaitingSms: false },
   });
   if (!updated.count) return false;
   await db.paymentEvent.create({ data: { paymentId, type: "PAID", userId, note } });
@@ -691,6 +714,15 @@ export async function cancelPayment(paymentId: string, userId: string | null) {
   await db.paymentEvent.create({ data: { paymentId, type: "CANCELLED", userId } });
   notifyApp(paymentId, "payment.cancelled");
   return true;
+}
+
+/**
+ * An app cancels a payment that already expired: it stays expired, but a late SMS can't pay it any
+ * more. False when it isn't expired.
+ */
+export async function closeExpired(paymentId: string) {
+  const updated = await db.payment.updateMany({ where: { id: paymentId, status: "EXPIRED" }, data: { submittedTrxId: null, submittedPayer: null, payableMinor: null } });
+  return updated.count > 0;
 }
 
 /** What came in for a paid payment and can still be given back. */

@@ -71,28 +71,54 @@ const INCOMING = [
   /\bcash[\s-]?out\s+(?:Tk\s*[\d,.]+\s+)?from\b/i,
 ];
 
-const OUTGOING = [/\bdebited\b/i, /\bsend money\b/i, /\byou have sent\b/i, /\bsent\s+to\b/i, /\bpayment\s+(?:of\s+)?Tk\s*[\d,.]+\s+to\b/i, /\bcash[\s-]?out\s+(?:Tk\s*[\d,.]+\s+)?to\b/i];
+const OUTGOING = [
+  /\bdebited\b/i,
+  /\bsend money\b/i,
+  /\byou have sent\b/i,
+  /\bsent\s+to\b/i,
+  /\bpayment\s+(?:of\s+)?Tk\s*[\d,.]+\s+to\b/i,
+  /\bcash[\s-]?out\s+(?:Tk\s*[\d,.]+\s+)?to\b/i,
+  // An agent number that gave cash in to a customer: "Cash In Tk 500 to 01…".
+  /\bcash[\s-]?in\s+(?:of\s+)?(?:Tk\s*[\d,.]+\s+)?to\s+(?:\+?88)?01/i,
+];
 
-const AMOUNT = [new RegExp(String.raw`\bAmount\s*:?\s*(?:Tk|BDT|৳)\.?\s*${MONEY}`, "i"), new RegExp(String.raw`(?:Tk|BDT|৳)\.?\s*${MONEY}`, "i")];
+/** Wallet SMS that mention money received but bring none from a payer: requests, cashback, and transfers that failed, are waiting or were taken back. */
+const NOT_RECEIVED = /\b(?:money\s+request|requested|cash\s?back|fail(?:ed|ure)?|unsuccessful|declined|rejected|pending|revers(?:al|ed))\b/i;
+
+const AMOUNT = new RegExp(String.raw`(?:Tk|BDT|৳)\.?\s*${MONEY}`, "i");
 const BALANCE = new RegExp(String.raw`\bBalance\b[^\d]{0,24}?${MONEY}`, "i");
 const TRX_ID = /\b(?:TrxID|TxnID|Trx\s?ID|Txn\s?ID|Transaction\s?ID|Transaction\s?No|Txn\s?No|Trx\s?No)\.?\s*[:.#]?\s*([A-Z0-9]{6,20})\b/i;
 const PAYER = [/\b(?:from|sender|A\/C|Uddokta|Agent|Customer)\s*(?:no\.?|number)?\s*:?\s*(?:\+?88)?(01[3-9]\d{8})/i, /(?:\+?88)?(01[3-9]\d{8})/];
 
-export function parseSms(provider: WalletProvider, rawBody: string): ParsedSms | null {
-  const body = asciiDigits(rawBody).replace(/\s+/g, " ").trim();
-  if (!INCOMING.some((r) => r.test(body)) || OUTGOING.some((r) => r.test(body))) return null;
+/** One line, ASCII digits, and Bangla letters in one form (phones write য় and ড় in two ways). */
+const clean = (raw: string) => asciiDigits(raw.normalize("NFC")).replace(/\s+/g, " ").trim();
 
-  const trxId = TRX_ID.exec(body)?.[1]?.toUpperCase();
-  let amountMinor: number | null = null;
-  for (const pattern of AMOUNT) {
-    amountMinor = toMinor(pattern.exec(body)?.[1]);
-    if (amountMinor) break;
-  }
+/**
+ * The SMS up to the payer's own reference text ("Ref …"), which can say anything, even another
+ * amount or "sent to". The whole SMS when it has no reference after the money it reports.
+ */
+function beforeReference(body: string, isIncoming: (text: string) => boolean) {
+  const ref = /\bRef(?:erence)?\b/i.exec(body);
+  const head = ref ? body.slice(0, ref.index) : body;
+  return isIncoming(head) && AMOUNT.test(head) ? head : body;
+}
+
+/** The provider writes the TrxID and balance after the payer's reference: the last one is theirs. */
+const lastMatch = (pattern: RegExp, text: string) => [...text.matchAll(new RegExp(pattern.source, "gi"))].at(-1)?.[1];
+
+export function parseSms(provider: WalletProvider, rawBody: string): ParsedSms | null {
+  const body = clean(rawBody);
+  const isIncoming = (text: string) => INCOMING.some((r) => r.test(text));
+  const head = beforeReference(body, isIncoming);
+  if (!isIncoming(head) || OUTGOING.some((r) => r.test(head)) || NOT_RECEIVED.test(head)) return null;
+
+  const trxId = lastMatch(TRX_ID, body)?.toUpperCase();
+  const amountMinor = toMinor(AMOUNT.exec(head)?.[1]);
   if (!trxId || !amountMinor) return null;
 
   let payer: string | undefined;
   for (const pattern of PAYER) {
-    payer = pattern.exec(body)?.[1];
+    payer = pattern.exec(head)?.[1];
     if (payer) break;
   }
   return {
@@ -100,7 +126,7 @@ export function parseSms(provider: WalletProvider, rawBody: string): ParsedSms |
     amountMinor,
     trxId,
     payerNumber: payer ? `+88${payer}` : null,
-    balanceMinor: toMinor(BALANCE.exec(body)?.[1]),
+    balanceMinor: toMinor(lastMatch(BALANCE, body)),
   };
 }
 
@@ -119,6 +145,9 @@ const PROMO = /\b(?:cashback|bonus|reward|offer|promo|discount|coupon|points?|dp
  */
 const NOT_A_CREDIT =
   /\b(?:fail(?:ed|ure)?|revers(?:al|ed)?|pending|reject(?:ed)?|declined?|unsuccessful|loan|instal?ments?)\b|\b(?:is|are|payment|amount|bill)\s+due\b|\bdue\s+(?:on|date|by)\b|\b(?:deposit|payment|withdrawal)\s+request\b|\bemi\s+(?:payment|due|deducted)\b|ব্যর্থ|বাতিল|ফেরত|বকেয়া|কিস্তি|ঋণ|অপেক্ষমাণ/i;
+/** Bank SMS about money that left this account, or a cheque that isn't money yet. */
+const NOT_ARRIVED =
+  /\bfrom\s+your\s+(?:a\/c|ac|acct|account)\b.{0,80}\b(?:to|beneficiary)\b|\byour\s+payment\b.{0,80}\breceived\s+by\b|\b(?:cheque|chq)\b.{0,60}\breturn(?:ed)?\b|\breturned?\s+(?:cheque|chq)\b|\b(?:under|in|subject\s+to)\s+(?:clearing|clearance|realization)\b/i;
 /** Amounts that aren't what arrived: the balance, limits, fees, charges, labelled before ("Balance Tk 125") or right after ("Tk 125 Balance"). */
 const NOT_THE_AMOUNT = /\b(?:balance|bal|avl|available|limit|fee|charge|charges|vat|cost)\b[^\d]{0,16}$|ব্যালেন্স[^\d]{0,16}$|চার্জ[^\d]{0,16}$/i;
 /** "Tk 500 Deposit": the label right after an amount names it, whatever came before (e.g. another line's balance). */
@@ -149,9 +178,10 @@ const CANDIDATES = [
  * are kept when the SMS has them.
  */
 export function parseCreditSms(rawBody: string): CreditSms | null {
-  const body = asciiDigits(rawBody).replace(/\s+/g, " ").trim();
-  const incoming = INCOMING.some((r) => r.test(body)) || CREDIT_IN.some((r) => r.test(body));
-  if (!incoming || OUTGOING.some((r) => r.test(body)) || DEBIT_BN.some((r) => r.test(body)) || PROMO.test(body) || NOT_A_CREDIT.test(body)) return null;
+  const full = clean(rawBody);
+  const isIncoming = (text: string) => [...INCOMING, ...CREDIT_IN].some((r) => r.test(text));
+  const body = beforeReference(full, isIncoming);
+  if (!isIncoming(body) || [...OUTGOING, ...DEBIT_BN, PROMO, NOT_A_CREDIT, NOT_ARRIVED].some((r) => r.test(body))) return null;
   const found = CANDIDATES.flatMap((pattern) => [...body.matchAll(pattern)].map((m) => ({ index: m.index ?? 0, end: (m.index ?? 0) + m[0].length, minor: toMinor(m[1]) })))
     .filter(
       (c): c is { index: number; end: number; minor: number } =>
@@ -163,8 +193,8 @@ export function parseCreditSms(rawBody: string): CreditSms | null {
   const near = found.find((c) => NEAR_BEFORE.test(body.slice(Math.max(0, c.index - 30), c.index)) || NEAR_AFTER.test(body.slice(c.end, c.end + 30)));
   const amountMinor = (near ?? found[0])?.minor;
   if (!amountMinor) return null;
-  const balance = CREDIT_BALANCE.map((r) => r.exec(body)?.[1]).find(Boolean);
-  return { amountMinor, trxId: TRX_ID.exec(body)?.[1]?.toUpperCase() ?? null, balanceMinor: toMinor(balance) };
+  const balance = CREDIT_BALANCE.map((r) => lastMatch(r, full)).find(Boolean);
+  return { amountMinor, trxId: lastMatch(TRX_ID, full)?.toUpperCase() ?? null, balanceMinor: toMinor(balance) };
 }
 
 /** Same sender id? (ignores case, spaces, dashes and underscores, as `providerFromSender` does) */

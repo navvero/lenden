@@ -1,6 +1,7 @@
 import type { Role } from "~/generated/prisma/enums";
 import { requireRole, type SessionUser } from "./auth.server";
 import { getSession, sessionStorage } from "./session.server";
+import { asciiDigits } from "./phone";
 import { data, redirect } from "react-router";
 
 const STAFF_ROLES: Role[] = ["STAFF", "ADMIN"];
@@ -29,9 +30,12 @@ export async function redirectToast(request: Request, to: string, message: strin
   throw redirect(to, { headers: { "Set-Cookie": await sessionStorage.commitSession(session) } });
 }
 
+/** A typed number as the browser or the person wrote it: Bangla digits and thousands commas are fine. */
+const typedNumber = (value: FormDataEntryValue | null) => asciiDigits(String(value ?? "")).replace(/,/g, "").trim();
+
 /** A percentage from a form ("1.85") as basis points (185); empty is 0, anything else NaN. */
 export function percentToBasisPoints(value: FormDataEntryValue | null): number {
-  const s = String(value ?? "").trim();
+  const s = typedNumber(value);
   if (!s) return 0;
   const n = Number(s);
   return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : NaN;
@@ -39,7 +43,7 @@ export function percentToBasisPoints(value: FormDataEntryValue | null): number {
 
 /** A Taka amount from a form field in poisha: null for blank, NaN for anything that isn't a non-negative number. */
 export function takaToMinor(value: FormDataEntryValue | null): number | null {
-  const s = String(value ?? "").trim();
+  const s = typedNumber(value);
   if (!s) return null;
   const n = Number(s);
   return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : NaN;

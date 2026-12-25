@@ -1,7 +1,7 @@
 import { clsx } from "clsx";
 import { Check as CheckIcon, Copy, ImageUp, Trash2 } from "lucide-react";
-import { useRef, useState } from "react";
-import { data, Form, Link, useNavigation, useRevalidator, useSearchParams, useSubmit } from "react-router";
+import { useState } from "react";
+import { data, Link, useFetcher, useRevalidator, useSearchParams, useSubmit } from "react-router";
 import { z } from "zod";
 import type { Route } from "./+types/media";
 import { PhoneUploadButton } from "~/components/admin/PhoneUploadButton";
@@ -18,6 +18,7 @@ import { requireLocale } from "~/lib/route.server";
 import { storageConfigured } from "~/lib/storage.server";
 import { useTimeZone } from "~/lib/timezone-context";
 import { useLocale, useLocalePath, useT } from "~/lib/use-app";
+import { useUploadQueue } from "~/lib/use-upload-queue";
 
 const PAGE_SIZE = 48;
 
@@ -117,8 +118,14 @@ export default function AdminMedia({ loaderData, actionData }: Route.ComponentPr
   const submit = useSubmit();
   const revalidator = useRevalidator();
   const [params] = useSearchParams();
-  const busy = useNavigation().state === "submitting";
-  const uploadForm = useRef<HTMLFormElement>(null);
+  const uploader = useFetcher<MediaActionData>();
+  const uploads = useUploadQueue(uploader, (files) => {
+    const body = new FormData();
+    body.set("intent", "upload");
+    for (const f of files) body.append("files", f);
+    uploader.submit(body, { method: "post", encType: "multipart/form-data" });
+  });
+  const error = uploads.error ?? actionData?.error;
   const [dragging, setDragging] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
   const unused = params.get("unused") === "1";
@@ -145,15 +152,6 @@ export default function AdminMedia({ loaderData, actionData }: Route.ComponentPr
     if (ok) submit({ intent: "delete", id: m.id, force: used ? "1" : "0" }, { method: "post" });
   };
 
-  const upload = (files: FileList | null) => {
-    if (!files?.length || !uploadForm.current) return;
-    const input = uploadForm.current.elements.namedItem("files") as HTMLInputElement;
-    const transfer = new DataTransfer();
-    for (const f of Array.from(files)) transfer.items.add(f);
-    input.files = transfer.files;
-    uploadForm.current.requestSubmit();
-  };
-
   return (
     <div>
       <PageHeader
@@ -165,27 +163,22 @@ export default function AdminMedia({ loaderData, actionData }: Route.ComponentPr
           <label
             className={clsx(
               "inline-flex h-10 cursor-pointer items-center gap-xs whitespace-nowrap rounded-md bg-primary px-md text-button text-on-primary active:bg-primary-active",
-              (busy || !loaderData.configured) && "pointer-events-none opacity-50",
+              (uploads.busy || !loaderData.configured) && "pointer-events-none opacity-50",
             )}
           >
-            <ImageUp className="size-4" /> {busy ? t.common.loading : t.admin.media.upload}
-            <input type="file" multiple accept={loaderData.accept} className="sr-only" onChange={(e) => upload(e.currentTarget.files)} />
+            <ImageUp className="size-4" /> {uploads.busy ? t.common.loading : t.admin.media.upload}
+            <input type="file" multiple accept={loaderData.accept} className="sr-only" onChange={(e) => uploads.add(e.currentTarget.files)} />
           </label>
           </>
         }
       />
 
       {!loaderData.configured ? <p className="mb-md rounded-md border border-error/40 bg-canvas px-md py-sm text-body-sm text-error">{t.admin.media.notConfigured}</p> : null}
-      {actionData?.error ? (
+      {error ? (
         <p role="alert" className="mb-md rounded-md border border-error/40 bg-canvas px-md py-sm text-body-sm text-error">
-          {actionData.error}
+          {error}
         </p>
       ) : null}
-
-      <Form ref={uploadForm} method="post" encType="multipart/form-data" className="hidden">
-        <input type="hidden" name="intent" value="upload" />
-        <input type="file" name="files" multiple />
-      </Form>
 
       <SearchBox>
         {/* A search keeps the "Not used" filter on. */}
@@ -210,7 +203,7 @@ export default function AdminMedia({ loaderData, actionData }: Route.ComponentPr
         onDrop={(e) => {
           e.preventDefault();
           setDragging(false);
-          if (loaderData.configured) upload(e.dataTransfer.files);
+          if (loaderData.configured) uploads.add(e.dataTransfer.files);
         }}
         className={clsx("rounded-xl border-2 border-dashed p-sm transition-colors", dragging ? "border-primary bg-primary/10" : "border-transparent")}
       >

@@ -134,7 +134,7 @@ export default function LinkPage({ loaderData, actionData }: Route.ComponentProp
         ) : (
           <Form method="post" className="flex flex-col gap-md p-lg sm:p-xl" noValidate>
             {link.amountMinor == null ? (
-              <Input label={l.amount} name="amount" type="number" inputMode="decimal" min={1} step="0.01" required hint={range ?? undefined} error={errors.amount} />
+              <Input label={l.amount} name="amount" inputMode="decimal" required hint={range ?? undefined} error={errors.amount} />
             ) : null}
             {link.askName ? <Input label={t.auth.name} name="name" autoComplete="name" required maxLength={80} error={errors.name} /> : null}
             {link.askPhone ? <PhoneField label={t.auth.phone} name="phone" required error={errors.phone} /> : null}

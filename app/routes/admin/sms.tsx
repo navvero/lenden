@@ -18,7 +18,7 @@ import { db } from "~/lib/db.server";
 import { formatDateTime, formatPrice } from "~/lib/format";
 import { getDictionary, interpolate } from "~/lib/i18n";
 import { metaT, pageMeta } from "~/lib/meta";
-import { formatPhone } from "~/lib/phone";
+import { asciiDigits, formatPhone, phoneSearch } from "~/lib/phone";
 import { requireLocale } from "~/lib/route.server";
 import { useTimeZone } from "~/lib/timezone-context";
 import { useLocale, useLocalePath, useT } from "~/lib/use-app";
@@ -36,7 +36,7 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
   const days = Math.min(366, Math.max(0, Number(url.searchParams.get("days")) || 0));
   const provider = url.searchParams.get("provider") ?? "";
   const page = Math.max(1, Number(url.searchParams.get("page")) || 1);
-  const digits = q.replace(/\D/g, "").replace(/^0?88/, "");
+  const digits = phoneSearch(q);
   const where: Prisma.WalletSmsWhereInput = {
     // "Unmatched" is money that paid nothing; held SMS have their own tab (as on the dashboard).
     ...(status === "unmatched"
@@ -51,7 +51,7 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
     ...(q
       ? {
           OR: [
-            { trxId: { contains: q.toUpperCase() } },
+            { trxId: { contains: asciiDigits(q).toUpperCase() } },
             { body: { contains: q, mode: "insensitive" } },
             ...(digits.length >= 4 ? [{ payerNumber: { contains: digits } }] : []),
           ],

@@ -9,7 +9,7 @@ import { DEFAULT_BRAND_COLOR, DEFAULT_ICONS, monogram } from "./branding";
 import { brandDictionary, siteBranding } from "./branding.server";
 import { getGeneralSettings, ownerLocale, systemTimeZone } from "./settings.server";
 import { publicOrigin } from "./site.server";
-import { walletName } from "./wallets";
+import { dueMinor, received, walletName } from "./wallets";
 import nodemailer, { type Transporter } from "nodemailer";
 import { runAfterResponse } from "./background.server";
 
@@ -156,7 +156,7 @@ export async function sendPaymentPaidEmails(paymentId: string) {
   const ol = await ownerLocale();
   const payment = await db.payment.findUnique({ where: { id: paymentId }, include: { wallet: true } });
   if (!payment || payment.status !== "PAID") return;
-  const amount = payment.paidAmountMinor ?? payment.amountMinor;
+  const amount = payment.paidAmountMinor ?? dueMinor(payment);
   const rows = (l: Locale): [string, string][] => {
     const m = getDictionary(l).mail.paid;
     return [
@@ -338,7 +338,7 @@ export async function sendDailySummaryEmail(from: Date, to: Date) {
   const [paid, sms, unmatched, waiting, phones] = await Promise.all([
     db.payment.findMany({ where: { status: "PAID", paidAt: { gte: from, lt: to } }, include: { wallet: true } }),
     db.walletSms.count({ where: { status: "PARSED", receivedAt: { gte: from, lt: to } } }),
-    db.walletSms.aggregate({ where: { status: "PARSED", payment: null, receivedAt: { gte: from, lt: to } }, _count: true, _sum: { amountMinor: true } }),
+    db.walletSms.aggregate({ where: { status: "PARSED", needsReview: false, payment: null, receivedAt: { gte: from, lt: to } }, _count: true, _sum: { amountMinor: true } }),
     db.payment.count({ where: waitingWhere }),
     db.device.findMany({ where: { isActive: true, keyHash: { not: null } }, select: { name: true, lastSeenAt: true } }),
   ]);
@@ -346,12 +346,11 @@ export async function sendDailySummaryEmail(from: Date, to: Date) {
   // A quiet day with nothing to look at isn't worth an email.
   if (!paid.length && !sms && !waiting && !offline.length) return;
   const m = getDictionary(ol).mail.summary;
-  const amount = (p: { paidAmountMinor: number | null; amountMinor: number }) => p.paidAmountMinor ?? p.amountMinor;
-  const total = paid.reduce((s, p) => s + amount(p), 0);
+  const total = paid.reduce((s, p) => s + received(p), 0);
   const wallets = new Map<string, [string, number]>();
   for (const p of paid) {
     const key = p.wallet ? walletName(p.wallet) : m.noWallet;
-    wallets.set(key, [key, (wallets.get(key)?.[1] ?? 0) + amount(p)]);
+    wallets.set(key, [key, (wallets.get(key)?.[1] ?? 0) + received(p)]);
   }
   const day = formatDate(from, ol, await systemTimeZone());
   const subject = interpolate(m.subject, { day, amount: formatPrice(total, ol) });

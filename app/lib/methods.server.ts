@@ -178,9 +178,9 @@ export function submissionFields(submission: Prisma.JsonValue | null): Submitted
 /** Staff saw the money: the payment is paid with what actually arrived. */
 export async function approveProof(paymentId: string, userId: string, receivedMinor: number, note: string | null) {
   // Not when what it was for was already paid another way: that would charge twice.
-  const payment = await db.payment.findUnique({ where: { id: paymentId }, select: { id: true, invoiceId: true, linkId: true } });
+  const payment = await db.payment.findUnique({ where: { id: paymentId }, select: { id: true, invoiceId: true, linkId: true, payableMinor: true } });
   if (!payment || (await orderSettled(payment))) return false;
-  const updated = await db.payment.updateMany({ where: { id: paymentId, status: "REVIEW" }, data: { status: "PAID", paidAt: new Date(), paidAmountMinor: receivedMinor } });
+  const updated = await db.payment.updateMany({ where: { id: paymentId, status: "REVIEW" }, data: { ...releaseAmount(payment), status: "PAID", paidAt: new Date(), paidAmountMinor: receivedMinor } });
   if (!updated.count) return false;
   await db.paymentEvent.create({ data: { paymentId, type: "PAID", userId, note } });
   await afterPaid(paymentId);

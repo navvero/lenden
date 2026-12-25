@@ -7,7 +7,6 @@ import { findParentNodeClosestToPos, type Editor, type NodeWithPos } from "@tipt
 /** Images added in the editor are uploaded to S3 through the media library (`/admin/media/upload`). */
 const UPLOAD_ENDPOINT = "/admin/media/upload";
 
-/** 0 = no client-side size cap; server enforces upload limits. */
 /** 0: no limit here; the upload settings on the server decide. */
 const MAX_IMAGE_UPLOAD_SIZE_MB = 0;
 export const MAX_IMAGE_UPLOAD_SIZE_BYTES = 0;
@@ -318,7 +317,6 @@ export function selectionWithinConvertibleTypes(editor: Editor, types: string[] 
  */
 export const handleImageUpload = async (
   file: File,
-  makePublicFile: boolean,
   onProgress?: (event: { progress: number }) => void,
   abortSignal?: AbortSignal
 ): Promise<string> => {
@@ -335,7 +333,6 @@ export const handleImageUpload = async (
 
   const formData = new FormData();
   formData.append("files", file);
-  formData.append("make_public", makePublicFile.toString());
 
   return await new Promise<string>((resolve, reject) => {
     const xhr = new XMLHttpRequest();

@@ -12,7 +12,7 @@ A 2¾-minute tour in Bangla: set up the panel, add a wallet, pair the phone, tak
 
 ## How it works
 1. You run this web app on your own server (Docker) or on Vercel, with your own PostgreSQL database.
-2. You install the **Lenden Android app** from [Google Play](https://play.google.com/store/apps/details?id=com.navvero.lenden) on the phone that holds your wallet SIM and pair it with a QR code from the panel (Devices → Add device).
+2. You install the **Lenden Android app** ([source](https://github.com/navvero/lenden-app)) from [Google Play](https://play.google.com/store/apps/details?id=com.navvero.lenden) on the phone that holds your wallet SIM and pair it with a QR code from the panel (Devices → Add device).
 3. The phone forwards only SMS from the listed senders (the wallets, plus your bank's for dynamic Bangla QR); Lenden keeps the money-received ones. Lenden reads the amount and TrxID, matches them to open payments, marks them paid, emails you and calls your website's webhook.
 
 ## What's inside
@@ -26,7 +26,7 @@ A 2¾-minute tour in Bangla: set up the panel, add a wallet, pair the phone, tak
 - **Payments**: request a payment by hand, see every payment's history, cancel, or mark paid without SMS.
 - **Payment links** (`/l/<name>`) and **invoices** (`/invoice/<id>`) with line items, email and print.
 - **Apps & API**: REST API with API keys, HMAC-signed webhooks with retries, return URLs, in-app API docs.
-- **WooCommerce plugin**: take payments in a WooCommerce store without writing code (see below).
+- **WooCommerce and Shopify**: take payments in a WooCommerce or Shopify store without writing code (see below).
 - **Dashboard & reports**: money in today / 7 / 30 days, per day, per wallet and source, unmatched SMS, CSV export, and a daily summary email.
 - **Team**: admins and staff, media library, settings.
 
@@ -37,6 +37,9 @@ The [Lenden for WooCommerce](https://github.com/navvero/lenden-woocommerce) plug
 2. In Lenden, add an app for the store under Apps and create its API key.
 3. In WooCommerce → Settings → Payments → Lenden, enter your Lenden address, the API key and the webhook secret.
 4. Paste the webhook URL that page shows into the app in Lenden and send a test webhook. The store's currency must be Taka (BDT).
+
+## Shopify
+[Lenden for Shopify](https://github.com/navvero/lenden-shopify) is an app you host yourself, next to Lenden. Shopify lets only its approved partners add gateways to the checkout, so the buyer places the order with a manual payment method and then presses **Pay now** on the thank-you page, the order status page or the payment link. The order is marked paid when the webhook arrives. Its [README](https://github.com/navvero/lenden-shopify#readme) has the setup, step by step.
 
 ## Requirements
 - Node 22 (`nvm use`), Yarn 4 (`corepack enable`)

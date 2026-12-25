@@ -79,7 +79,6 @@ interface SimpleEditorProps {
   /** Accessible name for the editable area. */
   ariaLabel?: string;
   disabled?: boolean;
-  makePublicFile?: boolean;
   placeholder?: string;
   value?: string;
   onChange?: (value: string) => void;
@@ -846,7 +845,6 @@ export function SimpleEditor({
   compact = false,
   ariaLabel = tr("Text editor"),
   disabled = false,
-  makePublicFile = false,
   placeholder,
   value = "",
   onChange,
@@ -903,7 +901,7 @@ export function SimpleEditor({
         accept: "image/*",
         maxSize: MAX_IMAGE_UPLOAD_SIZE_BYTES,
         limit: 1,
-        upload: (file, onProgress, signal) => handleImageUpload(file, makePublicFile, onProgress, signal),
+        upload: (file, onProgress, signal) => handleImageUpload(file, onProgress, signal),
         onError: (error) => {
           setUploadError(error.message || tr("Image upload failed"));
         },

@@ -10,6 +10,9 @@ export function asciiDigits(value: string): string {
   return value.replace(BN_DIGIT, (d) => String(d.charCodeAt(0) - 0x09e6));
 }
 
+/** The digits of a search box, as they'd appear inside a stored number ("০১৭১২" or "+880 1712" → "01712"). */
+export const phoneSearch = (q: string) => asciiDigits(q).replace(/\D/g, "").replace(/^0?88/, "");
+
 /** National part for the input: "+8801712345678" (or typed "01712345678") → "1712345678". */
 export function nationalPart(value: string | null | undefined): string {
   const digits = asciiDigits(String(value ?? "")).replace(/\D/g, "");

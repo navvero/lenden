@@ -1,5 +1,5 @@
 import type { Route } from "./+types/api-docs";
-import { Download } from "lucide-react";
+import { Download, ExternalLink } from "lucide-react";
 import { PageHeader, Panel, smallPrimary } from "~/components/admin/ui";
 import { CopyButton } from "~/components/ui/CopyButton";
 import { requireAdmin } from "~/lib/admin.server";
@@ -41,6 +41,14 @@ export default function ApiDocs({ loaderData }: Route.ComponentProps) {
     "successUrl": "https://example.com/thank-you",
     "cancelUrl": "https://example.com/cart"
   }'`;
+  const fields = `amount             required, Taka: 1250 or "1250.50", from 1 to 1,000,000
+description        up to 200 characters; the payer sees it
+externalId         your order id, up to 100 characters
+customer           name (up to 80 characters), phone (a Bangladeshi mobile number), email; each optional
+metadata           any JSON object up to 4 KB; comes back in every answer and webhook
+successUrl         where the payer goes once paid, up to 500 characters; the app's own when left out
+cancelUrl          where the payer goes when they give up; the app's own when left out
+expiresInMinutes   5 to 10080 (7 days); the time from Settings when left out`;
   const response = `{
   "payment": {
     "id": "Septtdqniapd2N52",
@@ -80,7 +88,8 @@ curl -X POST ${base}/api/v1/payments/<id>/verify -H "Authorization: Bearer lak_�
 curl -X POST ${base}/api/v1/payments/<id>/verify -H "Authorization: Bearer lak_…" \\
   -H "Content-Type: application/json" -d '{ "payerNumber": "01712345678", "provider": "bkash" }'
 
-# The order was cancelled
+# The order was cancelled: closes a pending payment; an expired one stays expired,
+# but an SMS that comes late can't pay it any more
 curl -X POST ${base}/api/v1/payments/<id>/cancel -H "Authorization: Bearer lak_…"`;
   const errors = `Every error: HTTP <status> { "error": { "code": "…", "message": "…" } }
 
@@ -111,13 +120,15 @@ POST /api/v1/payments/<id>/verify
   422 ignored                the TrxID's SMS was set aside
 
 POST /api/v1/payments/<id>/cancel
-  409 not_pending            only pending payments can be cancelled`;
+  409 not_pending            the payment is in review, paid, cancelled or refunded`;
   const webhook = `POST <your webhook URL>
 X-Lenden-Event: payment.paid          // payment.paid | payment.expired | payment.cancelled | payment.refunded | ping
                                       // payment.cancelled can follow payment.paid when the owner reverses
                                       // a smart-verified payment whose money never came (smsConfirmed was false);
                                       // payment.paid comes again when its SMS shows less money arrived
-                                      // (smsConfirmed true, paidAmount what came): treat payment.paid as "check again"
+                                      // (smsConfirmed true, paidAmount what came): treat payment.paid as "check again";
+                                      // payment.refunded also comes for a part: status stays "paid" and
+                                      // refundedAmount says how much so far
 X-Lenden-Delivery: cmx…               // same on every retry: ignore ones you've handled
 X-Lenden-Signature: t=1797140000,v1=5d41…
 
@@ -167,6 +178,23 @@ http_response_code(200);`;
             </ol>
           </Panel>
         </section>
+        <section id="shopify" className="scroll-mt-lg">
+          <Panel
+            title={d.shopifyTitle}
+            actions={
+              <a href="https://github.com/navvero/lenden-shopify" target="_blank" rel="noreferrer" className={`${smallPrimary} h-10`}>
+                <ExternalLink className="size-4" /> {d.shopifyOpen}
+              </a>
+            }
+          >
+            <p className="mb-sm text-body-sm text-body">{d.shopify}</p>
+            <ol className="list-decimal space-y-xs pl-lg text-body-sm text-body">
+              {d.shopifySteps.map((step) => (
+                <li key={step}>{step.replace("{base}", base)}</li>
+              ))}
+            </ol>
+          </Panel>
+        </section>
         <Panel title={d.flowTitle}>
           <ol className="list-decimal space-y-xs pl-lg text-body-sm text-body">
             {d.flow.map((step) => (
@@ -181,6 +209,8 @@ http_response_code(200);`;
         <Panel title={d.createTitle}>
           <p className="mb-sm text-body-sm text-body">{d.create}</p>
           <Code>{create}</Code>
+          <p className="my-sm text-body-sm text-body">{d.fields}</p>
+          <Code>{fields}</Code>
           <p className="my-sm text-body-sm text-body">{d.createResponse}</p>
           <Code>{response}</Code>
         </Panel>

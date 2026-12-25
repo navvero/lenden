@@ -170,14 +170,14 @@ postgresql://lenden:<password>@100.x.y.z:5432/lenden
    }
 
    server {
-     listen 443 ssl;
-     http2 on;
+     # On nginx 1.25.1 or later "listen 443 ssl;" and "http2 on;" is the newer way to write this.
+     listen 443 ssl http2;
      server_name pay.example.com;
 
      ssl_certificate     /etc/ssl/cloudflare/lenden.pem;
      ssl_certificate_key /etc/ssl/cloudflare/lenden.key;
 
-     # Uploads are capped at 10 MB by the app.
+     # The app caps a file at 10 MB and sends many files in several requests.
      client_max_body_size 12m;
 
      location / {
@@ -216,6 +216,12 @@ postgresql://lenden:<password>@100.x.y.z:5432/lenden
      sudo ufw allow proto tcp from "$ip" to any port 80,443
    done
    sudo ufw enable
+   ```
+
+   With PostgreSQL on this server ([3.3](#33-database-connection)), also let the containers reach it; ufw blocks them otherwise:
+
+   ```bash
+   sudo ufw allow proto tcp from 172.16.0.0/12 to any port 5432
    ```
 
    Cloudflare's ranges change rarely; re-run the loop if they do.
@@ -358,6 +364,7 @@ It is the same build. `api/index.js` is the Vercel function: it hands every requ
 | Background work (emails, webhooks, alerts) | Runs after the response | Kept alive with `waitUntil` (`app/lib/background.server.ts`) |
 | Cron | Container loop every `CRON_INTERVAL_SECONDS` | cron-job.org every 5 minutes (step 6) |
 | Rate limits (sign-in, checkout) | Per container | Per function instance, so looser |
+| Request size | Up to 12 MB (nginx, 3.4), 10 MB a file | About 4.5 MB a request, so keep each file under 4 MB |
 | Client IP | `CF-Connecting-IP` from Cloudflare | `X-Real-IP` from Vercel |
 
 Cron runs never overlap: a run that starts while another is still going answers `{ "skipped": … }` and does nothing. Webhook retries go last and stop starting new tries after 25 seconds, so a hanging endpoint can't use up the function's time.

@@ -9,6 +9,7 @@ import { requireStaff } from "~/lib/admin.server";
 import { db } from "~/lib/db.server";
 import { formatDate, formatPrice } from "~/lib/format";
 import { metaT, pageMeta } from "~/lib/meta";
+import { phoneSearch } from "~/lib/phone";
 import { requireLocale } from "~/lib/route.server";
 import { useSystemTimeZone } from "~/lib/timezone-context";
 import { useLocale, useLocalePath, useT } from "~/lib/use-app";
@@ -32,7 +33,7 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
             { number: { contains: q, mode: "insensitive" } },
             { customerName: { contains: q, mode: "insensitive" } },
             { customerEmail: { contains: q, mode: "insensitive" } },
-            { customerPhone: { contains: q.replace(/\D/g, "").replace(/^0?88/, "") || q } },
+            { customerPhone: { contains: phoneSearch(q) || q } },
           ],
         }
       : {}),

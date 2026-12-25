@@ -7,7 +7,7 @@ import { requireStaff } from "~/lib/admin.server";
 import { db } from "~/lib/db.server";
 import { formatDate } from "~/lib/format";
 import { metaT, pageMeta } from "~/lib/meta";
-import { formatPhone } from "~/lib/phone";
+import { formatPhone, phoneSearch } from "~/lib/phone";
 import { requireLocale } from "~/lib/route.server";
 import { useTimeZone } from "~/lib/timezone-context";
 import { useLocale, useLocalePath, useT } from "~/lib/use-app";
@@ -22,7 +22,7 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
   const tab = url.searchParams.get("type") ?? "";
   const where: Prisma.UserWhereInput = {
     ...(tab === "ADMIN" || tab === "STAFF" ? { role: tab } : {}),
-    ...(q ? { OR: [{ name: { contains: q, mode: "insensitive" } }, { phone: { contains: q } }, { email: { contains: q, mode: "insensitive" } }] } : {}),
+    ...(q ? { OR: [{ name: { contains: q, mode: "insensitive" } }, { phone: { contains: phoneSearch(q) || q } }, { email: { contains: q, mode: "insensitive" } }] } : {}),
   };
   const users = await db.user.findMany({ where, orderBy: { createdAt: "asc" }, take: 200 });
   return {

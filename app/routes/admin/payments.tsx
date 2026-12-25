@@ -11,6 +11,7 @@ import { isWaiting, waitingWhere } from "~/lib/payment-state";
 import { formatDateTime, formatPrice } from "~/lib/format";
 import { metaT, pageMeta } from "~/lib/meta";
 import { expireStalePayments } from "~/lib/payments.server";
+import { asciiDigits, phoneSearch } from "~/lib/phone";
 import { requireLocale } from "~/lib/route.server";
 import { useTimeZone } from "~/lib/timezone-context";
 import { useLocale, useLocalePath, useT } from "~/lib/use-app";
@@ -25,7 +26,7 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
   const q = url.searchParams.get("q")?.trim() ?? "";
   const tab = url.searchParams.get("status") ?? "";
   const page = Math.max(1, Number(url.searchParams.get("page")) || 1);
-  const digits = q.replace(/\D/g, "").replace(/^0?88/, "");
+  const digits = phoneSearch(q);
   const where: Prisma.PaymentWhereInput = {
     ...(tab === "waiting"
       ? waitingWhere
@@ -37,8 +38,8 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
           OR: [
             { publicId: q },
             { externalId: q },
-            { trxId: { contains: q.toUpperCase() } },
-            { submittedTrxId: { contains: q.toUpperCase() } },
+            { trxId: { contains: asciiDigits(q).toUpperCase() } },
+            { submittedTrxId: { contains: asciiDigits(q).toUpperCase() } },
             ...(digits.length >= 4 ? [{ submittedPayer: { contains: digits } }] : []),
             { description: { contains: q, mode: "insensitive" } },
             { customerName: { contains: q, mode: "insensitive" } },

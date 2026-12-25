@@ -5,12 +5,7 @@ import { shownTrxId } from "./sms-parser";
 import { waitingWhere } from "./payment-state";
 import { systemTimeZone } from "./settings.server";
 import { addDays, dateKey, dayStart } from "./timezone";
-import { isOnline } from "./wallets";
-
-type Money = { paidAmountMinor: number | null; amountMinor: number; feeMinor: number; refundedMinor: number };
-
-/** What a paid payment brought in and kept: what arrived (or what was due, when paid without SMS) less refunds. */
-export const received = (p: Money) => (p.paidAmountMinor ?? p.amountMinor + p.feeMinor) - p.refundedMinor;
+import { isOnline, received, type Money } from "./wallets";
 
 type Totals = { count: number; amountMinor: number };
 

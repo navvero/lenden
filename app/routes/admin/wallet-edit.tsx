@@ -119,10 +119,11 @@ export async function action({ request, params }: Route.ActionArgs) {
     matchByPayer: Boolean(matchByPayer),
   };
   if (id) {
-    const before = await db.wallet.findUnique({ where: { id }, select: { balanceMinor: true } });
-    await db.wallet.update({ where: { id }, data: values });
+    // A balance left as the page showed it isn't saved: SMS may have moved the real one on since.
+    const typedBalance = balanceCheck && form.get("balance") !== form.get("balanceShown");
+    await db.wallet.update({ where: { id }, data: { ...values, balanceMinor: balanceCheck && !typedBalance ? undefined : values.balanceMinor } });
     // A new balance (e.g. after a cash-out) may let held SMS through.
-    if (values.balanceCheck && before?.balanceMinor !== values.balanceMinor) await balanceUpdated(id);
+    if (typedBalance) await balanceUpdated(id);
   } else await db.wallet.create({ data: values });
   return redirectToast(request, list, id ? t.admin.saved : t.admin.crud.created);
 }
@@ -185,6 +186,7 @@ export default function WalletEdit({ loaderData, actionData }: Route.ComponentPr
               <Check label={w.balanceCheck} name="balanceCheck" defaultChecked={x?.balanceCheck ?? false} onChange={(e) => setBalanceCheck(e.target.checked)} hint={w.balanceCheckHint} />
             </div>
             <div hidden={!balanceCheck} className="grid gap-md *:min-w-0 sm:col-span-2 sm:grid-cols-2">
+              <input type="hidden" name="balanceShown" value={taka(x?.balanceMinor)} />
               <Field
                 label={w.balance}
                 name="balance"

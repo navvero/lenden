@@ -6,6 +6,7 @@ import { interpolate } from "~/lib/i18n";
 import { PhoneUploadButton } from "./PhoneUploadButton";
 import { Modal } from "~/components/ui/Modal";
 import { useLocale, useLocalePath, useT } from "~/lib/use-app";
+import { useUploadQueue } from "~/lib/use-upload-queue";
 import { formatNumber } from "~/lib/format";
 
 type MediaItem = { id: string; url: string; fileName: string };
@@ -66,13 +67,12 @@ export function MediaPicker({
     setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
   };
 
-  const upload = (files: FileList | null) => {
-    if (!files?.length) return;
+  const uploads = useUploadQueue(uploader, (files) => {
     const body = new FormData();
     body.set("intent", "upload");
-    for (const f of Array.from(files)) body.append("files", f);
+    for (const f of files) body.append("files", f);
     uploader.submit(body, { method: "post", action: lp("/admin/media"), encType: "multipart/form-data" });
-  };
+  });
 
   const items = list.data?.media ?? [];
   return (
@@ -126,11 +126,11 @@ export function MediaPicker({
           <label
             className={clsx(
               "inline-flex h-10 cursor-pointer items-center gap-xs rounded-md border border-hairline bg-canvas px-md text-button text-ink hover:bg-surface-soft",
-              (uploader.state !== "idle" || list.data?.configured === false) && "pointer-events-none opacity-50",
+              (uploads.busy || list.data?.configured === false) && "pointer-events-none opacity-50",
             )}
           >
-            <ImageUp className="size-4" /> {uploader.state !== "idle" ? t.common.loading : t.admin.media.upload}
-            <input type="file" multiple accept={list.data?.accept} className="sr-only" onChange={(e) => upload(e.currentTarget.files)} />
+            <ImageUp className="size-4" /> {uploads.busy ? t.common.loading : t.admin.media.upload}
+            <input type="file" multiple accept={list.data?.accept} className="sr-only" onChange={(e) => uploads.add(e.currentTarget.files)} />
           </label>
           <PhoneUploadButton
             onReceived={(media) => {
@@ -144,7 +144,7 @@ export function MediaPicker({
             }}
           />
         </div>
-        {uploader.data?.error ? <p className="mx-lg mb-xs text-caption text-error">{uploader.data.error}</p> : null}
+        {uploads.error ? <p className="mx-lg mb-xs text-caption text-error">{uploads.error}</p> : null}
         <div className="min-h-0 flex-1 overflow-y-auto px-lg pb-md">
           {items.length ? (
             <ul className="grid grid-cols-3 gap-sm sm:grid-cols-4 lg:grid-cols-6">

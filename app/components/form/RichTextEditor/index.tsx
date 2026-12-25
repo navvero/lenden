@@ -8,7 +8,6 @@ interface IProps {
   compact?: boolean;
   ariaLabel?: string;
   disabled?: boolean;
-  makePublicFile?: boolean;
   placeholder?: string;
   value?: string;
   onChange?: (value: string) => void;

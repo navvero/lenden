@@ -15,7 +15,8 @@ import { paidWhere, readFilters } from "~/lib/reports.server";
 import { requireLocale } from "~/lib/route.server";
 import { useSystemTimeZone } from "~/lib/timezone-context";
 import { systemTimeZone } from "~/lib/settings.server";
-import { byDay, dayKeys, received } from "~/lib/stats.server";
+import { byDay, dayKeys } from "~/lib/stats.server";
+import { received } from "~/lib/wallets";
 import { useLocale, useLocalePath, useT } from "~/lib/use-app";
 
 export async function loader({ request, params, url }: Route.LoaderArgs) {

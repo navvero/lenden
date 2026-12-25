@@ -34,6 +34,11 @@ export function feeFor(source: { feeFixedMinor: number; feeBasisPoints: number }
 /** What the payer owes: the amount plus the fee of the wallet or method they chose. */
 export const dueMinor = (p: { amountMinor: number; feeMinor: number }) => p.amountMinor + p.feeMinor;
 
+export type Money = { paidAmountMinor: number | null; amountMinor: number; feeMinor: number; refundedMinor: number };
+
+/** What a paid payment brought in and kept: what arrived (or what was due, when paid without SMS) less refunds. */
+export const received = (p: Money) => (p.paidAmountMinor ?? dueMinor(p)) - p.refundedMinor;
+
 /** A device counts as online when it checked in within this window (the app sends a heartbeat every 5 minutes). */
 const DEVICE_ONLINE_MS = 15 * 60 * 1000;
 

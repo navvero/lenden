@@ -15,8 +15,8 @@ export async function dailySummary(now = new Date()) {
   const yesterday = dateKey(dayStart(now, zone, 1), zone);
   // Claimed in one statement before sending, so even two overlapping runs send it once.
   const claimed = await db.$queryRaw<{ key: string }[]>`
-    INSERT INTO "Setting" (key, value, "updatedAt") VALUES ('jobs', jsonb_build_object('dailySummaryFor', ${yesterday}::text), now())
-    ON CONFLICT (key) DO UPDATE SET value = "Setting".value || jsonb_build_object('dailySummaryFor', ${yesterday}::text), "updatedAt" = now()
+    INSERT INTO "Setting" (key, value, "updatedAt") VALUES ('jobs', jsonb_build_object('dailySummaryFor', ${yesterday}::text), now() AT TIME ZONE 'UTC')
+    ON CONFLICT (key) DO UPDATE SET value = "Setting".value || jsonb_build_object('dailySummaryFor', ${yesterday}::text), "updatedAt" = now() AT TIME ZONE 'UTC'
     WHERE "Setting".value->>'dailySummaryFor' IS DISTINCT FROM ${yesterday}::text
     RETURNING key`;
   if (!claimed.length) return false;

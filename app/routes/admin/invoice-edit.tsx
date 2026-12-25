@@ -95,8 +95,9 @@ export async function action({ request, params }: Route.ActionArgs) {
       return okToast(request, v.sent, { error: null as string | null });
     }
     if (intent === "void") {
-      if (invoice.status === "PAID" || invoice.status === "VOID") return data({ error: v.cantVoid }, { status: 400 });
-      await db.invoice.update({ where: { id: invoice.id }, data: { status: "VOID" } });
+      // Only while it is still unpaid: a payment may have just come in.
+      const voided = await db.invoice.updateMany({ where: { id: invoice.id, status: { in: ["DRAFT", "OPEN"] } }, data: { status: "VOID" } });
+      if (!voided.count) return data({ error: v.cantVoid }, { status: 400 });
       await closeOpenTries({ invoiceId: invoice.id });
       return okToast(request, v.voided, { error: null as string | null });
     }
@@ -165,8 +166,7 @@ export async function action({ request, params }: Route.ActionArgs) {
     if (issue) await db.invoice.update({ where: { id: created.id }, data: { status: "OPEN" } });
     return redirectToast(request, here(`/admin/invoices/${created.id}`), issue ? v.issuedToast : v.savedDraft);
   }
-  await updateInvoice(invoice, fields, lines);
-  if (issue && invoice.status === "DRAFT") await db.invoice.update({ where: { id: invoice.id }, data: { status: "OPEN" } });
+  if (!(await updateInvoice(invoice, fields, lines, issue))) return data({ error: v.locked }, { status: 400 });
   return redirectToast(request, here(`/admin/invoices/${invoice.id}`), issue && invoice.status === "DRAFT" ? v.issuedToast : t.admin.saved);
 }
 

@@ -11,6 +11,7 @@ import { createMedia, MEDIA_ACCEPT, MEDIA_MAX_BYTES } from "~/lib/media.server";
 import { findOpenSession, PHONE_UPLOAD_MAX_FILES } from "~/lib/phone-upload.server";
 import { requireLocale } from "~/lib/route.server";
 import { useLocale, useT } from "~/lib/use-app";
+import { useUploadQueue } from "~/lib/use-upload-queue";
 
 /** Opened on a phone from the QR code. No sign-in: the long random token is the key. */
 export async function loader({ params }: Route.LoaderArgs) {
@@ -65,7 +66,12 @@ export default function PhoneUpload({ loaderData }: Route.ComponentProps) {
   const fetcher = useFetcher<Result>();
   const input = useRef<HTMLInputElement>(null);
   const [sent, setSent] = useState<{ id: string; url: string }[]>([]);
-  const busy = fetcher.state !== "idle";
+  const uploads = useUploadQueue(fetcher, (files) => {
+    const body = new FormData();
+    for (const f of files) body.append("files", f);
+    fetcher.submit(body, { method: "post", encType: "multipart/form-data" });
+  });
+  const busy = uploads.busy;
 
   useEffect(() => {
     const uploaded = fetcher.data?.uploaded;
@@ -73,10 +79,7 @@ export default function PhoneUpload({ loaderData }: Route.ComponentProps) {
   }, [fetcher.state, fetcher.data]);
 
   const send = (files: FileList | null) => {
-    if (!files?.length) return;
-    const body = new FormData();
-    for (const f of Array.from(files)) body.append("files", f);
-    fetcher.submit(body, { method: "post", encType: "multipart/form-data" });
+    uploads.add(files);
     if (input.current) input.current.value = "";
   };
 
@@ -113,9 +116,9 @@ export default function PhoneUpload({ loaderData }: Route.ComponentProps) {
                 <input ref={input} type="file" multiple accept={loaderData.accept} disabled={busy} className="sr-only" onChange={(e) => send(e.currentTarget.files)} />
               </label>
               )}
-              {fetcher.data?.error ? (
+              {uploads.error ? (
                 <p role="alert" className="mt-sm text-body-sm text-error">
-                  {fetcher.data.error}
+                  {uploads.error}
                 </p>
               ) : null}
               {total ? (

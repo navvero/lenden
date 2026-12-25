@@ -40,7 +40,11 @@ async function walletFor(provider: WalletProvider, deviceId: string | null | und
 
 /** The active dynamic Bangla QR method whose account's SMS come from this sender, if any (matching then searches every method with this sender). */
 async function qrMethodFor(sender: string) {
-  const methods = await db.payMethod.findMany({ where: { kind: "QR", qrMode: "DYNAMIC", isActive: true, smsSender: { not: "" } }, select: { id: true, smsSender: true } });
+  const methods = await db.payMethod.findMany({
+    where: { kind: "QR", qrMode: "DYNAMIC", isActive: true, smsSender: { not: "" } },
+    select: { id: true, smsSender: true },
+    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+  });
   return methods.find((m) => senderListHas(m.smsSender, sender)) ?? null;
 }
 
@@ -57,6 +61,24 @@ export async function qrSenders() {
 const smsKey = (sender: string, body: string, receivedAt: Date) =>
   `${SMS_KEY_PREFIX}${createHash("sha256").update(`${sender.toLowerCase()}|${body.replace(/\s+/g, " ").trim()}|${receivedAt.toISOString().slice(0, 16)}`).digest("hex").slice(0, 12).toUpperCase()}`;
 
+const sameText = (a: string, b: string) => a.replace(/\s+/g, " ").trim() === b.replace(/\s+/g, " ").trim();
+
+/**
+ * The same money already stored another way: read for a wallet and for a QR account, for two QR
+ * methods sharing a sender, or typed in by staff after the phone reported it. A TrxID with its
+ * amount names it; an SMS without one is the same when staff type the same text within a day.
+ */
+async function storedAlready(input: Pick<IncomingSms, "body" | "receivedAt" | "addedById">, credit: { trxId: string | null; amountMinor: number }) {
+  if (credit.trxId) return db.walletSms.findFirst({ where: { trxId: credit.trxId, amountMinor: credit.amountMinor }, select: { id: true } });
+  if (!input.addedById) return null;
+  const day = 86400000;
+  const near = await db.walletSms.findMany({
+    where: { amountMinor: credit.amountMinor, trxId: { startsWith: SMS_KEY_PREFIX }, receivedAt: { gte: new Date(input.receivedAt.getTime() - day), lte: new Date(input.receivedAt.getTime() + day) } },
+    select: { id: true, body: true },
+  });
+  return near.find((s) => sameText(s.body, input.body)) ?? null;
+}
+
 /**
  * A dynamic Bangla QR account's SMS that the wallet reader can't read (bank SMS, no TrxID): read
  * the amount with the general reader and store it, tied to the method, so it can pay that method's
@@ -67,7 +89,7 @@ async function recordQrSms(input: IncomingSms, methodId: string) {
   if (!credit) return null;
   const trxId = credit.trxId ?? smsKey(input.sender, input.body, input.receivedAt);
   const dedupeKey = `${methodId}:${trxId}`;
-  const existing = await db.walletSms.findUnique({ where: { dedupeKey }, select: { id: true } });
+  const existing = (await db.walletSms.findUnique({ where: { dedupeKey }, select: { id: true } })) ?? (await storedAlready(input, credit));
   if (existing) return { result: "duplicate" as const, id: existing.id, parsed: true };
   const sms = await db.walletSms
     .create({
@@ -75,12 +97,12 @@ async function recordQrSms(input: IncomingSms, methodId: string) {
         deviceId: input.deviceId ?? null,
         methodId,
         dedupeKey,
-      sender: input.sender.slice(0, 40),
-      body: input.body.slice(0, 1000),
-      receivedAt: input.receivedAt,
-      status: "PARSED",
-      amountMinor: credit.amountMinor,
-      trxId,
+        sender: input.sender.slice(0, 40),
+        body: input.body.slice(0, 1000),
+        receivedAt: input.receivedAt,
+        status: "PARSED",
+        amountMinor: credit.amountMinor,
+        trxId,
         balanceMinor: credit.balanceMinor,
         addedById: input.addedById ?? null,
       },
@@ -96,8 +118,8 @@ async function recordQrSms(input: IncomingSms, methodId: string) {
 }
 
 /**
- * Parse and store one SMS. An SMS whose provider + TrxID is already stored (e.g. sent twice by
- * the app, or by two phones) is a duplicate and is not stored again.
+ * Parse and store one SMS. One already stored (e.g. sent twice by the app, or by two phones) is a
+ * duplicate and is not stored again.
  */
 export async function recordSms(input: IncomingSms): Promise<{ result: "created" | "duplicate"; id: string; parsed: boolean }> {
   const provider = input.provider ?? providerFromSender(input.sender, await getSenderMap());
@@ -111,10 +133,10 @@ export async function recordSms(input: IncomingSms): Promise<{ result: "created"
     const stored = await recordQrSms(input, qrMethod.id);
     if (stored) return stored;
   }
-  if (parsed) {
-    const existing = await db.walletSms.findUnique({ where: { provider_trxId: { provider: parsed.provider, trxId: parsed.trxId } }, select: { id: true } });
-    if (existing) return { result: "duplicate", id: existing.id, parsed: true };
-  }
+  const existing = parsed
+    ? ((await db.walletSms.findUnique({ where: { provider_trxId: { provider: parsed.provider, trxId: parsed.trxId } }, select: { id: true } })) ?? (await storedAlready(input, parsed)))
+    : await db.walletSms.findFirst({ where: { status: "IGNORED", sender: input.sender.slice(0, 40), body: input.body.slice(0, 1000), receivedAt: input.receivedAt }, select: { id: true } });
+  if (existing) return { result: "duplicate", id: existing.id, parsed: Boolean(parsed) };
   const walletId = provider ? await walletFor(provider, input.deviceId, input.walletId) : null;
   try {
     const sms = await db.walletSms.create({
@@ -157,6 +179,7 @@ export async function rereadSms(id: string): Promise<"parsed" | "unchanged" | "d
   const parsed = provider ? parseSms(provider, sms.body) : null;
   if (!parsed) return rereadQrSms(sms);
   if (await db.walletSms.findUnique({ where: { provider_trxId: { provider: parsed.provider, trxId: parsed.trxId } }, select: { id: true } })) return "duplicate";
+  if (await storedAlready(sms, parsed)) return "duplicate";
   try {
     await db.walletSms.update({
       where: { id },
@@ -168,6 +191,7 @@ export async function rereadSms(id: string): Promise<"parsed" | "unchanged" | "d
         payerNumber: parsed.payerNumber,
         balanceMinor: parsed.balanceMinor,
         walletId: sms.walletId ?? (await walletFor(parsed.provider, sms.deviceId, null)),
+        methodId: sms.methodId ?? (await qrMethodFor(sms.sender))?.id,
       },
     });
   } catch (error) {
@@ -186,7 +210,7 @@ async function rereadQrSms(sms: { id: string; sender: string; body: string; rece
   if (!method || !credit) return "unchanged";
   const trxId = credit.trxId ?? smsKey(sms.sender, sms.body, sms.receivedAt);
   const dedupeKey = `${method.id}:${trxId}`;
-  if (await db.walletSms.findUnique({ where: { dedupeKey }, select: { id: true } })) return "duplicate";
+  if ((await db.walletSms.findUnique({ where: { dedupeKey }, select: { id: true } })) || (await storedAlready(sms, credit))) return "duplicate";
   try {
     await db.walletSms.update({ where: { id: sms.id }, data: { status: "PARSED", methodId: method.id, dedupeKey, amountMinor: credit.amountMinor, trxId, balanceMinor: credit.balanceMinor } });
   } catch (error) {
@@ -280,9 +304,13 @@ export async function approveHeldSms(smsId: string) {
 /** The owner typed the wallet's real balance (e.g. after a cash-out): held SMS that fit it now are released. */
 export const balanceUpdated = releaseHeldSms;
 
-/** A phone's clock can be wrong: keep its time unless it is in the future or absurdly old. */
+/**
+ * A phone's clock can be wrong: a missing or future time becomes now. One older than 30 days (a
+ * phone that was off, or a clock reset) stops at 30 days: made to look fresh, an old SMS could pay
+ * a new payment of the same amount.
+ */
 export function sanitizeReceivedAt(value: Date | null) {
   const now = Date.now();
-  if (!value || Number.isNaN(value.getTime()) || value.getTime() > now + 5 * 60 * 1000 || value.getTime() < now - 30 * 86400000) return new Date(now);
-  return value;
+  if (!value || Number.isNaN(value.getTime()) || value.getTime() > now + 5 * 60 * 1000) return new Date(now);
+  return value.getTime() < now - 30 * 86400000 ? new Date(now - 30 * 86400000) : value;
 }

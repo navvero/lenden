@@ -70,14 +70,22 @@ export async function createInvoice(fields: InvoiceFields, lines: InvoiceLine[],
   });
 }
 
-/** Save changes to a draft or open invoice. If the total changed, payment tries for the old total are closed. */
-export async function updateInvoice(invoice: Invoice, fields: InvoiceFields, lines: InvoiceLine[]) {
+/**
+ * Save changes to a draft or open invoice (`issue` opens a draft). If the total changed, payment
+ * tries for the old total are closed. False when it was paid or voided meanwhile: nothing changes.
+ */
+export async function updateInvoice(invoice: Invoice, fields: InvoiceFields, lines: InvoiceLine[], issue: boolean) {
   const sums = totals(lines, fields.discountMinor);
-  await db.$transaction([
-    db.invoiceItem.deleteMany({ where: { invoiceId: invoice.id } }),
-    db.invoice.update({ where: { id: invoice.id }, data: { ...fields, ...sums, items: { create: lines.map((l, i) => ({ ...l, sortOrder: i })) } } }),
-  ]);
+  const saved = await db.$transaction(async (tx) => {
+    const updated = await tx.invoice.updateMany({ where: { id: invoice.id, status: { in: ["DRAFT", "OPEN"] } }, data: { ...fields, ...sums, ...(issue ? { status: "OPEN" as const } : {}) } });
+    if (!updated.count) return false;
+    await tx.invoiceItem.deleteMany({ where: { invoiceId: invoice.id } });
+    await tx.invoiceItem.createMany({ data: lines.map((l, i) => ({ ...l, invoiceId: invoice.id, sortOrder: i })) });
+    return true;
+  });
+  if (!saved) return false;
   if (sums.totalMinor !== invoice.totalMinor) await closeOpenTries({ invoiceId: invoice.id });
+  return true;
 }
 
 export function invoiceUrl(invoice: Pick<Invoice, "publicId" | "locale">, request?: Request) {

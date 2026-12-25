@@ -9,7 +9,7 @@ import { db } from "~/lib/db.server";
 import { formatNumber, formatPrice } from "~/lib/format";
 import { getDictionary, interpolate } from "~/lib/i18n";
 import { metaT, pageMeta } from "~/lib/meta";
-import { formatPhone } from "~/lib/phone";
+import { formatPhone, phoneSearch } from "~/lib/phone";
 import { requireLocale } from "~/lib/route.server";
 import { useLocale, useLocalePath, useT } from "~/lib/use-app";
 
@@ -21,7 +21,7 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
   const user = await requireStaff(request);
   const q = url.searchParams.get("q")?.trim() ?? "";
   const page = Math.max(1, Number(url.searchParams.get("page")) || 1);
-  const digits = q.replace(/\D/g, "").replace(/^0?88/, "");
+  const digits = phoneSearch(q);
   const where: Prisma.CustomerWhereInput = q
     ? {
         OR: [

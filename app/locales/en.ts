@@ -261,7 +261,7 @@ export const en: typeof bn = {
     },
     apps: {
       hint: "Websites or services that create payments through the API. Each has its own API key and webhook.",
-      docs: "API docs", woo: "WooCommerce plugin", new: "Add app",
+      docs: "API docs", woo: "WooCommerce plugin", shopify: "Shopify app", new: "Add app",
       newHint: "Save a name, then create an API key.",
       createdMakeKey: "App created. Now create an API key.",
       name: "Name", namePlaceholder: "e.g. My online shop", key: "API key", noKey: "No key", webhook: "Webhook", lastUsed: "Last used", failed: "failed",
@@ -304,6 +304,7 @@ export const en: typeof bn = {
       auth: "Send the app's API key as a Bearer token on every request. Up to 120 requests a minute.",
       createTitle: "Create a payment",
       create: "amount is in Taka (up to two decimals). externalId is your order id: if an open or paid payment already has it, that one is returned instead of a new one.",
+      fields: "What you can send:",
       createResponse: "Response (201 when new, 200 when existing):",
       otherTitle: "Other calls",
       errors: "Errors come with an HTTP status and a body like:",
@@ -319,6 +320,16 @@ export const en: typeof bn = {
         "In WooCommerce → Settings → Payments → Lenden, enter this server's address ({base}), the API key and the webhook secret, then turn it on.",
         "That settings page shows the store's webhook URL: paste it into the app's webhook URL here and send a test webhook.",
         "The store's currency must be Bangladeshi Taka (BDT); the payment method stays hidden otherwise.",
+      ],
+      shopifyTitle: "Shopify app",
+      shopify: "Selling with Shopify? Lenden for Shopify is an app you host yourself. The buyer places the order with a manual payment method, then pays with the Pay now button on the thank-you page or the order status page; the order is marked paid when the webhook arrives.",
+      shopifyOpen: "Open the setup guide",
+      shopifySteps: [
+        "Here in Apps, add an app for the store, create its API key and copy the key and the webhook secret.",
+        "Host the Shopify app and install it on your store, as the guide on GitHub shows.",
+        "In the Shopify app's settings, enter this server's address ({base}), the API key and the webhook secret.",
+        "The same settings show the webhook URL: paste it into the app's webhook URL here and send a test webhook.",
+        "In Shopify, make the manual payment method with the name from the settings and add the Pay now blocks. The store's currency must be Bangladeshi Taka (BDT).",
       ],
     },
     wallets: {

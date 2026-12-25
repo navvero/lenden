@@ -1,5 +1,5 @@
 import { clsx } from "clsx";
-import { BookOpen, ShoppingCart } from "lucide-react";
+import { BookOpen, ShoppingBag, ShoppingCart } from "lucide-react";
 import { Link } from "react-router";
 import type { Route } from "./+types/apps";
 import { AddButton, EmptyRow, PageHeader, Pill, RowActions, smallBtn, StatusPill, Table, tone } from "~/components/admin/ui";
@@ -55,6 +55,9 @@ export default function Apps({ loaderData }: Route.ComponentProps) {
             </Link>
             <Link to={`${lp("/admin/api-docs")}#woocommerce`} className={`${smallBtn} h-10`}>
               <ShoppingCart className="size-4" /> {a.woo}
+            </Link>
+            <Link to={`${lp("/admin/api-docs")}#shopify`} className={`${smallBtn} h-10`}>
+              <ShoppingBag className="size-4" /> {a.shopify}
             </Link>
             <AddButton to="/admin/apps/new">{a.new}</AddButton>
           </>

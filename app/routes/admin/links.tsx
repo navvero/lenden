@@ -1,4 +1,4 @@
-import { received } from "~/lib/stats.server";
+import { received } from "~/lib/wallets";
 import { Link } from "react-router";
 import type { Route } from "./+types/links";
 import { AddButton, EmptyRow, PageHeader, Pill, RowActions, Table, tone } from "~/components/admin/ui";

@@ -1,6 +1,6 @@
 import type { Prisma } from "~/generated/prisma/client";
 import { db } from "./db.server";
-import { received } from "./stats.server";
+import { received } from "./wallets";
 import { bdPhone } from "./validation";
 
 /**

@@ -8,7 +8,7 @@ Self-hosted payment automation for one owner. Payers send money to your own bKas
 ## Walkthrough
 https://github.com/user-attachments/assets/d65cd61c-0768-4a53-bc42-fdeac6721684
 
-A 2¾-minute tour in Bangla: set up the panel, add a wallet, pair the phone, take a payment through a payment link (the SMS arrives and the checkout turns paid on its own), then the API, the WooCommerce plugin, invoices, reports and branding. Everything in it is demo data. The video is also in the repository: [docs/media/walkthrough.mp4](docs/media/walkthrough.mp4).
+A 3-minute tour in Bangla: set up the panel, add a wallet, pair the phone, take a payment through a payment link (the SMS arrives and the checkout turns paid on its own), then the API, the WooCommerce plugin, the Shopify app, invoices, reports and branding. Everything in it is demo data, and the Shopify store screens are a mock-up. The video is also in the repository: [docs/media/walkthrough.mp4](docs/media/walkthrough.mp4).
 
 ## How it works
 1. You run this web app on your own server (Docker) or on Vercel, with your own PostgreSQL database.

@@ -96,6 +96,7 @@
   "packageManager": "yarn@4.19.0",
   "resolutions": {
     "effect": "3.22.6",
+    "mysql2": "3.27.0",
     "node-gyp": "13.2.0"
   }
 }
